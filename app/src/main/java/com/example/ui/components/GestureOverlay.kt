@@ -302,6 +302,8 @@ fun GestureOverlay(
             modifier = Modifier.align(Alignment.CenterStart).padding(start = 18.dp)
         ) {
             brightnessLevel?.let { level ->
+                val boosted = level > 1f
+                val color = if (boosted) HiAccentAmber else HiPrimaryCyan
                 val percent = (level * 100).toInt()
                 Box(
                     modifier = Modifier
@@ -316,7 +318,7 @@ fun GestureOverlay(
                         Icon(
                             imageVector = Icons.Default.BrightnessHigh,
                             contentDescription = "Brightness",
-                            tint = HiAccentAmber,
+                            tint = color,
                             modifier = Modifier.size(23.dp)
                         )
                         Spacer(modifier = Modifier.height(7.dp))
@@ -330,15 +332,15 @@ fun GestureOverlay(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .fillMaxHeight(level.coerceIn(0f, 1f))
+                                    .fillMaxHeight((level / 2f).coerceIn(0f, 1f))
                                     .align(Alignment.BottomCenter)
-                                    .background(HiAccentAmber)
+                                    .background(color)
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "$percent%",
-                            color = Color.White,
+                            color = if (boosted) HiAccentAmber else Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )

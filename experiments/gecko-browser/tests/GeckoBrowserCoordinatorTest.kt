@@ -1,20 +1,20 @@
 package com.example.browser.gecko
 
-import com.example.ui.screens.OrbitSavedTab
-import com.example.ui.screens.OrbitBrowserEntry
+import com.example.ui.screens.HiBrowserSavedTab
+import com.example.ui.screens.HiBrowserEntry
 import org.junit.Assert.*
 import org.junit.Test
 
 class GeckoBrowserCoordinatorTest {
-    private class Store(var tabs: List<OrbitSavedTab> = emptyList(), var active: Int = -1) : GeckoTabStore {
+    private class Store(var tabs: List<HiBrowserSavedTab> = emptyList(), var active: Int = -1) : GeckoTabStore {
         var writes = 0
-        val visits = mutableListOf<OrbitBrowserEntry>()
-        override fun recordVisit(entry: OrbitBrowserEntry) { visits += entry }
+        val visits = mutableListOf<HiBrowserEntry>()
+        override fun recordVisit(entry: HiBrowserEntry) { visits += entry }
         override fun clearHistory(completion: (Boolean) -> Unit) { visits.clear(); completion(true) }
         override fun removeHistory(url: String, completion: (Boolean) -> Unit) { visits.removeAll { it.url == url }; completion(true) }
         override fun readTabs() = tabs
         override fun readActiveId() = active
-        override fun writeTabs(tabs: List<OrbitSavedTab>, activeId: Int) { this.tabs = tabs; active = activeId; writes++ }
+        override fun writeTabs(tabs: List<HiBrowserSavedTab>, activeId: Int) { this.tabs = tabs; active = activeId; writes++ }
     }
     private class Fake(private val tab: GeckoTabRegistry.Tab, val callback: (GeckoTabSnapshot) -> Unit) : GeckoManagedSession<Any> {
         val urls = mutableListOf<String>()
@@ -35,7 +35,7 @@ class GeckoBrowserCoordinatorTest {
     }
 
     @Test fun restoresTabsAndPersistsRegularUpdatesWithoutPrivateUrls() {
-        val store = Store(listOf(OrbitSavedTab(4, "https://example.org", "Example", true)), 4)
+        val store = Store(listOf(HiBrowserSavedTab(4, "https://example.org", "Example", true)), 4)
         val sessions = mutableMapOf<Int, Fake>()
         val coordinator = GeckoBrowserCoordinator<Any>(store) { tab, callback -> Fake(tab, callback).also { sessions[tab.id] = it } }
         assertEquals(4, coordinator.activeId)
@@ -166,7 +166,7 @@ class GeckoBrowserCoordinatorTest {
         first.callback(GeckoTabSnapshot(1, false, "https://example.org", loading = true, progress = 20))
         assertTrue(store.visits.isEmpty())
         first.callback(GeckoTabSnapshot(1, false, "https://example.org", "Example", progress = 100))
-        assertEquals(listOf(OrbitBrowserEntry("Example", "https://example.org")), store.visits)
+        assertEquals(listOf(HiBrowserEntry("Example", "https://example.org")), store.visits)
         first.callback(GeckoTabSnapshot(1, false, "https://example.org", "Updated", progress = 100))
         assertEquals("Updated", store.visits.last().title)
         first.callback(GeckoTabSnapshot(1, false, "https://example.org/?code=secret", loading = true))
@@ -206,7 +206,7 @@ class GeckoBrowserCoordinatorTest {
         assertTrue(store.visits.isEmpty())
         session.callback(GeckoTabSnapshot(1, false, "https://example.org/next", loading = true))
         session.callback(GeckoTabSnapshot(1, false, "https://example.org/next", "Next", progress = 100))
-        assertEquals(listOf(OrbitBrowserEntry("Next", "https://example.org/next")), store.visits)
+        assertEquals(listOf(HiBrowserEntry("Next", "https://example.org/next")), store.visits)
         coordinator.close()
     }
 

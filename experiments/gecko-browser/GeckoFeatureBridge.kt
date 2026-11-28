@@ -9,8 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.BuildConfig
 import com.example.ui.screens.BrowserAdvancedRules
-import com.example.ui.screens.OrbitBrowserFilterEngine
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserFilterEngine
+import com.example.ui.screens.HiBrowserStore
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import org.json.JSONObject
@@ -31,7 +31,7 @@ internal object GeckoFeatureBridge {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "gecko-filters").apply { isDaemon = true } }
     private var runtime: GeckoRuntime? = null
     private var context: Context? = null
-    private var store: OrbitBrowserStore? = null
+    private var store: HiBrowserStore? = null
     private var extension: WebExtension? = null
     private var installing = false
     private var generation = 0
@@ -50,7 +50,7 @@ internal object GeckoFeatureBridge {
         check(Looper.myLooper() == Looper.getMainLooper())
         this.context = context.applicationContext
         this.runtime = runtime
-        if (store == null) store = OrbitBrowserStore(context.applicationContext)
+        if (store == null) store = HiBrowserStore(context.applicationContext)
         clients[session] = Client(page, media, reader, playback)
         extension?.let { session.webExtensionController.setMessageDelegate(it, delegate, APP) }
         ensure()
@@ -96,7 +96,7 @@ internal object GeckoFeatureBridge {
         val token = ++generation
         main.postDelayed({ if (token == generation && installing) finish(token, null) }, 15_000)
         worker.execute {
-            val loaded = runCatching { OrbitBrowserFilterEngine.load(app); true }.getOrDefault(false)
+            val loaded = runCatching { HiBrowserFilterEngine.load(app); true }.getOrDefault(false)
             main.post {
                 if (token != generation || !installing) return@post
                 if (!loaded) { finish(token, null); return@post }
@@ -149,7 +149,7 @@ internal object GeckoFeatureBridge {
                 val page = message.optString("page").takeIf(::validWebUrl)
                 // Top-level document decisions belong to the session navigation delegate.
                 if (message.optBoolean("main", false)) return reply(JSONObject().put("blocked", false))
-                val blocked = validWebUrl(url) && OrbitBrowserFilterEngine.shouldBlock(
+                val blocked = validWebUrl(url) && HiBrowserFilterEngine.shouldBlock(
                     Uri.parse(url), prefs.adBlock, page?.let { Uri.parse(it).host }, false)
                 return reply(JSONObject().put("blocked", blocked))
             }
@@ -160,7 +160,7 @@ internal object GeckoFeatureBridge {
                     val pageHost = Uri.parse(sender.url).host
                     val siteTools = BrowserAdvancedRules.siteTools(pageHost)
                     val protectionEnabled = prefs.adBlock && !BrowserAdvancedRules.paused(pageHost)
-                    val css = OrbitBrowserFilterEngine.cosmeticCss(pageHost, protectionEnabled)
+                    val css = HiBrowserFilterEngine.cosmeticCss(pageHost, protectionEnabled)
                     return reply(JSONObject().put("css", css.takeIf { it.length <= 300_000 } ?: "")
                         .put("adBlock", protectionEnabled && !BuildConfig.PLAY_STORE_BUILD)
                         .put("pageSkipper", prefs.pageSkipper && !BuildConfig.PLAY_STORE_BUILD)

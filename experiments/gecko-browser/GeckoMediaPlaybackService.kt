@@ -137,7 +137,7 @@ internal class BrowserMediaControls(private val app: Context, val tab: GeckoSess
         playback.setActions(buttons.fold(0L) { actions, button -> actions or button.action })
         buttons.filter { it.action == 0L }.forEach { playback.addCustomAction(it.command, it.label, it.icon) }
         session.setPlaybackState(playback.build())
-        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "Hi Browser" })
+        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "HiBrowser" })
             .putString(MediaMetadata.METADATA_KEY_ARTIST, artist).build())
         GeckoMediaPlaybackService.instance?.render()
     }
@@ -146,7 +146,7 @@ internal class BrowserMediaControls(private val app: Context, val tab: GeckoSess
         val session = platform ?: return null
         val style = Notification.MediaStyle().setMediaSession(session.sessionToken)
         val builder = Notification.Builder(service, GeckoMediaPlaybackService.CHANNEL)
-            .setSmallIcon(R.drawable.hi_player_notification).setContentTitle(title.ifBlank { "Hi Browser" })
+            .setSmallIcon(R.drawable.hi_player_notification).setContentTitle(title.ifBlank { "HiBrowser" })
             .setContentText(artist).setOnlyAlertOnce(true).setOngoing(playing)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -203,7 +203,7 @@ internal class GeckoMediaPlaybackService : Service() {
         val notification = owner?.notification(this)
         if (notification == null) {
             if (starting) startForeground(ID, Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.hi_player_notification).setContentTitle("Hi Browser").build())
+                .setSmallIcon(R.drawable.hi_player_notification).setContentTitle("HiBrowser").build())
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return

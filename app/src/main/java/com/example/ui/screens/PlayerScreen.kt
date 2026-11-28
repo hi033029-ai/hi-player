@@ -7,9 +7,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.ContentScale
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.net.Uri
-import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -212,7 +210,6 @@ fun PlayerScreen(
     } == true
     val useNativeHdrSurface = shouldUseNativeHdrOutput(hdrColorPreset, hdrEnhanceActive)
     val applyColorPresetToVideo = shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive)
-    val is4kContent by playerViewModel.engine.is4kContent.collectAsState()
     val wideColorGamutEnabled by playerViewModel.wideColorGamutEnabled.collectAsState()
     val screenOrientation by playerViewModel.screenOrientation.collectAsState()
     // The indicator reflects native HDR passthrough or a non-identity grade
@@ -225,12 +222,11 @@ fun PlayerScreen(
     DisposableEffect(hdrColorModeManager) {
         onDispose { hdrColorModeManager?.release() }
     }
-    DisposableEffect(hdrColorModeManager, activePlayer, usingVlc) {
-        if (usingVlc) hdrColorModeManager?.detach(resetWindowMode = true)
-        else hdrColorModeManager?.attach(activePlayer)
-        // Player replacement is a pipeline transition, not an Activity HDR-mode
-        // lifecycle boundary. Detach the old listener without resetting the window.
-        onDispose { hdrColorModeManager?.detach(resetWindowMode = false) }
+    LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled) {
+        hdrColorModeManager?.update(
+            hdr = !usingVlc && isHdrContent,
+            wideGamut = !usingVlc && colorMetadataKnown && wideColorGamutEnabled,
+        )
     }
 
     // HUD States
@@ -585,25 +581,13 @@ fun PlayerScreen(
         }
     }
 
-    // Keep screen on and restore the display state the activity had before
-    // playback. Color mode updates themselves live in the LaunchedEffect below
-    // so the original mode is not accidentally recaptured on every track or
-    // settings update.
+    // Restore the pre-playback screen brightness when the player closes.
     DisposableEffect(activity) {
         val window = activity?.window
         val originalBrightness = window?.attributes?.screenBrightness
-        val originalColorMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            window?.colorMode
-        } else {
-            null
-        }
-
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                window?.colorMode = originalColorMode ?: ActivityInfo.COLOR_MODE_DEFAULT
-            }
             window?.let { w ->
                 val lp = w.attributes
                 lp.screenBrightness = originalBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -621,24 +605,6 @@ fun PlayerScreen(
             val attributes = window.attributes
             attributes.screenBrightness = brightness.coerceIn(0.01f, 1.0f)
             window.attributes = attributes
-        }
-    }
-
-    // Wide gamut alone does not enable HDR output. On Android O+ an HDR stream
-    // needs COLOR_MODE_HDR, while SDR material can use wide gamut only when the
-    // user enabled that preference. Devices without an HDR-capable display
-    // safely fall back to their supported output mode.
-    LaunchedEffect(activity, isHdrContent, colorMetadataKnown, is4kContent, wideColorGamutEnabled) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // HdrColorModeManager owns HDR transitions. This effect only applies
-            // the user's wide-gamut preference while the selected stream is SDR.
-            if (!isHdrContent && colorMetadataKnown) {
-                activity?.window?.colorMode = if (wideColorGamutEnabled) {
-                    ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-                } else {
-                    ActivityInfo.COLOR_MODE_DEFAULT
-                }
-            }
         }
     }
 
@@ -728,7 +694,7 @@ fun PlayerScreen(
         }
         // A GL output buffer has one source aspect. Resize its native view on screen
         // without renegotiating decoder buffers for each tap, including while paused.
-        val buffer = if (applyColorPresetToVideo && !usingVlc && sourceWidth > 0 && sourceHeight > 0 &&
+        val buffer = if ((applyColorPresetToVideo || (rememberedPlayerBrightness ?: 1f) > 1f) && !usingVlc && sourceWidth > 0 && sourceHeight > 0 &&
             containerSize.width > 0 && containerSize.height > 0) {
             val fit = geometry(AspectRatioMode.FIT)
             IntSize((containerSize.width * fit.first).roundToInt().coerceAtLeast(1),
@@ -800,7 +766,7 @@ fun PlayerScreen(
                     playerViewModel.playerBrightness.value?.let { level ->
                         activity?.let { act ->
                             val attributes = act.window.attributes
-                            attributes.screenBrightness = level
+                            attributes.screenBrightness = level.coerceAtMost(1f)
                             act.window.attributes = attributes
                         }
                     }

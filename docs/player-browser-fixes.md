@@ -28,7 +28,7 @@ linted or tested; no version bump. Needs a device QA pass before release.
 - **Faster search**: history writes moved off the main thread, history is
   cached in memory, suggestions are only computed while the address bar is
   focused, and the WebView engine is warmed up on the start page.
-- **Ad blocking**: new `orbit_adblock.js` page shield (ad slots, click-hijack
+- **Ad blocking**: new `hibrowser_adblock.js` page shield (ad slots, click-hijack
   links, standard-size ad frames, ads inside HTML5 players); Peter Lowe's list
   added to EasyList/EasyPrivacy (stored lists refresh automatically); EasyList
   URL-fragment rules on sub-resources; more cosmetic rules; more ad-network

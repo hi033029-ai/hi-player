@@ -30,7 +30,7 @@ class GeckoSecureRoutingUiTest {
         compose.onNodeWithText("Open secure browser").performClick()
         compose.onNodeWithText("This website is open in your device browser.").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf("https://example.org/"), opened) }
-        compose.onNodeWithText("Use Hi Browser instead").performClick()
+        compose.onNodeWithText("Use HiBrowser instead").performClick()
         compose.runOnIdle { assertNull(routing.route(1)) }
     }
 }

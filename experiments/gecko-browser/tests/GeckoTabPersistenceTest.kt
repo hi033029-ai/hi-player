@@ -1,6 +1,6 @@
 package com.example.browser.gecko
 
-import com.example.ui.screens.OrbitSavedTab
+import com.example.ui.screens.HiBrowserSavedTab
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -17,7 +17,7 @@ class GeckoTabPersistenceTest {
     }
 
     @Test fun restoresExistingRecordsAndHandlesDuplicatesInvalidOpenerAndSelection() {
-        val saved = listOf(OrbitSavedTab(4, "https://example.org", "Page", true, 99), OrbitSavedTab(4, "https://different.example", "Duplicate"), OrbitSavedTab(5, "", "", false, 4), OrbitSavedTab(-1, "", "Bad"))
+        val saved = listOf(HiBrowserSavedTab(4, "https://example.org", "Page", true, 99), HiBrowserSavedTab(4, "https://different.example", "Duplicate"), HiBrowserSavedTab(5, "", "", false, 4), HiBrowserSavedTab(-1, "", "Bad"))
         val restored = GeckoTabPersistence.restore(saved, 90)
         assertEquals(listOf(4, 5), restored.tabs.map { it.id })
         assertNull(restored.activeId)

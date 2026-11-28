@@ -13,8 +13,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import com.example.ui.screens.OrbitBrowserEntry
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserEntry
+import com.example.ui.screens.HiBrowserStore
 import com.example.ui.theme.HiPlayerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,12 +33,12 @@ class GeckoBrowserShellTest {
 
     @Test fun shortcutLoadsPageAndReloadUsesActiveSession() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
-        store.saveShortcuts(listOf(OrbitBrowserEntry("Example", "https://example.org")))
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
+        store.saveShortcuts(listOf(HiBrowserEntry("Example", "https://example.org")))
         var loaded = ""
         var reloads = 0
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { tab, changed ->
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { tab, changed ->
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
                 override fun detach() = Unit
@@ -75,10 +75,10 @@ class GeckoBrowserShellTest {
     }
     @Test fun fullscreenHidesBrowserToolbarAndRestoresItOnExit() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
         lateinit var update: (GeckoTabSnapshot) -> Unit
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { _, changed ->
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { _, changed ->
             update = changed
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
@@ -107,8 +107,8 @@ class GeckoBrowserShellTest {
     }
     @Test fun pageScrollHidesAndRestoresBrowserControls() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = OrbitBrowserStore(context)
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { tab, changed ->
+        val store = HiBrowserStore(context)
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { tab, changed ->
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
                 override fun detach() = Unit
@@ -137,12 +137,12 @@ class GeckoBrowserShellTest {
     }
     @Test fun historySuggestionsOpenPageAndStayHiddenInPrivateTabs() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
         store.clearHistory()
-        store.addHistory(OrbitBrowserEntry("Previous page", "https://visited.example/page"))
+        store.addHistory(HiBrowserEntry("Previous page", "https://visited.example/page"))
         var loaded = ""
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { tab, changed ->
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { tab, changed ->
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
                 override fun detach() = Unit
@@ -174,11 +174,11 @@ class GeckoBrowserShellTest {
     }
     @Test fun historySuggestionsRefreshWhileAddressIsFocused() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = OrbitBrowserStore(context)
+        val store = HiBrowserStore(context)
         store.clearHistory()
-        store.addHistory(OrbitBrowserEntry("Previous page", "https://visited.example/page"))
+        store.addHistory(HiBrowserEntry("Previous page", "https://visited.example/page"))
         val revision = mutableIntStateOf(0)
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { _, _ ->
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { _, _ ->
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
                 override fun detach() = Unit

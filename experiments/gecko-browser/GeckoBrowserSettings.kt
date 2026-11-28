@@ -50,7 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import com.example.ui.theme.LocalHiPalette
 import kotlin.math.roundToInt
 
@@ -133,7 +133,7 @@ internal class GeckoBrowserSettings(
     }
 }
 
-internal fun createGeckoBrowserSettings(context: Context, store: OrbitBrowserStore): GeckoBrowserSettings =
+internal fun createGeckoBrowserSettings(context: Context, store: HiBrowserStore): GeckoBrowserSettings =
     GeckoBrowserSettings(store.darkMode, store.textZoom, store.popupBlock,
         applyAppearance = { dark, zoom, scale -> GeckoAppearance.apply(context, dark, zoom, scale) },
         saveAppearance = { dark, zoom -> store.darkMode = dark; store.textZoom = zoom },

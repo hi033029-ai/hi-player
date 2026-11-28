@@ -17,7 +17,7 @@ import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.ui.screens.OrbitBrowserFilterEngine
+import com.example.ui.screens.HiBrowserFilterEngine
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,9 +84,9 @@ class GeckoChromeDeviceTest {
     }
     @Test(timeout = 150_000) fun addressTabsBookmarksAndPlayerHandoffThroughRealAppBrowser() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        context.getSharedPreferences("orbit_browser",Context.MODE_PRIVATE).edit().clear().commit()
-        context.filesDir.resolve("orbit-filters.txt").writeText("/adserver/\n")
-        OrbitBrowserFilterEngine.refreshPlayFilters(context)
+        context.getSharedPreferences("hibrowser",Context.MODE_PRIVATE).edit().clear().commit()
+        context.filesDir.resolve("hibrowser-filters.txt").writeText("/adserver/\n")
+        HiBrowserFilterEngine.refreshPlayFilters(context)
         FixtureServer(context).use { server ->
             val scenario = ActivityScenario.launch(GeckoChromeTestActivity::class.java)
             lateinit var activity: GeckoChromeTestActivity
@@ -121,7 +121,7 @@ class GeckoChromeDeviceTest {
                 click("Add bookmark")
                 click("Open tabs, 1 tab")
                 click("New tab")
-                control("Hi Browser") { true }
+                control("HiBrowser") { true }
                 click("Open tabs, 2 tabs")
                 click("browser_tab_1")
                 awaitPage(20_000) { it.url == page }

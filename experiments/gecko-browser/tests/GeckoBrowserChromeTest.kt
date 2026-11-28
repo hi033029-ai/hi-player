@@ -13,7 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import com.example.ui.theme.HiPlayerTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -30,9 +30,9 @@ class GeckoBrowserChromeTest {
     @get:Rule val compose = createComposeRule()
     @Test fun menuOpensPrivateTabWithoutPersistingIt() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { _, _ ->
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { _, _ ->
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
                 override fun detach() = Unit
@@ -65,9 +65,9 @@ class GeckoBrowserChromeTest {
 
     @Test fun addingBookmarkUpdatesHomeWithoutRecreatingBrowser() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { tab, changed ->
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { tab, changed ->
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
                 override fun detach() = Unit
@@ -106,9 +106,9 @@ class GeckoBrowserChromeTest {
 
     @Test fun pageToolsLiveInTheBrowserMenuInsteadOfFloatingOverThePage() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { tab, changed ->
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { tab, changed ->
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
                 override fun detach() = Unit

@@ -2,7 +2,7 @@ package com.example.browser.gecko
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,8 +12,8 @@ import org.robolectric.RobolectricTestRunner
 class GeckoBrowserSettingsTest {
     @Test fun savedPreferencesAreAppliedAndPersistAfterRecreation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
         var applied = Triple(false, 0, 0f)
         fun create() = GeckoBrowserSettings(store.darkMode, store.textZoom, store.popupBlock,
             { dark, zoom, scale -> applied = Triple(dark, zoom, scale) },

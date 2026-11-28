@@ -319,7 +319,7 @@ internal object BrowserDownloads {
 
     private fun start(context: Context, intent: Intent) {
         runCatching { ContextCompat.startForegroundService(context.applicationContext, intent) }
-            .onFailure { toast(context, "Open Hi Browser and try again to start the download") }
+            .onFailure { toast(context, "Open HiBrowser and try again to start the download") }
     }
     private fun command(context: Context, action: String, id: Long = -1) {
         start(context, Intent(context, BrowserDownloadService::class.java).setAction(action).putExtra("id", id))
@@ -356,7 +356,7 @@ internal object BrowserDownloads {
                                     intent.getStringExtra("mime"), intent.getStringExtra("ua").orEmpty(), intent.getStringExtra("cookie").orEmpty(), intent.getStringExtra("referer").orEmpty(), totalBytes = intent.getLongExtra("total", 0),
                                     destinationTreeUri = intent.getStringExtra("treeUri"), saveLocation = intent.getStringExtra("location") ?: "Download", customName = intent.getBooleanExtra("customName", false))
                                 _downloads.value = listOf(entry) + _downloads.value
-                                toast(context, "Added to Hi Browser downloads")
+                                toast(context, "Added to HiBrowser downloads")
                             }
                         }
                         ACTION_RENAME -> find(id)?.takeUnless { it.finalizing }?.let { entry ->

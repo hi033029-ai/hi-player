@@ -57,10 +57,10 @@ def main():
         for path in (root / PREFIX / name).glob('*.kt'): files[path.relative_to(root).as_posix()] = path.read_text()
     generated = augment_regressions(augment_background(augment_advanced(augment_parity(augment(materialize(files, prepare(files)))))))
     generated['assets/gecko_component_licenses.txt'] = notices(root)
-    for script in ('orbit_adblock.js', 'orbit_page_skipper.js'):
+    for script in ('hibrowser_adblock.js', 'hibrowser_page_skipper.js'):
         value = (root / 'app/src/main/assets' / script).read_text()
-        generated['assets/hi-gecko/' + script] = patch_page_skipper(value) if script == 'orbit_page_skipper.js' else value
-    generated['assets/hi-gecko/orbit_youtube.js'] = (root / 'app/src/debug/assets/orbit_youtube.js').read_text()
+        generated['assets/hi-gecko/' + script] = patch_page_skipper(value) if script == 'hibrowser_page_skipper.js' else value
+    generated['assets/hi-gecko/hibrowser_youtube.js'] = (root / 'app/src/debug/assets/hibrowser_youtube.js').read_text()
     output = root / 'build/generated/gecko'
     output.mkdir(parents=True, exist_ok=True)
     for path in output.rglob('*'):

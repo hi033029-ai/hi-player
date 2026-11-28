@@ -61,8 +61,8 @@ internal fun HiBrowserWelcome(isPrivate: Boolean, modifier: Modifier = Modifier)
             label = "browser_welcome_title") { welcoming ->
             Text(
                 if (welcoming) {
-                    if (isPrivate) "Welcome to private browsing" else "Welcome to Hi Browser"
-                } else if (isPrivate) "Private browsing" else "Hi Browser",
+                    if (isPrivate) "Welcome to private browsing" else "Welcome to HiBrowser"
+                } else if (isPrivate) "Private browsing" else "HiBrowser",
                 color = palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )

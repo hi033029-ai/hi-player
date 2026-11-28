@@ -14,17 +14,17 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
-class OrbitBrowserFeaturesTest {
+class HiBrowserFeaturesTest {
     @Test
     fun bundledUrlRulesCanBlockRequestsAndBeDisabled() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        OrbitBrowserFilterEngine.load(context)
+        HiBrowserFilterEngine.load(context)
         val adEndpoint = Uri.parse("https://www.youtube.com/youtubei/v1/player/ad_break")
 
-        assertTrue(OrbitBrowserFilterEngine.shouldBlock(adEndpoint, enabled = true))
-        assertFalse(OrbitBrowserFilterEngine.shouldBlock(adEndpoint, enabled = false))
+        assertTrue(HiBrowserFilterEngine.shouldBlock(adEndpoint, enabled = true))
+        assertFalse(HiBrowserFilterEngine.shouldBlock(adEndpoint, enabled = false))
         assertFalse(
-            OrbitBrowserFilterEngine.shouldBlock(
+            HiBrowserFilterEngine.shouldBlock(
                 Uri.parse("https://www.youtube.com/youtubei/v1/player/next"),
                 enabled = true,
             ),
@@ -33,7 +33,7 @@ class OrbitBrowserFeaturesTest {
 
     @Test
     fun youtubeLayeredRequestRulesHaveExactHostBoundaries() {
-        OrbitBrowserFilterEngine.load(ApplicationProvider.getApplicationContext())
+        HiBrowserFilterEngine.load(ApplicationProvider.getApplicationContext())
         listOf(
             "https://www.youtube.com/pagead/interaction/",
             "https://m.youtube.com/pagead/ads",
@@ -42,8 +42,8 @@ class OrbitBrowserFeaturesTest {
             "https://pagead2.googlesyndication.com/pagead/ads",
             "https://www.googleadservices.com/pagead/conversion/",
         ).forEach { url ->
-            assertTrue(url, OrbitBrowserFilterEngine.shouldBlock(Uri.parse(url), enabled = true, mainFrame = false))
-            assertFalse(url, OrbitBrowserFilterEngine.shouldBlock(Uri.parse(url), enabled = false, mainFrame = false))
+            assertTrue(url, HiBrowserFilterEngine.shouldBlock(Uri.parse(url), enabled = true, mainFrame = false))
+            assertFalse(url, HiBrowserFilterEngine.shouldBlock(Uri.parse(url), enabled = false, mainFrame = false))
         }
         listOf(
             "https://notdoubleclick.net/assets/app.js",
@@ -51,20 +51,20 @@ class OrbitBrowserFeaturesTest {
             "https://www.youtube.com/youtubei/v1/player",
             "https://www.youtube.com/watch?v=example",
         ).forEach { url ->
-            assertFalse(url, OrbitBrowserFilterEngine.shouldBlock(Uri.parse(url), enabled = true, mainFrame = false))
+            assertFalse(url, HiBrowserFilterEngine.shouldBlock(Uri.parse(url), enabled = true, mainFrame = false))
         }
     }
 
     @Test
     fun genericUrlRulesOnlyApplyToSubresources() {
-        OrbitBrowserFilterEngine.load(ApplicationProvider.getApplicationContext())
+        HiBrowserFilterEngine.load(ApplicationProvider.getApplicationContext())
         val adScript = Uri.parse("https://cdn.example.org/adserver/loader.js")
 
-        assertTrue(OrbitBrowserFilterEngine.shouldBlock(adScript, enabled = true, pageHost = "example.org", mainFrame = false))
-        assertFalse(OrbitBrowserFilterEngine.shouldBlock(adScript, enabled = true, pageHost = "example.org", mainFrame = true))
-        assertFalse(OrbitBrowserFilterEngine.shouldBlock(adScript, enabled = false, pageHost = "example.org", mainFrame = false))
+        assertTrue(HiBrowserFilterEngine.shouldBlock(adScript, enabled = true, pageHost = "example.org", mainFrame = false))
+        assertFalse(HiBrowserFilterEngine.shouldBlock(adScript, enabled = true, pageHost = "example.org", mainFrame = true))
+        assertFalse(HiBrowserFilterEngine.shouldBlock(adScript, enabled = false, pageHost = "example.org", mainFrame = false))
         assertFalse(
-            OrbitBrowserFilterEngine.shouldBlock(
+            HiBrowserFilterEngine.shouldBlock(
                 Uri.parse("https://cdn.example.org/assets/app.js"),
                 enabled = true,
                 pageHost = "example.org",
@@ -76,23 +76,23 @@ class OrbitBrowserFeaturesTest {
     @Test
     fun slashDelimitedLiteralAdserverRuleBlocksOnlySubresources() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val installed = context.filesDir.resolve("orbit-filters.txt")
+        val installed = context.filesDir.resolve("hibrowser-filters.txt")
         try {
             installed.writeText("/adserver/\n")
-            OrbitBrowserFilterEngine.refreshPlayFilters(context)
+            HiBrowserFilterEngine.refreshPlayFilters(context)
             val adScript = Uri.parse("http://127.0.0.1/adserver/blocked.js")
-            assertTrue(OrbitBrowserFilterEngine.shouldBlock(adScript, enabled = true, pageHost = "127.0.0.1", mainFrame = false))
-            assertFalse(OrbitBrowserFilterEngine.shouldBlock(adScript, enabled = true, pageHost = "127.0.0.1", mainFrame = true))
+            assertTrue(HiBrowserFilterEngine.shouldBlock(adScript, enabled = true, pageHost = "127.0.0.1", mainFrame = false))
+            assertFalse(HiBrowserFilterEngine.shouldBlock(adScript, enabled = true, pageHost = "127.0.0.1", mainFrame = true))
         } finally {
             installed.delete()
-            OrbitBrowserFilterEngine.refreshPlayFilters(context)
+            HiBrowserFilterEngine.refreshPlayFilters(context)
         }
     }
 
     @Test
     fun cosmeticRulesAreValidSeparateCssRules() {
-        OrbitBrowserFilterEngine.load(ApplicationProvider.getApplicationContext())
-        val css = OrbitBrowserFilterEngine.cosmeticCss(host = null, enabled = true)
+        HiBrowserFilterEngine.load(ApplicationProvider.getApplicationContext())
+        val css = HiBrowserFilterEngine.cosmeticCss(host = null, enabled = true)
 
         assertTrue(css.contains(".ad-banner{display:none!important}"))
         assertTrue(css.contains(".adsbygoogle{display:none!important}"))
@@ -101,7 +101,7 @@ class OrbitBrowserFeaturesTest {
 
     @Test
     fun readerModeEscapesPageControlledMarkup() {
-        val html = OrbitReaderMode.html(
+        val html = HiBrowserReaderMode.html(
             "<script>alert(1)</script>",
             JSONArray().put("p:<img src=x onerror=alert(1)>")
         )
@@ -118,8 +118,8 @@ class OrbitBrowserFeaturesTest {
             "https://www.youtube.com/watch?v=abc",
             "https://youtu.be/abc",
             "https://www.youtube-nocookie.com/embed/abc",
-        ).forEach { assertTrue(isOrbitYoutube(it)) }
-        assertFalse(isOrbitYoutube("https://videos.example.org/watch/123"))
+        ).forEach { assertTrue(isHiBrowserYoutube(it)) }
+        assertFalse(isHiBrowserYoutube("https://videos.example.org/watch/123"))
 
         val mp4 = StreamUrlClassifier.classify("https://cdn.example.org/media/clip.mp4?token=abc")
         val hls = StreamUrlClassifier.classify("https://cdn.example.org/live/playlist.m3u8")

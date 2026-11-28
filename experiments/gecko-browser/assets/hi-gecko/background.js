@@ -30,8 +30,8 @@ browser.webRequest.onBeforeRequest.addListener(filterRequest,
 browser.runtime.onMessage.addListener(async (message, sender) => {
   if (sender.id !== browser.runtime.id || !sender.tab || message.kind !== "helpers") return false;
   const files = [];
-  if (message.adBlock === true) files.push("orbit_adblock.js");
-  if (message.pageSkipper === true) files.push("orbit_page_skipper.js");
+  if (message.adBlock === true) files.push("hibrowser_adblock.js");
+  if (message.pageSkipper === true) files.push("hibrowser_page_skipper.js");
   try {
     if (message.pageSkipper !== true) await browser.scripting.executeScript({
       target:{tabId:sender.tab.id,frameIds:[sender.frameId]},world:"MAIN",injectImmediately:true,

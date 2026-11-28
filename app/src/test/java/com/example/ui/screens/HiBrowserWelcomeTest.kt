@@ -30,21 +30,21 @@ class HiBrowserWelcomeTest {
                 onVisit = { visited = it }, onAddShortcut = { _, _ -> },
                 onRemoveShortcut = {})
         } }
-        compose.onNodeWithText("Hi Browser").assertIsDisplayed()
+        compose.onNodeWithText("HiBrowser").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("YouTube").fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodesWithText("Facebook").fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodesWithText("TikTok").fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithText("Saved bookmarks").assertIsDisplayed()
         compose.onNodeWithText("Saved example").assertIsDisplayed()
         assertEquals("The start page must not be covered by a welcome screen", 0,
-            compose.onAllNodesWithText("Welcome to Hi Browser").fetchSemanticsNodes().size)
+            compose.onAllNodesWithText("Welcome to HiBrowser").fetchSemanticsNodes().size)
         compose.onNodeWithTag("browser_bookmark_0").performClick()
         compose.runOnIdle { assertEquals("https://example.com", visited) }
         compose.mainClock.autoAdvance = true
     }
 
     @Test fun freshInstallQuickLinksIncludeVideoAndSocialSites() {
-        val quickLinks = ORBIT_DEFAULT_SHORTCUTS.associate { it.title to it.url }
+        val quickLinks = HI_BROWSER_DEFAULT_SHORTCUTS.associate { it.title to it.url }
         assertEquals("https://m.youtube.com", quickLinks["YouTube"])
         assertEquals("https://www.facebook.com/", quickLinks["Facebook"])
         assertEquals("https://www.tiktok.com/", quickLinks["TikTok"])

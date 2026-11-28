@@ -38,7 +38,7 @@ class BrowserDownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= 26) notifications.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Hi Browser downloads", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(CHANNEL, "HiBrowser downloads", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Download progress and pause/resume controls"
                 setShowBadge(false)
             })
@@ -86,7 +86,7 @@ class BrowserDownloadService : Service() {
                             val text = when {
                                 paused > 0 -> "$paused paused • tap Resume to continue"
                                 retryable != null -> "$failed failed • tap Retry"
-                                failed > 0 -> "$failed failed • reopen the download in Hi Browser"
+                                failed > 0 -> "$failed failed • reopen the download in HiBrowser"
                                 complete == 1 && completedNames.isNotBlank() -> "File downloaded: $completedNames"
                                 else -> "$complete files downloaded"
                             }
@@ -108,7 +108,7 @@ class BrowserDownloadService : Service() {
                             running.size == 1 -> running.first().fileName
                             else -> "${running.size} downloading • $queued queued"
                         }
-                        val builder = notification(text, true, controlId = running.singleOrNull()?.id).setSubText("${formatSpeed(bytes)}/s • Hi Browser engine")
+                        val builder = notification(text, true, controlId = running.singleOrNull()?.id).setSubText("${formatSpeed(bytes)}/s • HiBrowser engine")
                         val single = running.singleOrNull()
                         if (finalizing.size == 1) {
                             builder.setProgress(100, 100, false)
@@ -130,7 +130,7 @@ class BrowserDownloadService : Service() {
         val content = PendingIntent.getActivity(this, 701, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.hi_player_notification)
-            .setContentTitle("Hi Browser downloads").setContentText(text).setContentIntent(content)
+            .setContentTitle("HiBrowser downloads").setContentText(text).setContentIntent(content)
             .setOnlyAlertOnce(true).setOngoing(ongoing).setAutoCancel(!ongoing)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (ongoing || resume) {

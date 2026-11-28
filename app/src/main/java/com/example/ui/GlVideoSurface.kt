@@ -190,7 +190,7 @@ class GlVideoSurface(context: Context) : GLSurfaceView(context) {
                 scrubDeltaMs = 0L
                 // Capture the real baseline at the beginning of every swipe;
                 // never restart a gesture from the hardcoded 100% default.
-                brightnessLevel = currentBrightnessLevel?.invoke()?.coerceIn(0f, 1f) ?: brightnessLevel
+                brightnessLevel = currentBrightnessLevel?.invoke()?.coerceIn(0f, 2f) ?: brightnessLevel
                 volumeLevel = currentVolumeLevel?.invoke()?.coerceIn(0f, 2f) ?: volumeLevel
                 gestureStartBrightness = brightnessLevel
                 gestureStartVolume = volumeLevel
@@ -249,11 +249,11 @@ class GlVideoSurface(context: Context) : GLSurfaceView(context) {
                     // jump when a new swipe begins or changes direction.
                     val totalDelta = -(event.y - downY) / height.toFloat()
                     if (leftSide) {
-                        brightnessLevel = (gestureStartBrightness + totalDelta).coerceIn(0f, 1f)
+                        brightnessLevel = (gestureStartBrightness + totalDelta).coerceIn(0f, 2f)
                         onBrightnessLevel?.invoke(brightnessLevel)
                         showHud(
                             "Brightness ${(brightnessLevel * 100f).toInt()}%",
-                            brightnessLevel,
+                            brightnessLevel / 2f,
                             false,
                         )
                     } else {
@@ -414,8 +414,9 @@ class GlVideoSurface(context: Context) : GLSurfaceView(context) {
             hudText = null
             hudBar = null
         }
-        val color = if (isVolume && volumeLevel > 1f) {
-            if (volumeLevel >= 1.8f) android.graphics.Color.RED else 0xFFFFA000.toInt()
+        val level = if (isVolume) volumeLevel else brightnessLevel
+        val color = if (level > 1f) {
+            if (level >= 1.8f) android.graphics.Color.RED else 0xFFFFA000.toInt()
         } else {
             android.graphics.Color.CYAN
         }

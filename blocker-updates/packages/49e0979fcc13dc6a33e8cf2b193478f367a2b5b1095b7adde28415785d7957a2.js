@@ -13,8 +13,8 @@
   // install player/JSON hooks on an unrelated site's document.
   var host = (location.hostname || '').toLowerCase();
   if (!/(^|\.)(youtube|youtube-nocookie)\.com$/.test(host)) return;
-  if (window.__orbitYT) return;
-  window.__orbitYT = true;
+  if (window.__hibrowserYT) return;
+  window.__hibrowserYT = true;
 
   // ---- 1. Strip ad data from player responses before the player reads them.
   // The ad video then never loads, so there is no ad to fast-forward and no

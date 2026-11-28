@@ -1,17 +1,17 @@
 package com.example.browser.gecko
 
-import com.example.ui.screens.OrbitBrowserEntry
-import com.example.ui.screens.OrbitSavedTab
+import com.example.ui.screens.HiBrowserEntry
+import com.example.ui.screens.HiBrowserSavedTab
 import org.junit.Assert.*
 import org.junit.Test
 
 class GeckoCoordinatorPopupTest {
     private class Store : GeckoTabStore {
-        var saved = emptyList<OrbitSavedTab>()
-        override fun readTabs() = emptyList<OrbitSavedTab>()
+        var saved = emptyList<HiBrowserSavedTab>()
+        override fun readTabs() = emptyList<HiBrowserSavedTab>()
         override fun readActiveId() = -1
-        override fun writeTabs(tabs: List<OrbitSavedTab>, activeId: Int) { saved = tabs }
-        override fun recordVisit(entry: OrbitBrowserEntry) = Unit
+        override fun writeTabs(tabs: List<HiBrowserSavedTab>, activeId: Int) { saved = tabs }
+        override fun recordVisit(entry: HiBrowserEntry) = Unit
         override fun clearHistory(completion: (Boolean) -> Unit) { completion(true) }
         override fun removeHistory(url: String, completion: (Boolean) -> Unit) { completion(true) }
     }

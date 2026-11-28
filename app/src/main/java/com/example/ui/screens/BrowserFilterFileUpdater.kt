@@ -100,7 +100,7 @@ internal object BrowserFilterFileUpdater {
             val partFile = File.createTempFile("browser-filter-part-", ".tmp", context.cacheDir).also { part = it }
             combinedFile.outputStream().use { output ->
                 // Downloaded lists extend, rather than discard, shipped YouTube/site protection.
-                context.assets.open("orbit_filters.txt").use { it.copyTo(output) }
+                context.assets.open("hibrowser_filters.txt").use { it.copyTo(output) }
                 output.write(10)
                 for (source in sources) {
                     download(source, partFile, cancelled)
@@ -115,7 +115,7 @@ internal object BrowserFilterFileUpdater {
             // Share the engine's short publication lock with startup file reads.
             // Network downloads above never hold that lock.
             publish {
-                val atomic = AtomicFile(File(context.filesDir, "orbit-filters.txt"))
+                val atomic = AtomicFile(HiBrowserStorage.filter(context))
                 val output = atomic.startWrite()
                 try {
                     combinedFile.inputStream().use { input ->
@@ -133,7 +133,7 @@ internal object BrowserFilterFileUpdater {
                     atomic.failWrite(output)
                     throw error
                 }
-                val metadata = AtomicFile(File(context.filesDir, "orbit-filters.version"))
+                val metadata = AtomicFile(HiBrowserStorage.version(context))
                 val metadataOutput = metadata.startWrite()
                 try {
                     metadataOutput.write(version.toByteArray(Charsets.UTF_8))

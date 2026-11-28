@@ -9,7 +9,7 @@ import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.ui.screens.OrbitBrowserFilterEngine
+import com.example.ui.screens.HiBrowserFilterEngine
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketException
@@ -74,7 +74,7 @@ internal class FixtureServer(private val context: Context) : AutoCloseable {
 
 @RunWith(AndroidJUnit4::class)
 class GeckoMigrationDeviceTest {
-    private fun prepare(context: Context) { context.filesDir.resolve("orbit-filters.txt").writeText("/adserver/\n"); OrbitBrowserFilterEngine.refreshPlayFilters(context) }
+    private fun prepare(context: Context) { context.filesDir.resolve("hibrowser-filters.txt").writeText("/adserver/\n"); HiBrowserFilterEngine.refreshPlayFilters(context) }
     private fun await(scenario: ActivityScenario<GeckoMigrationTestActivity>, description: String, test: (GeckoMigrationTestActivity) -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 90_000
         while (SystemClock.elapsedRealtime() < end) { var success = false; scenario.onActivity { success = test(it) }; if (success) return; SystemClock.sleep(150) }

@@ -37,12 +37,12 @@ def main():
     old = output / "manifest.json"
     if old.is_file() and args.version <= json.loads(old.read_text())["version"]:
         parser.error("New release version must be higher than the previous package")
-    script = (root / "app/src/debug/assets/orbit_youtube.js").read_bytes()
+    script = (root / "app/src/debug/assets/hibrowser_youtube.js").read_bytes()
     if not 0 < len(script) <= 100_000:
         parser.error("Script exceeds the updater's byte limit")
     digest = hashlib.sha256(script).hexdigest()
     now = int(time.time() * 1000)
-    manifest = dict(schema=1, asset="orbit_youtube.js", version=args.version,
+    manifest = dict(schema=1, asset="hibrowser_youtube.js", version=args.version,
                     issuedAt=now, expiresAt=now + args.expires_days * 86400000,
                     minAppVersionCode=args.min_app_version, sha256=digest)
     data = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()

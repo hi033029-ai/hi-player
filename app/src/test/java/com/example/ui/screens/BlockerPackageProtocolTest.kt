@@ -17,7 +17,7 @@ class BlockerPackageProtocolTest {
     private val now = 1_800_000_000_000L
     private val script = "window.__example = true;".toByteArray()
     private fun manifest(expiry: Long = now + 86_400_000L, minimum: Int = 77): ByteArray = JSONObject()
-        .put("schema", 1).put("asset", "orbit_youtube.js").put("version", 1)
+        .put("schema", 1).put("asset", "hibrowser_youtube.js").put("version", 1)
         .put("issuedAt", now - 1000).put("expiresAt", expiry)
         .put("minAppVersionCode", minimum).put("sha256", BlockerPackageProtocol.digest(script))
         .toString().toByteArray()

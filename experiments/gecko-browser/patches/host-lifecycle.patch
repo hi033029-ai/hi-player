@@ -28,7 +28,7 @@ diff --git a/experiments/gecko-browser/GeckoBrowserServices.kt b/experiments/gec
      context: Context,
 -    registry: ActivityResultRegistry,
 +    registry: ActivityResultRegistry?,
-     store: OrbitBrowserStore,
+     store: HiBrowserStore,
      onCloseRequested: (Int) -> Unit,
  ) : AutoCloseable {
      private val appContext = context.applicationContext

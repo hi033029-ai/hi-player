@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Hi Browser Page Skipper
+// @name         HiBrowser Page Skipper
 // @namespace    hi.browser
 // @version      3.0
 // @description  Speeds up countdowns and continues supported wait pages
@@ -11,8 +11,8 @@
   'use strict';
   // These page helpers must not alter XML, SVG, or server error documents.
   if (document.contentType && document.contentType.toLowerCase() !== 'text/html') return;
-  if (window.top !== window || window.__orbitSkipper) return;
-  window.__orbitSkipper = true;
+  if (window.top !== window || window.__hibrowserSkipper) return;
+  window.__hibrowserSkipper = true;
 
   var OPTIONS = window.__hiSkipOptions || {};
   // Gecko delivers per-site settings through a one-use DOM attribute before
@@ -234,10 +234,10 @@
     for (var i = 0; i < els.length; i++) {
       var el = els[i], txt = (el.innerText || el.value || '').trim();
       var target = el.getAttribute('target');
-      if (el.__orbitClicked || el.disabled || el.type === 'submit' || el.hasAttribute('download') ||
+      if (el.__hibrowserClicked || el.disabled || el.type === 'submit' || el.hasAttribute('download') ||
           (target && target.toLowerCase() !== '_self') || !CONTINUE.test(txt) ||
           !sameSiteOrScript(el) || !visible(el)) continue;
-      el.__orbitClicked = true;
+      el.__hibrowserClicked = true;
       el.click();
     }
   }

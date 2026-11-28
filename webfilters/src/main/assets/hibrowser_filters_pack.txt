@@ -1,4 +1,4 @@
-! Orbit default filters (subset of Adblock Plus / EasyList syntax)
+! HiBrowser default filters (subset of Adblock Plus / EasyList syntax)
 ||doubleclick.net^
 ||googlesyndication.com^
 ||googleads.g.doubleclick.net^

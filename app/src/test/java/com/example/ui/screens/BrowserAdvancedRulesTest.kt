@@ -35,12 +35,12 @@ class BrowserAdvancedRulesTest {
     }
     @Test fun skipperOptionsAndPauseWrapBothInjectionPaths() {
         BrowserAdvancedRules.save(context, BrowserRuleSnapshot(sites = mapOf("site.example" to BrowserSiteTools(true, 10, false))))
-        val script = BrowserAdvancedRules.wrap("orbit_page_skipper.js", "/* payload */")
+        val script = BrowserAdvancedRules.wrap("hibrowser_page_skipper.js", "/* payload */")
         assertTrue(script.contains("__hiSkipOptions"))
         assertTrue(script.contains("\"speed\":10"))
         assertTrue(script.contains("\"continue\":false"))
-        assertTrue(BrowserAdvancedRules.wrap("orbit_youtube.js", "/* payload */").contains("if(p.pause)return"))
-        assertEquals("unchanged", BrowserAdvancedRules.wrap("orbit_desktop_viewport.js", "unchanged"))
+        assertTrue(BrowserAdvancedRules.wrap("hibrowser_youtube.js", "/* payload */").contains("if(p.pause)return"))
+        assertEquals("unchanged", BrowserAdvancedRules.wrap("hibrowser_desktop_viewport.js", "unchanged"))
     }
     @Test fun timerPreferencesAreScopedToTheConfiguredHost() {
         BrowserAdvancedRules.save(context, BrowserRuleSnapshot(sites = mapOf(

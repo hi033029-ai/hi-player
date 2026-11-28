@@ -16,21 +16,22 @@ import androidx.media3.effect.GlShaderProgram
  * Never feed this shader a PQ-coded external OES texture or enable an SDR VLC filter.
  */
 @UnstableApi
-class ColorPresetEffect(initial: ColorPreset) : GlEffect {
+class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f) : GlEffect {
     // The UI publishes immutable settings; each GL frame sees a single complete grade.
-    @Volatile private var current = initial
-    internal fun update(preset: ColorPreset) { current = preset }
+    private data class Grade(val preset: ColorPreset, val gain: Float)
+    @Volatile private var current = Grade(initial, initialGain)
+    internal fun update(preset: ColorPreset, gain: Float = 1f) { current = Grade(preset, gain) }
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Shader(useHdr) { current }
 
-    private class Shader(private val hdr: Boolean, private val settings: () -> ColorPreset) : BaseGlShaderProgram(hdr, 1) {
+    private class Shader(private val hdr: Boolean, private val settings: () -> Grade) : BaseGlShaderProgram(hdr, 1) {
         private val program = try {
             GlProgram(VERTEX, FRAGMENT).apply {
                 setBufferAttribute("aPosition", GlUtil.getNormalizedCoordinateBounds(), 4)
             }
         } catch (error: GlUtil.GlException) { throw VideoFrameProcessingException(error) }
 
-        private var lastPreset: ColorPreset? = null
+        private var lastGrade: Grade? = null
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             program.setFloatsUniform("uTexel", floatArrayOf(1f / inputWidth, 1f / inputHeight))
@@ -40,12 +41,13 @@ class ColorPresetEffect(initial: ColorPreset) : GlEffect {
 
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {
-                val preset = settings()
+                val grade = settings()
                 program.use()
                 program.setSamplerTexIdUniform("uTexture", inputTexId, 0)
-                if (preset !== lastPreset) {
-                    applyPreset(preset)
-                    lastPreset = preset
+                if (grade !== lastGrade) {
+                    applyPreset(grade.preset)
+                    program.setFloatUniform("uSoftwareGain", grade.gain)
+                    lastGrade = grade
                 }
                 program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -88,9 +90,9 @@ class ColorPresetEffect(initial: ColorPreset) : GlEffect {
 
         const val FRAGMENT = """
             precision highp float;
-            uniform sampler2D uTexture;
+            uniform highp sampler2D uTexture;
             uniform vec3 uGain, uLuma;
-            uniform float uBrightness, uContrast, uSaturation, uSharpness, uHdrMidtoneLift;
+            uniform float uBrightness, uContrast, uSaturation, uSharpness, uHdrMidtoneLift, uSoftwareGain;
             uniform vec2 uTexel;
             uniform int uTargetCount;
             uniform vec4 uTarget0, uTarget1, uTarget2, uTarget3, uTarget4, uTarget5, uTarget6, uTarget7;
@@ -143,7 +145,7 @@ class ColorPresetEffect(initial: ColorPreset) : GlEffect {
                 if (k >= 1.0) contrastGain = max(1.0, contrastGain);
                 c *= contrastGain;
                 c=mix(vec3(dot(c,uLuma)),c,uSaturation);
-                gl_FragColor=vec4(max(c,vec3(0.0)),pixel.a);
+                gl_FragColor=vec4(max(c,vec3(0.0))*uSoftwareGain,pixel.a);
             }
         """
     }

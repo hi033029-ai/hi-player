@@ -38,6 +38,6 @@ internal fun GeckoSecureSitePage(routing: GeckoSecureRouting, tabId: Int, onUseH
         Text("Your website sign-in stays in that browser and is separate from Hi Player.")
         Spacer(Modifier.height(16.dp))
         Button(onClick = { routing.continueWebsite(tabId) }) { Text("Continue website") }
-        TextButton(onClick = { routing.useHiBrowser(tabId); onUseHiBrowser(url) }) { Text("Use Hi Browser instead") }
+        TextButton(onClick = { routing.useHiBrowser(tabId); onUseHiBrowser(url) }) { Text("Use HiBrowser instead") }
     }
 }

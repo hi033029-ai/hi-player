@@ -201,7 +201,7 @@ fun HiNavigationBottomSheet(
 
             // 3. BROWSER
             NavHubTile(
-                title = "Hi Browser",
+                title = "HiBrowser",
                 subtitle = "Browse, bookmark, download, and read the web",
                 badge = "Web",
                 icon = Icons.Default.Language,

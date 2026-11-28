@@ -4,29 +4,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
-import com.example.ui.screens.OrbitBrowserEntry
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserEntry
+import com.example.ui.screens.HiBrowserStore
 import java.util.concurrent.Executor
 import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.Executors
-import com.example.ui.screens.OrbitSavedTab
+import com.example.ui.screens.HiBrowserSavedTab
 
 /** Small boundary for the existing tab store; never stores a private Gecko session. */
 internal interface GeckoTabStore {
-    fun readTabs(): List<OrbitSavedTab>
+    fun readTabs(): List<HiBrowserSavedTab>
     fun readActiveId(): Int
-    fun writeTabs(tabs: List<OrbitSavedTab>, activeId: Int)
-    fun recordVisit(entry: OrbitBrowserEntry)
+    fun writeTabs(tabs: List<HiBrowserSavedTab>, activeId: Int)
+    fun recordVisit(entry: HiBrowserEntry)
     fun clearHistory(completion: (Boolean) -> Unit)
     fun removeHistory(url: String, completion: (Boolean) -> Unit)
 }
 
-internal class GeckoOrbitTabStore(private val store: OrbitBrowserStore, private val executor: Executor = historyExecutor) : GeckoTabStore {
+internal class GeckoHiBrowserTabStore(private val store: HiBrowserStore, private val executor: Executor = historyExecutor) : GeckoTabStore {
     override fun readTabs() = store.savedTabs()
     override fun readActiveId() = store.savedActiveTabId
-    override fun writeTabs(tabs: List<OrbitSavedTab>, activeId: Int) = store.saveTabs(tabs, activeId)
-    override fun recordVisit(entry: OrbitBrowserEntry) { executor.execute { runCatching { store.addHistory(entry) } } }
+    override fun writeTabs(tabs: List<HiBrowserSavedTab>, activeId: Int) = store.saveTabs(tabs, activeId)
+    override fun recordVisit(entry: HiBrowserEntry) { executor.execute { runCatching { store.addHistory(entry) } } }
     override fun clearHistory(completion: (Boolean) -> Unit) {
         // FIFO executor ensures writes queued before the clear cannot resurrect old history.
         executor.execute {
@@ -122,7 +122,7 @@ internal class GeckoBrowserCoordinator<View : Any>(
             val safeUrl = GeckoTabPersistence.safeUrl(snapshot.url)
             if ((completed || updatedTitle) && safeUrl.isNotEmpty()) {
                 val title = snapshot.title.take(500).takeUnless { it.isBlank() || it == "New tab" } ?: safeUrl
-                store.recordVisit(OrbitBrowserEntry(title, safeUrl))
+                store.recordVisit(HiBrowserEntry(title, safeUrl))
                 lastRecordedUrl[snapshot.id] = safeUrl
             }
         }

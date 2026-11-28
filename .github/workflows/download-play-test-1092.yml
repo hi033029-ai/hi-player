@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
           test -s "$apk"
-          if unzip -Z1 "$apk" | grep -q 'orbit_youtube.js'; then
+          if unzip -Z1 "$apk" | grep -q 'hibrowser_youtube.js'; then
             echo 'Unexpected YouTube-specific script in Play variant' >&2; exit 1
           fi
           cp "$apk" Hi-Player-1.0.92-Play-test.apk

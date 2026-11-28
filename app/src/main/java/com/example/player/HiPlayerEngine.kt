@@ -137,6 +137,10 @@ class HiPlayerEngine(
     private var routingTimeout: Runnable? = null
     private var desiredAutoPlay = true
     private var activeMimeType: String? = null
+    private var softwareGain = 1f
+    private var appliedGain = 1f
+    var onBrightnessBoostUnavailable: (() -> Unit)? = null
+
     private var appliedPreset: ColorPreset? = null
     private var liveGrade: ColorPresetEffect? = null
     private var redrawScheduled = false
@@ -228,7 +232,7 @@ class HiPlayerEngine(
     private fun shouldUseVlc(uri: Uri, mimeType: String?): Boolean =
         PlaybackBackendPolicy.shouldUseVlc(uri.scheme, uri.lastPathSegment, mimeType,
             growing = isGrowingDownloadUri(uri),
-            colorManaged = shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value) ||
+            colorManaged = softwareGain > 1f || shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value) ||
                 (localProbeUri == uri && localProbeUsesMedia3))
     // The engine replaces its ExoPlayer when decoder settings change or after a
     // Dolby Vision decoder failure. Screens observe this so the video surface,
@@ -341,8 +345,24 @@ class HiPlayerEngine(
         applyVideoGrade()
     }
 
+    fun setSoftwareBrightnessGain(gain: Float) {
+        if (!gain.isFinite()) return
+        val target = gain.coerceIn(1f, 2f)
+        if (softwareGain == target) return
+        softwareGain = target
+        applyVideoGrade()
+    }
+
+    private fun resetFailedBoost() {
+        if (softwareGain > 1f) {
+            softwareGain = 1f
+            onBrightnessBoostUnavailable?.invoke()
+        }
+    }
+
     private fun applyVideoGrade(allowRebuild: Boolean = true) {
         val preset = _hdrColorPreset.value.takeIf { shouldApplyColorPreset(it, _hdrEnhanceActive.value) }
+            ?: ColorPresets.NEUTRAL.takeIf { softwareGain > 1f }
         if (preset != null && _usesVlc.value) {
             val uri = vlcActiveUri ?: return
             vlcExoFallbackUri = uri
@@ -386,6 +406,7 @@ class HiPlayerEngine(
             } catch (error: RuntimeException) {
                 Log.w("HiPlayerColor", "Picture transition failed: " + error.javaClass.simpleName)
                 gradeRebuildRecoveryPending = false
+                resetFailedBoost()
                 _hdrEnhanceActive.value = false
                 _hdrColorPreset.value = ColorPresets.HDR_DISABLED
                 if (preset == null) _playerError.value = "Could not restore video playback."
@@ -398,7 +419,7 @@ class HiPlayerEngine(
             } finally { rebuildingGradePipeline = false }
             return
         }
-        if (preset != null && appliedPreset != preset) {
+        if (preset != null && (appliedPreset != preset || appliedGain != softwareGain)) {
             // Configure the renderer that will actually receive the effect. Disabling
             // tunneling on the outgoing player can restart its decoder during release.
             trackSelector?.takeIf { it.parameters.tunnelingEnabled }?.let { selector ->
@@ -406,14 +427,15 @@ class HiPlayerEngine(
             }
             val effect = liveGrade
             if (effect == null) {
-                liveGrade = ColorPresetEffect(preset).also { player.setVideoEffects(listOf(it)) }
+                liveGrade = ColorPresetEffect(preset, softwareGain).also { player.setVideoEffects(listOf(it)) }
             } else {
-                effect.update(preset)
+                effect.update(preset, softwareGain)
             }
             if (!player.playWhenReady && !redrawScheduled) {
                 redrawScheduled = true
                 mainHandler.postDelayed(flushGradeRedraw, 40)
             }
+            appliedGain = softwareGain
             appliedPreset = preset
             videoEffectsInitialized = true
         }
@@ -696,6 +718,7 @@ class HiPlayerEngine(
                     delay(150L)
                     if (_usesVlc.value || exoPlayer !== failedPlayer || routingRevision != failedRevision) return@launch
                     // A decoder rejecting HDR grading must recover on direct output.
+                    resetFailedBoost()
                     _hdrEnhanceActive.value = false
                     _hdrColorPreset.value = ColorPresets.HDR_DISABLED
                     rebuildingGradePipeline = true
@@ -891,7 +914,7 @@ class HiPlayerEngine(
         trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
-                    .setTunnelingEnabled(enableTunneling && !shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value))
+                    .setTunnelingEnabled(enableTunneling && softwareGain == 1f && !shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value))
                     .setAllowVideoMixedMimeTypeAdaptiveness(true)
                     .setAllowVideoNonSeamlessAdaptiveness(true)
             )
@@ -1969,21 +1992,22 @@ class HiPlayerEngine(
         // Some decoders fail before ExoPlayer can publish videoFormat. Keep
         // using the selected source track's color metadata in that case so
         // HDR identification and its controls do not silently become SDR.
-        val trackFormats = player?.currentTracks?.groups.orEmpty()
-            .asSequence()
+        val selectedFormat = player?.currentTracks?.groups.orEmpty()
             .filter { it.type == C.TRACK_TYPE_VIDEO }
-            .flatMap { group -> (0 until group.length).asSequence().map { index ->
-                Triple(group.getTrackFormat(index), group.isTrackSelected(index), group.isTrackSupported(index))
-            } }
-            .toList()
-        val sourceFormat = trackFormats.firstOrNull { it.second }?.first
-            ?: trackFormats.firstOrNull { it.third }?.first
-            ?: trackFormats.firstOrNull()?.first
-        val format = outputFormat?.takeIf { hasKnownVideoColorMetadata(it) || sourceFormat == null }
-            ?: sourceFormat ?: outputFormat
-        _isHdrContent.value = isHdrVideoFormat(format)
-        _isVideoColorMetadataKnown.value = hasKnownVideoColorMetadata(format)
-        _is4kContent.value = (format?.width ?: 0) >= 3840 || (format?.height ?: 0) >= 2160
+            .firstNotNullOfOrNull { group ->
+                (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let(group::getTrackFormat)
+            }
+        val format = outputFormat?.takeIf(::hasKnownVideoColorMetadata) ?: selectedFormat
+        // A growing file may briefly publish an empty or incomplete format on retry.
+        // New items clear this state in beginVideoItemTransition.
+        if (hasKnownVideoColorMetadata(format)) {
+            _isHdrContent.value = isHdrVideoFormat(format)
+            _isVideoColorMetadataKnown.value = true
+        }
+        val geometry = outputFormat?.takeIf { it.width > 0 } ?: selectedFormat
+        if (geometry != null && geometry.width > 0) {
+            _is4kContent.value = geometry.width >= 3840 || geometry.height >= 2160
+        }
     }
 
     private fun updateTelemetry() {

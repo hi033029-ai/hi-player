@@ -11,7 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import com.example.ui.theme.HiPlayerTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -27,12 +27,12 @@ class GeckoFindUiTest {
     @get:Rule val compose = createComposeRule()
     @Test fun menuSearchesCurrentTabAndClosesFindBar() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
         var clears = 0
         var lastQuery: String? = null
         lateinit var update: (GeckoTabSnapshot) -> Unit
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { _, callback ->
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { _, callback ->
             update = callback
             object : GeckoManagedSession<GeckoView>, GeckoFindable {
                 override fun attach(view: GeckoView) = Unit

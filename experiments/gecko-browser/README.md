@@ -75,7 +75,7 @@ The experimental tab controller forwards reload, stop, back, forward and desktop
 
 ## Experimental saved-tab adapter
 
-`GeckoTabPersistence.kt` converts existing `OrbitSavedTab` records to registry tabs and display state and converts normal Gecko tabs back for the existing store. It excludes private tabs, invalid opener IDs, non-web URLs and known credential-bearing URL parameters. Detection is conservative but not exhaustive; the host still needs to handle other sensitive URLs safely. The controller accepts restored state and loads URLs with the saved desktop mode. Twenty-five fake-session/registry/persistence unit tests and one Robolectric test of the existing preference store passed in a temporary app copy. This code is outside the production source set, is not wired to the browser UI, and has not been tested with a real Gecko runtime. It restores URLs, not full back/forward history.
+`GeckoTabPersistence.kt` converts existing `HiBrowserSavedTab` records to registry tabs and display state and converts normal Gecko tabs back for the existing store. It excludes private tabs, invalid opener IDs, non-web URLs and known credential-bearing URL parameters. Detection is conservative but not exhaustive; the host still needs to handle other sensitive URLs safely. The controller accepts restored state and loads URLs with the saved desktop mode. Twenty-five fake-session/registry/persistence unit tests and one Robolectric test of the existing preference store passed in a temporary app copy. This code is outside the production source set, is not wired to the browser UI, and has not been tested with a real Gecko runtime. It restores URLs, not full back/forward history.
 
 ## Experimental browser chrome and coordinator
 
@@ -93,7 +93,7 @@ These components are not routed into the production app. The current manifest la
 
 ## Experimental history integration
 
-The coordinator records successfully completed non-private page visits through the existing `OrbitBrowserStore` on a background executor, and the shell displays existing local history suggestions when the regular-tab address field is focused. It filters known credential-bearing URLs, ignores failures and cancellations, and updates the entry when a completed page reports a later title. In an isolated Gecko 159 app probe, 25 targeted coordinator, persistence, loading, store and Compose shell tests passed. These use fakes/Robolectric, not a live Gecko page. Single-page navigation, redirect handling and coordination of queued writes with history clearing need further work and device testing. URL filtering is not exhaustive, and this code is not included in or routed from the shipping app.
+The coordinator records successfully completed non-private page visits through the existing `HiBrowserStore` on a background executor, and the shell displays existing local history suggestions when the regular-tab address field is focused. It filters known credential-bearing URLs, ignores failures and cancellations, and updates the entry when a completed page reports a later title. In an isolated Gecko 159 app probe, 25 targeted coordinator, persistence, loading, store and Compose shell tests passed. These use fakes/Robolectric, not a live Gecko page. Single-page navigation, redirect handling and coordination of queued writes with history clearing need further work and device testing. URL filtering is not exhaustive, and this code is not included in or routed from the shipping app.
 
 
 ## Experimental popup ownership

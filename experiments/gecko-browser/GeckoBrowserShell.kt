@@ -42,8 +42,8 @@ import com.example.ui.screens.HiBrowserHome
 import com.example.ui.screens.HiBrowserTabCard
 import com.example.ui.screens.HiBrowserTabSwitcher
 import com.example.ui.screens.HiBrowserToolbar
-import com.example.ui.screens.OrbitBrowserEntry
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserEntry
+import com.example.ui.screens.HiBrowserStore
 import com.example.ui.theme.LocalHiPalette
 import org.mozilla.geckoview.GeckoView
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun GeckoBrowserShell(
     coordinator: GeckoBrowserCoordinator<GeckoView>,
-    store: OrbitBrowserStore,
+    store: HiBrowserStore,
     providerNames: List<String>,
     selectedProvider: String,
     onProviderSelect: (Int) -> Unit,
@@ -92,7 +92,7 @@ internal fun GeckoBrowserShell(
     var focused by remember(activeId) { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
     var shortcutRevision by remember { mutableIntStateOf(0) }
-    var history by remember { mutableStateOf(emptyList<OrbitBrowserEntry>()) }
+    var history by remember { mutableStateOf(emptyList<HiBrowserEntry>()) }
     val focusManager = LocalFocusManager.current
     val shortcuts = remember(shortcutRevision) { store.shortcuts().map { it.title to it.url } }
     val displayedBookmarks = bookmarks ?: remember(historyRevision) {
@@ -158,7 +158,7 @@ internal fun GeckoBrowserShell(
                 bookmarks = displayedBookmarks,
                 onVisit = ::navigate,
                 onAddShortcut = { name, url ->
-                    store.saveShortcuts(store.shortcuts() + OrbitBrowserEntry(name, url))
+                    store.saveShortcuts(store.shortcuts() + HiBrowserEntry(name, url))
                     shortcutRevision++
                 },
                 onRemoveShortcut = { url ->

@@ -22,7 +22,7 @@ internal object BrowserHistoryPolicy {
     }.getOrDefault(false)
 
     /** Local-only suggestions. Caller suppresses these completely in private tabs. */
-    fun suggestions(entries: List<OrbitBrowserEntry>, query: String): List<OrbitBrowserEntry> {
+    fun suggestions(entries: List<HiBrowserEntry>, query: String): List<HiBrowserEntry> {
         val term = query.trim()
         return entries.asSequence().filter { isWebUrl(it.url) }
             .distinctBy { it.url }
@@ -32,7 +32,7 @@ internal object BrowserHistoryPolicy {
 }
 
 @Composable
-internal fun BrowserHistorySuggestions(entries: List<OrbitBrowserEntry>, onOpen: (String) -> Unit) {
+internal fun BrowserHistorySuggestions(entries: List<HiBrowserEntry>, onOpen: (String) -> Unit) {
     if (entries.isEmpty()) return
     val palette = LocalHiPalette.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)

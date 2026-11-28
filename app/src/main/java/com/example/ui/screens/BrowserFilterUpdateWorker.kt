@@ -20,8 +20,8 @@ class BrowserFilterUpdateWorker(context: Context, parameters: WorkerParameters) 
         if (BuildConfig.PLAY_STORE_BUILD) return Result.success()
         if (isStopped) return Result.retry()
         // Disabled protections stay disabled. Checks send no account/cookie/page data.
-        val store = OrbitBrowserStore(applicationContext)
-        val filters = !store.adBlock || OrbitBrowserFilterEngine.autoUpdateIfStale(applicationContext) { isStopped }
+        val store = HiBrowserStore(applicationContext)
+        val filters = !store.adBlock || HiBrowserFilterEngine.autoUpdateIfStale(applicationContext) { isStopped }
         val script = !store.youtubeAdSkip || SignedBlockerUpdates.update(applicationContext) { isStopped }
         val updated = filters && script
         if (isStopped) return Result.retry()

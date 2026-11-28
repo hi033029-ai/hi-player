@@ -34,15 +34,15 @@ import com.example.ui.screens.HiBrowserMenuSheet
 import com.example.ui.screens.HiBrowserTools
 import com.example.ui.screens.HiLibrarySection
 import com.example.ui.screens.HiMenuAction
-import com.example.ui.screens.OrbitBrowserEntry
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserEntry
+import com.example.ui.screens.HiBrowserStore
 import org.mozilla.geckoview.GeckoView
 
 /** Experimental menu/library wiring. Platform actions remain the host's responsibility. */
 @Composable
 internal fun GeckoBrowserChrome(
     coordinator: GeckoBrowserCoordinator<GeckoView>,
-    store: OrbitBrowserStore,
+    store: HiBrowserStore,
     providerNames: List<String>,
     selectedProvider: String,
     onProviderSelect: (Int) -> Unit,
@@ -77,7 +77,7 @@ internal fun GeckoBrowserChrome(
     val onPage = current.url.isNotBlank() && services?.secureRouting?.route(coordinator.activeId) == null
     val bookmarkUrl = if (onPage) GeckoTabPersistence.safeUrl(current.url) else ""
     val saved = bookmarkUrl.isNotEmpty() && bookmarkEntries.any { it.url == bookmarkUrl }
-    fun addBookmark(entry: OrbitBrowserEntry) {
+    fun addBookmark(entry: HiBrowserEntry) {
         store.addBookmark(entry)
         // SharedPreferences.apply() is intentionally asynchronous. Update the
         // observable list from the user action instead of immediately reading
@@ -208,7 +208,7 @@ internal fun GeckoBrowserChrome(
                 HiMenuAction("Forward", Icons.Default.ArrowForward, enabled = coordinator.canGoForward) { coordinator.forward() },
                 HiMenuAction(if (saved) "Remove bookmark" else "Add bookmark", if (saved) Icons.Default.Star else Icons.Default.StarBorder, enabled = bookmarkUrl.isNotEmpty(), checked = saved) {
                     if (saved) removeBookmark(bookmarkUrl)
-                    else addBookmark(OrbitBrowserEntry(current.title.ifBlank { bookmarkUrl }, bookmarkUrl))
+                    else addBookmark(HiBrowserEntry(current.title.ifBlank { bookmarkUrl }, bookmarkUrl))
                 },
                 HiMenuAction("Exit browser", Icons.Default.PowerSettingsNew) { onExit() },
                 HiMenuAction("Reload", Icons.Default.Refresh, enabled = onPage) { coordinator.reload() },

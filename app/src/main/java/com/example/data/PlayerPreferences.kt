@@ -220,7 +220,7 @@ class PlayerPreferencesRepository(private val context: Context) {
             subtitleTextColorArgb = prefs[Keys.SUBTITLE_COLOR_ARGB] ?: 0xFFFFFFFF,
             subtitleBackgroundOpacityPercent = (prefs[Keys.SUBTITLE_BACKGROUND_OPACITY] ?: 60).coerceIn(0, 100),
             subtitleVerticalOffsetDp = (prefs[Keys.SUBTITLE_VERTICAL_OFFSET] ?: 24).coerceIn(0, 240),
-            playerBrightnessPercent = (prefs[Keys.PLAYER_BRIGHTNESS] ?: -1).coerceIn(-1, 100),
+            playerBrightnessPercent = (prefs[Keys.PLAYER_BRIGHTNESS] ?: -1).coerceIn(-1, 200),
             playerVolumePercent = (prefs[Keys.PLAYER_VOLUME] ?: -1).coerceIn(-1, 100),
             playerMuted = prefs[Keys.PLAYER_MUTED] ?: false,
             preferredAudioLanguage = normalizeTrackLanguage(prefs[Keys.AUDIO_LANGUAGE]),
@@ -444,7 +444,7 @@ class PlayerPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setPlayerBrightnessPercent(percent: Int) {
-        context.dataStore.edit { it[Keys.PLAYER_BRIGHTNESS] = percent.coerceIn(1, 100) }
+        context.dataStore.edit { it[Keys.PLAYER_BRIGHTNESS] = percent.coerceIn(1, 200) }
     }
 
     suspend fun setPlayerVolumePercent(percent: Int) {

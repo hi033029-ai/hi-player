@@ -747,7 +747,7 @@ internal fun HiBrowserHome(
                         modifier = Modifier.size(44.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("Hi Browser", color = palette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("HiBrowser", color = palette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 }
                 if (isPrivate) {
                     Spacer(Modifier.height(14.dp))

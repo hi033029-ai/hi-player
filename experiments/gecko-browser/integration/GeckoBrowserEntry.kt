@@ -52,12 +52,12 @@ import com.example.ui.screens.BrowserNavigationHost
 import com.example.ui.screens.BrowserSearchProvider
 import com.example.ui.screens.BrowserTabBackPolicy
 import com.example.ui.screens.GeckoBrowserArguments
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import com.example.ui.screens.normalizeBrowserInput
 
 /** Application-only owner; Activities and result registries are rebound, never retained. */
 internal class GeckoBrowserOwner(private val application: Application) : ViewModel() {
-    val store = OrbitBrowserStore(application)
+    val store = HiBrowserStore(application)
     private var owned: GeckoBrowserServices? = null
     var failed by mutableStateOf(false)
         private set
@@ -136,7 +136,7 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments, onUseWebView: (
     fun navigate(raw: String) {
         val url = normalizeBrowserInput(raw, provider) ?: return
         val media = StreamUrlClassifier.classify(url)
-        if (!com.example.ui.screens.isOrbitYoutube(url) && media.isPlayableInHiPlayer && !media.requiresWebResolution) latest.onPlayDirectMedia(url)
+        if (!com.example.ui.screens.isHiBrowserYoutube(url) && media.isPlayableInHiPlayer && !media.requiresWebResolution) latest.onPlayDirectMedia(url)
         else { services.secureRouting.leaveTab(coordinator.activeId); coordinator.load(url) }
     }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -241,7 +241,7 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments, onUseWebView: (
 
 @Composable
 private fun BrowserUnavailable(onUseWebView: () -> Unit, onBack: () -> Unit) {
-    AlertDialog(onDismissRequest = onBack, title = { Text("Gecko browser could not start") },
+    AlertDialog(onDismissRequest = onBack, title = { Text("HiBrowser could not start") },
         text = { Text("Your bookmarks and regular tabs are unchanged. You can use the original browser instead.") },
         confirmButton = { TextButton(onClick = onUseWebView) { Text("Use original browser") } },
         dismissButton = { TextButton(onClick = onBack) { Text("Back") } })

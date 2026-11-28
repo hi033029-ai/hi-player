@@ -11,10 +11,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-internal data class OrbitBrowserEntry(val title: String, val url: String)
+internal data class HiBrowserEntry(val title: String, val url: String)
 
 /** A regular (non-private) tab persisted so the browser reopens where the user left it. */
-internal data class OrbitSavedTab(
+internal data class HiBrowserSavedTab(
     val id: Int,
     val url: String,
     val title: String,
@@ -23,8 +23,8 @@ internal data class OrbitSavedTab(
 )
 
 /** Small private-app-storage store for Hi Browser's user-owned browser data. */
-internal class OrbitBrowserStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE)
+internal class HiBrowserStore(context: Context) {
+    private val prefs = HiBrowserStorage.preferences(context.applicationContext)
 
     init {
         BrowserAdvancedRules.initialize(context)
@@ -84,10 +84,10 @@ internal class OrbitBrowserStore(context: Context) {
         get() = prefs.getBoolean("popup_block", true)
         set(value) { prefs.edit().putBoolean("popup_block", value).apply() }
 
-    fun bookmarks(): List<OrbitBrowserEntry> = read("bookmarks")
+    fun bookmarks(): List<HiBrowserEntry> = read("bookmarks")
 
     /** History is read on every keystroke for suggestions, so keep one parsed copy in memory. */
-    fun history(): List<OrbitBrowserEntry> {
+    fun history(): List<HiBrowserEntry> {
         historyCache?.let { return it }
         synchronized(historyLock) {
             historyCache?.let { return it }
@@ -96,14 +96,14 @@ internal class OrbitBrowserStore(context: Context) {
     }
 
     /** Tabs from the last session (regular tabs only; private tabs are never written to disk). */
-    fun savedTabs(): List<OrbitSavedTab> = runCatching {
+    fun savedTabs(): List<HiBrowserSavedTab> = runCatching {
         val array = JSONArray(prefs.getString("open_tabs", "[]"))
         (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val id = item.optInt("id", -1).takeIf { it > 0 } ?: return@mapNotNull null
             val url = item.optString("url").take(4096)
             if (url.isNotBlank() && !url.startsWith("http://") && !url.startsWith("https://")) return@mapNotNull null
-            OrbitSavedTab(
+            HiBrowserSavedTab(
                 id = id,
                 url = url,
                 title = item.optString("title", "New tab").take(500).ifBlank { "New tab" },
@@ -116,7 +116,7 @@ internal class OrbitBrowserStore(context: Context) {
     val savedActiveTabId: Int
         get() = prefs.getInt("open_tabs_active", -1)
 
-    fun saveTabs(tabs: List<OrbitSavedTab>, activeTabId: Int) {
+    fun saveTabs(tabs: List<HiBrowserSavedTab>, activeTabId: Int) {
         val array = JSONArray()
         tabs.take(12).forEach { tab ->
             val item = JSONObject()
@@ -132,10 +132,10 @@ internal class OrbitBrowserStore(context: Context) {
 
     fun isBookmarked(url: String): Boolean = bookmarks().any { it.url == url }
 
-    fun addBookmark(entry: OrbitBrowserEntry) = write("bookmarks", listOf(entry) + bookmarks().filterNot { it.url == entry.url })
+    fun addBookmark(entry: HiBrowserEntry) = write("bookmarks", listOf(entry) + bookmarks().filterNot { it.url == entry.url })
     fun removeBookmark(url: String) = write("bookmarks", bookmarks().filterNot { it.url == url })
 
-    fun addHistory(entry: OrbitBrowserEntry) {
+    fun addHistory(entry: HiBrowserEntry) {
         if (entry.url.startsWith("http://") || entry.url.startsWith("https://")) synchronized(historyLock) {
             val current = history()
             if (current.firstOrNull() == entry) return
@@ -157,21 +157,21 @@ internal class OrbitBrowserStore(context: Context) {
         prefs.edit().putString("history", "[]").commit()
     }
 
-    fun shortcuts(): List<OrbitBrowserEntry> =
-        if (prefs.contains("shortcuts")) read("shortcuts") else ORBIT_DEFAULT_SHORTCUTS
+    fun shortcuts(): List<HiBrowserEntry> =
+        if (prefs.contains("shortcuts")) read("shortcuts") else HI_BROWSER_DEFAULT_SHORTCUTS
 
-    fun saveShortcuts(entries: List<OrbitBrowserEntry>) = write("shortcuts", entries.distinctBy { it.url }.take(12))
+    fun saveShortcuts(entries: List<HiBrowserEntry>) = write("shortcuts", entries.distinctBy { it.url }.take(12))
 
-    private fun read(key: String): List<OrbitBrowserEntry> = runCatching {
+    private fun read(key: String): List<HiBrowserEntry> = runCatching {
         val array = JSONArray(prefs.getString(key, "[]"))
         (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val url = item.optString("url").takeIf(String::isNotBlank) ?: return@mapNotNull null
-            OrbitBrowserEntry(item.optString("title", url).take(500), url.take(4096))
+            HiBrowserEntry(item.optString("title", url).take(500), url.take(4096))
         }
     }.getOrDefault(emptyList())
 
-    private fun write(key: String, entries: List<OrbitBrowserEntry>) {
+    private fun write(key: String, entries: List<HiBrowserEntry>) {
         if (key == "history") historyCache = entries.take(500)
         val array = JSONArray()
         entries.take(500).forEach { entry ->
@@ -182,12 +182,12 @@ internal class OrbitBrowserStore(context: Context) {
 
     private companion object {
         val historyLock = Any()
-        @Volatile var historyCache: List<OrbitBrowserEntry>? = null
+        @Volatile var historyCache: List<HiBrowserEntry>? = null
     }
 }
 
 /** Bounded EasyList-subset rules; remote filter data is never interpreted as script. */
-internal object OrbitBrowserFilterEngine {
+internal object HiBrowserFilterEngine {
     private class Rule(val pathPrefix: String, val thirdPartyOnly: Boolean)
     /** EasyList's generic URL-fragment rules (e.g. "/adserver/", "-banner-ad."), matched on sub-resources only. */
     private class SubstringRule(val pattern: String, val separatorEnd: Boolean, val thirdPartyOnly: Boolean)
@@ -254,7 +254,7 @@ internal object OrbitBrowserFilterEngine {
     }
 
     private fun reload(context: Context) {
-        val stored = File(context.filesDir, "orbit-filters.txt")
+        val stored = HiBrowserStorage.filter(context)
         runCatching {
             // openRead recovers AtomicFile's backup after an interrupted install.
             // Play only consumes bundled or Play-delivered declarative data. Never
@@ -262,11 +262,11 @@ internal object OrbitBrowserFilterEngine {
             val reader = if (BuildConfig.PLAY_STORE_BUILD) {
                 val assets = runCatching { AssetPackManagerFactory.getInstance(context).getPackLocation("webfilters")?.assetsPath() }.getOrNull()
                 // This pack filename is distinct from the base module's offline fallback.
-                val delivered = assets?.let { File(it, "orbit_filters_pack.txt") }
+                val delivered = assets?.let { File(it, "hibrowser_filters_pack.txt") }
                 if (delivered != null && delivered.isFile) delivered.bufferedReader()
-                else context.assets.open("orbit_filters.txt").bufferedReader()
+                else context.assets.open("hibrowser_filters.txt").bufferedReader()
             } else runCatching { AtomicFile(stored).openRead().bufferedReader() }
-                .getOrElse { context.assets.open("orbit_filters.txt").bufferedReader() }
+                .getOrElse { context.assets.open("hibrowser_filters.txt").bufferedReader() }
             reader.useLines { lines -> parse(lines.take(MAX_FILTER_LINES)) }
         }
         loaded = true
@@ -275,15 +275,15 @@ internal object OrbitBrowserFilterEngine {
     /** Re-read the installed fast-follow pack; fallback remains available offline. */
     fun refreshPlayFilters(context: Context): Boolean = synchronized(loadLock) {
         val installed = runCatching { AssetPackManagerFactory.getInstance(context).getPackLocation("webfilters")?.assetsPath() }
-            .getOrNull()?.let { File(it, "orbit_filters_pack.txt").isFile } == true
+            .getOrNull()?.let { File(it, "hibrowser_filters_pack.txt").isFile } == true
         reload(context)
         installed
     }
 
     /** Called by durable background work; failed updates remain eligible for retry. */
     fun autoUpdateIfStale(context: Context, cancelled: () -> Boolean = { false }): Boolean = synchronized(updateLock) {
-        val stored = File(context.filesDir, "orbit-filters.txt")
-        val version = runCatching { File(context.filesDir, "orbit-filters.version").readText().trim() }.getOrNull()
+        val stored = HiBrowserStorage.filter(context)
+        val version = runCatching { HiBrowserStorage.version(context).readText().trim() }.getOrNull()
         val age = System.currentTimeMillis() - stored.lastModified()
         val stale = !stored.isFile || version != FILTER_SOURCES_VERSION || age < 0 || age >= AUTO_UPDATE_AGE_MS
         !stale || update(context, cancelled)
@@ -487,7 +487,7 @@ internal object OrbitBrowserFilterEngine {
 }
 
 /** Reader page only contains extracted text; all page-controlled markup is escaped. */
-internal object OrbitReaderMode {
+internal object HiBrowserReaderMode {
     val extractionScript = """
         (function(){var candidates=document.querySelectorAll('article,main,section,div'),best=null,max=0;
         for(var i=0;i<candidates.length;i++){var n=candidates[i],len=0;
@@ -518,16 +518,16 @@ internal fun isYoutubeHost(value: String?): Boolean {
         host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
 }
 
-internal fun isOrbitYoutube(url: String): Boolean = runCatching {
+internal fun isHiBrowserYoutube(url: String): Boolean = runCatching {
     val host = Uri.parse(url).host?.lowercase().orEmpty()
     host == "youtu.be" ||
         host == "youtube.com" || host.endsWith(".youtube.com") ||
         host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
 }.getOrDefault(false)
 
-internal val ORBIT_DEFAULT_SHORTCUTS = listOf(
-    OrbitBrowserEntry("YouTube", "https://m.youtube.com"),
-    OrbitBrowserEntry("Facebook", "https://www.facebook.com/"),
-    OrbitBrowserEntry("TikTok", "https://www.tiktok.com/"),
-    OrbitBrowserEntry("Google", "https://www.google.com"),
+internal val HI_BROWSER_DEFAULT_SHORTCUTS = listOf(
+    HiBrowserEntry("YouTube", "https://m.youtube.com"),
+    HiBrowserEntry("Facebook", "https://www.facebook.com/"),
+    HiBrowserEntry("TikTok", "https://www.tiktok.com/"),
+    HiBrowserEntry("Google", "https://www.google.com"),
 )

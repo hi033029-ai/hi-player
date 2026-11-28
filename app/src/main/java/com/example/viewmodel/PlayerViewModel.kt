@@ -102,7 +102,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val screenOrientation = _screenOrientation.asStateFlow()
 
     // HUD overlays
-    private val _brightnessLevel = MutableStateFlow<Float?>(null) // 0.0f to 1.0f or null (hidden)
+    private val _brightnessLevel = MutableStateFlow<Float?>(null) // Up to 2.0f, or null when hidden
     val brightnessLevel = _brightnessLevel.asStateFlow()
 
     private val _volumeLevel = MutableStateFlow<Float?>(null) // 0.0f to 2.0f or null (hidden)
@@ -143,6 +143,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private set
 
     init {
+        engine.onBrightnessBoostUnavailable = {
+            persistPlayerBrightness(1f)
+            if (_brightnessLevel.value != null) _brightnessLevel.value = 1f
+        }
         engine.onVideoEnded = { playAdjacentVideo(1) }
         startProgressSync()
 
@@ -684,28 +688,28 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onBrightnessGestureEnd() {
         brightnessGestureActive = false
+        _playerBrightness.value?.let(::persistPlayerBrightness)
         scheduleHudDismiss()
     }
 
     fun onBrightnessGesture(delta: Float, windowBrightness: Float): Float {
-        val current = when {
-            windowBrightness >= 0f -> windowBrightness
-            _playerBrightness.value != null -> _playerBrightness.value!!
-            else -> 0.5f
-        }
-        val newLevel = (current + delta).coerceIn(0.01f, 1.0f)
-        _brightnessLevel.value = newLevel
-        persistPlayerBrightness(newLevel)
-        scheduleHudDismiss()
-        return newLevel
+        val current = _playerBrightness.value ?: windowBrightness.takeIf { it >= 0f } ?: (
+            android.provider.Settings.System.getInt(
+                getApplication<Application>().contentResolver,
+                android.provider.Settings.System.SCREEN_BRIGHTNESS, 128,
+            ).coerceIn(1, 255) / 255f
+        )
+        return onBrightnessGestureLevel(current + delta)
     }
 
+    /** Returns the Android window level. The remaining gain is applied to video frames. */
     fun onBrightnessGestureLevel(level: Float): Float {
-        val newLevel = level.coerceIn(0.01f, 1.0f)
-        _brightnessLevel.value = newLevel
-        persistPlayerBrightness(newLevel)
+        val target = level.coerceIn(0.01f, 2f)
+        _brightnessLevel.value = target
+        if (brightnessGestureActive) _playerBrightness.value = target else persistPlayerBrightness(target)
+        engine.setSoftwareBrightnessGain(target.coerceAtLeast(1f))
         scheduleHudDismiss()
-        return newLevel
+        return target.coerceAtMost(1f)
     }
 
     private var gestureVolumeLevel: Float? = null
@@ -783,7 +787,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun persistPlayerBrightness(level: Float) {
         _playerBrightness.value = level
-        val percent = (level * 100f).roundToInt().coerceIn(1, 100)
+        val percent = (level * 100f).roundToInt().coerceIn(1, 200)
         if (pendingBrightnessPercent == percent) return
         pendingBrightnessPercent = percent
         lastPlayerControls.edit().putInt("brightness", percent).apply()
@@ -871,8 +875,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (pending != null && savedPercent != pending) return
         if (pending == savedPercent) pendingBrightnessPercent = null
         val remembered = if (lastPlayerControls.contains("brightness"))
-            lastPlayerControls.getInt("brightness", savedPercent).coerceIn(1, 100) else savedPercent
-        _playerBrightness.value = remembered.takeIf { it >= 1 }?.div(100f)
+            lastPlayerControls.getInt("brightness", savedPercent).coerceIn(1, 200) else savedPercent
+        if (!brightnessGestureActive) {
+            val level = remembered.takeIf { it >= 1 }?.div(100f)
+            _playerBrightness.value = level
+            engine.setSoftwareBrightnessGain(level?.coerceAtLeast(1f) ?: 1f)
+        }
     }
 
     private fun savedVolumeBoost(fallback: Int): Int =

@@ -2,8 +2,8 @@ package com.example.browser.gecko
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.example.ui.screens.OrbitBrowserStore
-import com.example.ui.screens.OrbitBrowserEntry
+import com.example.ui.screens.HiBrowserStore
+import com.example.ui.screens.HiBrowserEntry
 import java.util.concurrent.Executor
 import org.junit.Assert.*
 import org.junit.Test
@@ -14,8 +14,8 @@ import org.robolectric.RobolectricTestRunner
 class GeckoTabStoreIntegrationTest {
     @Test fun existingStoreRoundTripsRegularTabsWithoutPrivateTabData() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
         val tabs = listOf(GeckoTabRegistry.Tab(8, false, null), GeckoTabRegistry.Tab(9, true, 8))
         val saved = GeckoTabPersistence.save(tabs, 9, mapOf(
             8 to GeckoTabPersistence.DisplayState("https://example.org/path", "Page", true),
@@ -27,43 +27,43 @@ class GeckoTabStoreIntegrationTest {
         assertNull(restored.activeId)
         assertEquals("https://example.org/path", restored.states.getValue(8).url)
         assertTrue(restored.states.getValue(8).desktop)
-        assertFalse(context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).getString("open_tabs", "")!!.contains("private.example"))
+        assertFalse(context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).getString("open_tabs", "")!!.contains("private.example"))
     }
     @Test fun completedVisitUsesExistingHistoryStore() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = OrbitBrowserStore(context)
+        val store = HiBrowserStore(context)
         store.clearHistory()
-        val adapter = GeckoOrbitTabStore(store, Executor { it.run() })
-        adapter.recordVisit(OrbitBrowserEntry("Example", "https://example.org/page"))
-        assertEquals(OrbitBrowserEntry("Example", "https://example.org/page"), store.history().first())
+        val adapter = GeckoHiBrowserTabStore(store, Executor { it.run() })
+        adapter.recordVisit(HiBrowserEntry("Example", "https://example.org/page"))
+        assertEquals(HiBrowserEntry("Example", "https://example.org/page"), store.history().first())
         store.clearHistory()
     }
     @Test fun clearingRunsAfterPreviouslyQueuedVisits() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = OrbitBrowserStore(context)
+        val store = HiBrowserStore(context)
         store.clearHistory()
         val work = mutableListOf<Runnable>()
-        val adapter = GeckoOrbitTabStore(store, Executor { work.add(it) })
-        adapter.recordVisit(OrbitBrowserEntry("old", "https://example.org/old"))
+        val adapter = GeckoHiBrowserTabStore(store, Executor { work.add(it) })
+        adapter.recordVisit(HiBrowserEntry("old", "https://example.org/old"))
         adapter.clearHistory { }
-        adapter.recordVisit(OrbitBrowserEntry("new", "https://example.org/new"))
+        adapter.recordVisit(HiBrowserEntry("new", "https://example.org/new"))
         assertEquals(3, work.size)
         work.forEach { it.run() }
-        assertEquals(listOf(OrbitBrowserEntry("new", "https://example.org/new")), store.history())
+        assertEquals(listOf(HiBrowserEntry("new", "https://example.org/new")), store.history())
         store.clearHistory()
     }
 
     @Test fun durableHistoryClearPreservesBookmarks() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = OrbitBrowserStore(context)
+        val store = HiBrowserStore(context)
         store.clearHistory()
-        val history = OrbitBrowserEntry("History", "https://example.org/history")
-        val bookmark = OrbitBrowserEntry("Saved", "https://example.org/bookmark")
+        val history = HiBrowserEntry("History", "https://example.org/history")
+        val bookmark = HiBrowserEntry("Saved", "https://example.org/bookmark")
         store.addHistory(history); store.addBookmark(bookmark)
         assertTrue(store.clearHistoryAndWait())
         assertTrue(store.history().isEmpty())
         assertTrue(store.isBookmarked(bookmark.url))
-        assertEquals("[]", context.getSharedPreferences("orbit_browser", Context.MODE_PRIVATE).getString("history", null))
+        assertEquals("[]", context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).getString("history", null))
         store.removeBookmark(bookmark.url)
     }
 

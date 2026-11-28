@@ -38,7 +38,7 @@ internal class GeckoTransferForegroundService : Service() {
         )
         val paused = tasks.values.all { it.isPaused() }
         val notification = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this))
-            .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("Hi Browser private download")
+            .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("HiBrowser private download")
             .setContentIntent(downloads).setOnlyAlertOnce(true)
             .setContentText(if (paused) "Paused" else "Downloading an approved browser file")
             .setOngoing(true).setProgress(0, 0, !paused)

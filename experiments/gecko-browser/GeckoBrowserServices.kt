@@ -14,14 +14,14 @@ import androidx.annotation.MainThread
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import java.util.concurrent.Executors
 
 /** Owns the experimental browser session and its permission, picker and download lifetimes. */
 internal class GeckoBrowserServices(
     context: Context,
     registry: ActivityResultRegistry,
-    store: OrbitBrowserStore,
+    store: HiBrowserStore,
     onCloseRequested: (Int) -> Unit,
 ) : AutoCloseable {
     private val appContext = context.applicationContext

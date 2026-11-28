@@ -1,5 +1,7 @@
 package com.example.player
 
+import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import org.junit.Assert.*
 import org.junit.Test
@@ -60,6 +62,15 @@ class SelectiveColourBandTest {
         assertTrue(isDolbyVisionFormat(codecFormat))
         assertTrue(hasKnownVideoColorMetadata(codecFormat))
         assertFalse(hasKnownVideoColorMetadata(unknownFormat))
+    }
+
+    @Test fun partialTrackColorSpaceAloneDoesNotIdentifySdr() {
+        val color = ColorInfo.Builder().setColorSpace(C.COLOR_SPACE_BT2020)
+        val video = Format.Builder().setSampleMimeType("video/hevc")
+        assertFalse(hasKnownVideoColorMetadata(video.setColorInfo(color.build()).build()))
+        val complete = video.setColorInfo(color.setColorTransfer(C.COLOR_TRANSFER_ST2084).build()).build()
+        assertTrue(hasKnownVideoColorMetadata(complete))
+        assertTrue(isHdrVideoFormat(complete))
     }
 
     @Test fun neutralMidpointAddsNoColourAdjustment() {

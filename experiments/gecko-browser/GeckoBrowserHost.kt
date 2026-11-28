@@ -3,7 +3,7 @@ package com.example.browser.gecko
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -12,7 +12,7 @@ import org.mozilla.geckoview.GeckoView
 /** The host owns the coordinator across UI reattachments and closes it when the browser exits. */
 internal fun createGeckoBrowserCoordinator(
     context: Context,
-    store: OrbitBrowserStore,
+    store: HiBrowserStore,
     navigationPolicy: (Int, Boolean) -> GeckoNavigationPolicy,
     onNavigationDecision: (Int, GeckoNavigationDecision) -> Unit,
     promptDelegate: GeckoSession.PromptDelegate,
@@ -32,7 +32,7 @@ internal fun createGeckoBrowserCoordinator(
     }
     fun advertising(url: String, openerPage: String): Boolean = GeckoFeatureBridge.validWebUrl(url) &&
         !com.example.auth.SecureWebSessions.isGoogleAuthentication(url) &&
-        (explicitDocumentBlock(url) || com.example.ui.screens.OrbitBrowserFilterEngine.shouldBlock(
+        (explicitDocumentBlock(url) || com.example.ui.screens.HiBrowserFilterEngine.shouldBlock(
             android.net.Uri.parse(url), store.adBlock, android.net.Uri.parse(openerPage).host, true))
     fun createTab(tab: GeckoTabRegistry.Tab, changed: (GeckoTabSnapshot) -> Unit, open: Boolean,
                   openerPage: String = "", approvedInitialTarget: String? = null): GeckoManagedTab {
@@ -145,6 +145,6 @@ internal fun createGeckoBrowserCoordinator(
         )
         return owned
     }
-    coordinator = GeckoBrowserCoordinator(GeckoOrbitTabStore(store)) { tab, changed -> createTab(tab, changed, true) }
+    coordinator = GeckoBrowserCoordinator(GeckoHiBrowserTabStore(store)) { tab, changed -> createTab(tab, changed, true) }
     return coordinator
 }

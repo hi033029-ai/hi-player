@@ -2,7 +2,7 @@ package com.example.browser.gecko
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import org.mozilla.geckoview.GeckoView
 
 /** Debug-only host using the real app coordinator, services, engine and extension. */
@@ -11,7 +11,7 @@ class GeckoMigrationTestActivity : ComponentActivity() {
         private set
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val store = OrbitBrowserStore(applicationContext)
+        val store = HiBrowserStore(applicationContext)
         store.saveTabs(emptyList(), 1)
         services = GeckoBrowserServices(this, activityResultRegistry, store) { id -> services.coordinator.closeTab(id) }
         services.bind(this, activityResultRegistry)

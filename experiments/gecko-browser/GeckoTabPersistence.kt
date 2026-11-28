@@ -1,6 +1,6 @@
 package com.example.browser.gecko
 
-import com.example.ui.screens.OrbitSavedTab
+import com.example.ui.screens.HiBrowserSavedTab
 import java.net.URI
 import java.util.Locale
 
@@ -12,9 +12,9 @@ internal object GeckoTabPersistence {
         val activeId: Int?,
         val states: Map<Int, DisplayState>,
     )
-    data class Saved(val tabs: List<OrbitSavedTab>, val activeId: Int)
+    data class Saved(val tabs: List<HiBrowserSavedTab>, val activeId: Int)
 
-    fun restore(saved: List<OrbitSavedTab>, activeId: Int): Restored {
+    fun restore(saved: List<HiBrowserSavedTab>, activeId: Int): Restored {
         val entries = saved.asSequence().filter { it.id > 0 }.distinctBy { it.id }
             .take(GeckoTabRegistry.MAX_TABS).toList()
         val ids = entries.map { it.id }.toSet()
@@ -31,7 +31,7 @@ internal object GeckoTabPersistence {
         val ids = regular.map { it.id }.toSet()
         val entries = regular.map { tab ->
             val state = states[tab.id] ?: DisplayState("", "New tab", false)
-            OrbitSavedTab(tab.id, safeUrl(state.url), safeTitle(state.title), state.desktop,
+            HiBrowserSavedTab(tab.id, safeUrl(state.url), safeTitle(state.title), state.desktop,
                 tab.openerId?.takeIf { it in ids && it != tab.id })
         }
         // The store expects an integer. -1 means no restored selection if only private tabs remain.

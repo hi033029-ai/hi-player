@@ -67,9 +67,9 @@ internal object BrowserAdvancedRules {
     }
     /** Same wrapper at document start and legacy injection. Decisions are made in the actual origin. */
     fun wrap(name: String, script: String): String {
-        if (name !in setOf("orbit_adblock.js", "orbit_youtube.js", "orbit_page_skipper.js")) return script
+        if (name !in setOf("hibrowser_adblock.js", "hibrowser_youtube.js", "hibrowser_page_skipper.js")) return script
         val rules = json(state).getJSONObject("sites").toString()
-        val adScript = name != "orbit_page_skipper.js"
+        val adScript = name != "hibrowser_page_skipper.js"
         val youtubeGuard = if (BuildConfig.PLAY_STORE_BUILD)
             "if(/(^|\\.)(youtube\\.com|youtube-nocookie\\.com|youtu\\.be)$/.test(h.toLowerCase().replace(/\\.$/,'')) || /(^|\\.)(youtube\\.com|youtube-nocookie\\.com|youtu\\.be)$/.test(location.hostname.toLowerCase().replace(/\\.$/,'')))return;" else ""
         return "(function(){var rules=$rules;var h=location.hostname;try{h=top.location.hostname||h;}catch(e){try{h=new URL(document.referrer).hostname||h;}catch(ignore){}}" + youtubeGuard + "var p=rules[h.toLowerCase().replace(/\\.$/, '')]||{};" +

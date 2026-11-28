@@ -18,8 +18,8 @@ import com.example.ui.theme.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.ui.screens.GeckoBrowserArguments
-import com.example.ui.screens.OrbitBrowserFilterEngine
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserFilterEngine
+import com.example.ui.screens.HiBrowserStore
 import com.example.ui.theme.LocalHiPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
 /** Shared browser features backed by Gecko, without reintroducing WebView settings. */
 @Composable
 internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrowserServices,
-    store: OrbitBrowserStore, onAccount: () -> Unit, onDismiss: () -> Unit) {
+    store: HiBrowserStore, onAccount: () -> Unit, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val palette = LocalHiPalette.current
     val scope = rememberCoroutineScope()
@@ -109,8 +109,8 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
                             val job = coroutineContext[Job]
                             try {
                                 val changed = withContext(Dispatchers.IO) {
-                                    if (BuildConfig.PLAY_STORE_BUILD) OrbitBrowserFilterEngine.refreshPlayFilters(context)
-                                    else OrbitBrowserFilterEngine.update(context) { job?.isActive != true }
+                                    if (BuildConfig.PLAY_STORE_BUILD) HiBrowserFilterEngine.refreshPlayFilters(context)
+                                    else HiBrowserFilterEngine.update(context) { job?.isActive != true }
                                 }
                                 feedback = if (changed) "Filter data loaded. Existing pages are not reloaded automatically."
                                     else "Check finished. Previously loaded filters remain active."

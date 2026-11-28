@@ -220,7 +220,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.material.icons.filled.WifiOff
 import java.util.concurrent.CopyOnWriteArrayList
 
-private data class OrbitBrowserTab(
+private data class HiBrowserTab(
     val id: Int,
     val privateTab: Boolean,
     val webView: WebView? = null,
@@ -232,7 +232,7 @@ private data class OrbitBrowserTab(
     val popupChild: Boolean = false,
 )
 
-private enum class OrbitEntryList { BOOKMARKS, HISTORY }
+private enum class HiBrowserEntryList { BOOKMARKS, HISTORY }
 
 /**
  * Browser state that outlives the browser screen. Leaving browser mode (for the
@@ -240,7 +240,7 @@ private enum class OrbitEntryList { BOOKMARKS, HISTORY }
  * tab's page stays loaded instead of reloading from scratch.
  */
 private object HiBrowserSession {
-    var tabs: List<OrbitBrowserTab>? = null
+    var tabs: List<HiBrowserTab>? = null
     var activeTabId: Int = 1
     var nextTabId: Int = 2
     var recentTabIds: List<Int> = listOf(1)
@@ -260,24 +260,24 @@ private object HiBrowserSession {
     fun releaseWebViews() {
         tabs = tabs?.map { tab ->
             val view = tab.webView ?: return@map tab
-            val history = if (tab.privateTab) null else captureOrbitHistory(view)
-            disposeOrbitWebView(view)
+            val history = if (tab.privateTab) null else captureHiBrowserHistory(view)
+            disposeHiBrowserWebView(view)
             tab.copy(webView = null, historyState = history ?: tab.historyState)
         }
     }
 }
 
 private class HiBrowserInitialState(
-    val tabs: List<OrbitBrowserTab>,
+    val tabs: List<HiBrowserTab>,
     val activeTabId: Int,
     val nextTabId: Int,
     val recentTabIds: List<Int>,
 )
 
 /** Live tabs from this app session, else the tabs saved last time, else one new tab. */
-private fun hiBrowserInitialState(store: OrbitBrowserStore): HiBrowserInitialState {
+private fun hiBrowserInitialState(store: HiBrowserStore): HiBrowserInitialState {
     HiBrowserSession.tabs?.takeIf { it.isNotEmpty() }?.map { tab ->
-        if (tab.webView != null && !isOrbitWebViewUsable(tab.webView)) tab.copy(webView = null) else tab
+        if (tab.webView != null && !isHiBrowserWebViewUsable(tab.webView)) tab.copy(webView = null) else tab
     }?.let { live ->
         val ids = live.map { it.id }
         val active = HiBrowserSession.activeTabId.takeIf { it in ids } ?: live.last().id
@@ -289,7 +289,7 @@ private fun hiBrowserInitialState(store: OrbitBrowserStore): HiBrowserInitialSta
     if (saved.isNotEmpty()) {
         val ids = saved.map { it.id }.toSet()
         val tabs = saved.map { tab ->
-            OrbitBrowserTab(
+            HiBrowserTab(
                 id = tab.id,
                 privateTab = false,
                 url = tab.url,
@@ -301,7 +301,7 @@ private fun hiBrowserInitialState(store: OrbitBrowserStore): HiBrowserInitialSta
         val active = store.savedActiveTabId.takeIf { it in ids } ?: tabs.last().id
         return HiBrowserInitialState(tabs, active, (ids.maxOrNull() ?: 0) + 1, listOf(active))
     }
-    return HiBrowserInitialState(listOf(OrbitBrowserTab(id = 1, privateTab = false)), 1, 2, listOf(1))
+    return HiBrowserInitialState(listOf(HiBrowserTab(id = 1, privateTab = false)), 1, 2, listOf(1))
 }
 
 /** A page that could not load because of the network (shown instead of WebView's error page). */
@@ -333,28 +333,28 @@ private object HiBrowserDocumentScripts {
 
     fun isSupported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
-    fun apply(webView: WebView, context: Context, store: OrbitBrowserStore, desktop: Boolean) {
+    fun apply(webView: WebView, context: Context, store: HiBrowserStore, desktop: Boolean) {
         remove(webView)
         if (!isSupported()) return
         val registered = mutableListOf<ScriptHandler>()
-        if (desktop) readAsset(context, "orbit_desktop_viewport.js")?.let {
+        if (desktop) readAsset(context, "hibrowser_desktop_viewport.js")?.let {
             registered += WebViewCompat.addDocumentStartJavaScript(webView, it, setOf("*"))
         }
         if (store.adBlock) {
-            readAsset(context, "orbit_adblock.js")?.let { raw ->
-                val it = BrowserAdvancedRules.wrap("orbit_adblock.js", raw)
+            readAsset(context, "hibrowser_adblock.js")?.let { raw ->
+                val it = BrowserAdvancedRules.wrap("hibrowser_adblock.js", raw)
                 registered += WebViewCompat.addDocumentStartJavaScript(webView, it, setOf("*"))
             }
         }
         if (store.pageSkipper) {
-            readAsset(context, "orbit_page_skipper.js")?.let { raw ->
-                val it = BrowserAdvancedRules.wrap("orbit_page_skipper.js", raw)
+            readAsset(context, "hibrowser_page_skipper.js")?.let { raw ->
+                val it = BrowserAdvancedRules.wrap("hibrowser_page_skipper.js", raw)
                 registered += WebViewCompat.addDocumentStartJavaScript(webView, it, setOf("*"))
             }
         }
         if (!BuildConfig.PLAY_STORE_BUILD && store.youtubeAdSkip) {
-            readAsset(context, "orbit_youtube.js")?.let { raw ->
-                val it = BrowserAdvancedRules.wrap("orbit_youtube.js", raw)
+            readAsset(context, "hibrowser_youtube.js")?.let { raw ->
+                val it = BrowserAdvancedRules.wrap("hibrowser_youtube.js", raw)
                 registered += WebViewCompat.addDocumentStartJavaScript(
                     webView, it, setOf(
                         "https://*.youtube.com", "https://youtube.com",
@@ -377,14 +377,14 @@ private object HiBrowserDocumentScripts {
 
     private val assets = ConcurrentHashMap<String, String>()
     fun readAsset(context: Context, name: String): String? {
-        if (name == "orbit_youtube.js") return null
+        if (name == "hibrowser_youtube.js") return null
         return assets[name] ?: runCatching {
             context.assets.open(name).bufferedReader().use { it.readText().take(100_000) }
         }.getOrNull()?.also { assets[name] = it }
     }
 }
 
-private fun captureOrbitHistory(view: WebView): android.os.Bundle? = runCatching {
+private fun captureHiBrowserHistory(view: WebView): android.os.Bundle? = runCatching {
     val state = android.os.Bundle()
     view.saveState(state)
     val parcel = android.os.Parcel.obtain()
@@ -411,7 +411,7 @@ fun HiBrowserScreen(
     onPlayBrowserVideo: ((url: String, mimeType: String?, title: String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val store = remember(context) { OrbitBrowserStore(context) }
+    val store = remember(context) { HiBrowserStore(context) }
     val downloads by BrowserDownloads.downloads.collectAsStateWithLifecycle()
     val blockerRevision by SignedBlockerUpdates.revision.collectAsStateWithLifecycle()
     val blockerVersion by SignedBlockerUpdates.version.collectAsStateWithLifecycle()
@@ -466,7 +466,7 @@ fun HiBrowserScreen(
         HiBrowserSession.recentTabIds = recentTabIds
     }
     // Regular tabs are saved (debounced) so they come back after the app is closed.
-    val persistedTabs = tabs.filterNot { it.privateTab }.map { OrbitSavedTab(it.id, it.url, it.title, it.desktop, it.openerTabId) }
+    val persistedTabs = tabs.filterNot { it.privateTab }.map { HiBrowserSavedTab(it.id, it.url, it.title, it.desktop, it.openerTabId) }
     LaunchedEffect(persistedTabs, activeTabId) {
         delay(700L)
         val ids = persistedTabs.map { it.id }.toSet()
@@ -482,7 +482,7 @@ fun HiBrowserScreen(
     var currentUrl by remember { mutableStateOf("") }
     var showStartPage by remember { mutableStateOf(true) }
     var searchProvider by rememberSaveable { mutableStateOf(BrowserSearchProvider.entries.firstOrNull { it.name == store.searchProviderName } ?: BrowserSearchProvider.GOOGLE) }
-    var pageTitle by remember { mutableStateOf("Hi Browser") }
+    var pageTitle by remember { mutableStateOf("HiBrowser") }
     var loadingProgress by remember { mutableIntStateOf(0) }
     val pixelComet = remember(activeTabId) { com.example.ui.components.BrowserProgressState() }
     var rendererGone by remember { mutableStateOf(false) }
@@ -490,7 +490,7 @@ fun HiBrowserScreen(
     var showBrowserSettings by remember { mutableStateOf(false) }
     var showTabsDialog by remember { mutableStateOf(false) }
     var showDownloadsDialog by remember { mutableStateOf(false) }
-    var entryList by remember { mutableStateOf<OrbitEntryList?>(null) }
+    var entryList by remember { mutableStateOf<HiBrowserEntryList?>(null) }
     var entriesVersion by remember { mutableIntStateOf(0) }
     var addressFocused by remember { mutableStateOf(false) }
     val browserFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -557,7 +557,7 @@ fun HiBrowserScreen(
         val restoredTab = tabs.firstOrNull { it.id == activeTabId }
         address = restoredTab?.url.orEmpty()
         currentUrl = restoredTab?.url.orEmpty()
-        pageTitle = restoredTab?.title ?: "Hi Browser"
+        pageTitle = restoredTab?.title ?: "HiBrowser"
         showStartPage = restoredTab?.url.isNullOrBlank()
         findBarVisible = false
         findQuery = ""
@@ -566,7 +566,7 @@ fun HiBrowserScreen(
         reserveBarSpace = false
         if (pageError?.tabId != activeTabId) pageError = null
         // A restored tab (app reopened, or its page was released) shows the loader until it paints.
-        if (restoredTab != null && restoredTab.url.isNotBlank() && !isOrbitWebViewUsable(restoredTab.webView)) pendingFirstPaint = true
+        if (restoredTab != null && restoredTab.url.isNotBlank() && !isHiBrowserWebViewUsable(restoredTab.webView)) pendingFirstPaint = true
         // A retained tab can still be loading while it is in the background.
         restoredTab?.let { tab ->
             tab.webView?.takeIf { tab.url.isNotBlank() && it.progress < 100 }?.let { view ->
@@ -586,7 +586,7 @@ fun HiBrowserScreen(
         }
     }
 
-    fun updateTab(id: Int, transform: (OrbitBrowserTab) -> OrbitBrowserTab) {
+    fun updateTab(id: Int, transform: (HiBrowserTab) -> HiBrowserTab) {
         tabs = tabs.map { if (it.id == id) transform(it) else it }
     }
 
@@ -609,8 +609,8 @@ fun HiBrowserScreen(
         else SecureWebSessions.rememberBrowser(context, url)
         secureRoutingVersion++
         val tab = tabs.firstOrNull { it.id == tabId }
-        val history = tab?.webView?.let(::captureOrbitHistory) ?: tab?.historyState
-        tab?.webView?.let(::disposeOrbitWebView)
+        val history = tab?.webView?.let(::captureHiBrowserHistory) ?: tab?.historyState
+        tab?.webView?.let(::disposeHiBrowserWebView)
         updateTab(tabId) { it.copy(url = url, title = Uri.parse(url).host.orEmpty(), webView = null, historyState = history) }
         if (activeTabId == tabId) {
             currentUrl = url
@@ -635,7 +635,7 @@ fun HiBrowserScreen(
         if (popupTransport != null) {
             popupTransports[id] = popupTransport
         }
-        tabs = tabs + OrbitBrowserTab(id = id, privateTab = privateTab, url = initialUrl, openerTabId = openerId, popupChild = popupTransport != null)
+        tabs = tabs + HiBrowserTab(id = id, privateTab = privateTab, url = initialUrl, openerTabId = openerId, popupChild = popupTransport != null)
         recentTabIds = (recentTabIds - activeTabId - id) + activeTabId + id
         activeTabId = id
         address = initialUrl
@@ -647,7 +647,7 @@ fun HiBrowserScreen(
         rendererGone = false
     }
 
-    fun activateTab(tab: OrbitBrowserTab) {
+    fun activateTab(tab: HiBrowserTab) {
         recentTabIds = (recentTabIds - activeTabId - tab.id) + activeTabId + tab.id
         activeTabId = tab.id
         address = tab.url
@@ -667,7 +667,7 @@ fun HiBrowserScreen(
         val returnId = BrowserTabBackPolicy.target(tabId, closing.openerTabId, tabs.map { it.id }, recentTabIds)
         val remaining = tabs.filterNot { it.id == tabId }.map { if (it.openerTabId == tabId) it.copy(openerTabId = closing.openerTabId) else it }
         recentTabIds = recentTabIds - tabId
-        closing.webView?.let(::disposeOrbitWebView)
+        closing.webView?.let(::disposeHiBrowserWebView)
         tabs = remaining
         if (remaining.isEmpty()) {
             openNewTab(privateTab = false)
@@ -695,7 +695,7 @@ fun HiBrowserScreen(
             return
         }
         val stream = StreamUrlClassifier.classify(destination)
-        if (!isOrbitYoutube(destination) && stream.isPlayableInHiPlayer && !stream.requiresWebResolution) {
+        if (!isHiBrowserYoutube(destination) && stream.isPlayableInHiPlayer && !stream.requiresWebResolution) {
             onPlayDirectMedia(destination)
             return
         }
@@ -720,12 +720,12 @@ fun HiBrowserScreen(
         webView?.stopLoading()
         address = ""
         currentUrl = ""
-        pageTitle = if (activeTab?.privateTab == true) "Private tab" else "Hi Browser"
+        pageTitle = if (activeTab?.privateTab == true) "Private tab" else "HiBrowser"
         loadingProgress = 0
         rendererGone = false
         // Home is a fresh root, not a hidden WebView history entry.
         activeTab?.let { tab ->
-            tab.webView?.let(::disposeOrbitWebView)
+            tab.webView?.let(::disposeHiBrowserWebView)
             updateTab(tab.id) { it.copy(url = "", title = "New tab", webView = null, historyState = null, openerTabId = null) }
         }
         showStartPage = true
@@ -749,7 +749,7 @@ fun HiBrowserScreen(
         val desktop = !tab.desktop
         updateTab(tab.id) { it.copy(desktop = desktop) }
         tab.webView?.let { view ->
-            applyOrbitDesktopMode(view, desktop)
+            applyHiBrowserDesktopMode(view, desktop)
             HiBrowserDocumentScripts.apply(view, context, store, desktop)
             pixelComet.restart()
             view.reload()
@@ -764,8 +764,8 @@ fun HiBrowserScreen(
         // tab's latest Back/Forward list BEFORE replacing its renderer.
         tabs = tabs.map { tab ->
             val view = tab.webView
-            val history = view?.let(::captureOrbitHistory) ?: tab.historyState
-            view?.let(::disposeOrbitWebView)
+            val history = view?.let(::captureHiBrowserHistory) ?: tab.historyState
+            view?.let(::disposeHiBrowserWebView)
             tab.copy(webView = null, historyState = history)
         }
         if (!showStartPage) pendingFirstPaint = true
@@ -776,7 +776,7 @@ fun HiBrowserScreen(
         hiBrowserHistoryExecutor.execute {
             runCatching {
                 redirectedFrom?.let { old -> store.replaceRedirectedHistory(old, url) }
-                store.addHistory(OrbitBrowserEntry(title, url))
+                store.addHistory(HiBrowserEntry(title, url))
             }
             mainHandler.post { entriesVersion++ }
         }
@@ -814,7 +814,7 @@ fun HiBrowserScreen(
 
     /** Opens a web video in Hi Player with the page's referrer, user agent and cookies. */
     fun playBrowserVideo(tabId: Int, url: String) {
-        if (BrowserVideoPolicy.isAdUrl(url) || OrbitBrowserFilterEngine.shouldBlock(Uri.parse(url), true, mediaSniffer.pageHost(tabId))) {
+        if (BrowserVideoPolicy.isAdUrl(url) || HiBrowserFilterEngine.shouldBlock(Uri.parse(url), true, mediaSniffer.pageHost(tabId))) {
             Toast.makeText(context, "Ad video blocked", Toast.LENGTH_SHORT).show()
             return
         }
@@ -847,9 +847,9 @@ fun HiBrowserScreen(
     fun injectCosmeticCss(view: WebView, url: String) {
         if (BuildConfig.PLAY_STORE_BUILD && isYoutubeHost(Uri.parse(url).host)) return
         if (BrowserAdvancedRules.paused(Uri.parse(url).host)) return
-        val css = OrbitBrowserFilterEngine.cosmeticCss(runCatching { Uri.parse(url).host }.getOrNull(), adBlockFlag.enabled)
+        val css = HiBrowserFilterEngine.cosmeticCss(runCatching { Uri.parse(url).host }.getOrNull(), adBlockFlag.enabled)
         if (css.isNotBlank()) view.evaluateJavascript(
-            "(function(){if(document.contentType&&document.contentType.toLowerCase()!=='text/html')return;var s=document.getElementById('__orbit_filter_css');if(!s){s=document.createElement('style');s.id='__orbit_filter_css';(document.head||document.documentElement).appendChild(s);}s.textContent=" + JSONObject.quote(css) + ";})();",
+            "(function(){if(document.contentType&&document.contentType.toLowerCase()!=='text/html')return;var s=document.getElementById('__hibrowser_filter_css');if(!s){s=document.createElement('style');s.id='__hibrowser_filter_css';(document.head||document.documentElement).appendChild(s);}s.textContent=" + JSONObject.quote(css) + ";})();",
             null,
         )
     }
@@ -861,8 +861,8 @@ fun HiBrowserScreen(
             try {
                 val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
                 val result = withContext(Dispatchers.IO) {
-                    val filters = if (BuildConfig.PLAY_STORE_BUILD) OrbitBrowserFilterEngine.refreshPlayFilters(context)
-                        else OrbitBrowserFilterEngine.update(context) { job?.isActive == false }
+                    val filters = if (BuildConfig.PLAY_STORE_BUILD) HiBrowserFilterEngine.refreshPlayFilters(context)
+                        else HiBrowserFilterEngine.update(context) { job?.isActive == false }
                     val script = BuildConfig.PLAY_STORE_BUILD || SignedBlockerUpdates.update(context, force = true) { job?.isActive == false }
                     filters to script
                 }
@@ -894,13 +894,13 @@ fun HiBrowserScreen(
         val url = currentUrl
         if (!url.startsWith("http://") && !url.startsWith("https://")) return
         if (store.isBookmarked(url)) store.removeBookmark(url)
-        else store.addBookmark(OrbitBrowserEntry(pageTitle.ifBlank { url }, url))
+        else store.addBookmark(HiBrowserEntry(pageTitle.ifBlank { url }, url))
         entriesVersion++
     }
 
     fun readCurrentPage() {
         val view = webView ?: return
-        view.evaluateJavascript(OrbitReaderMode.extractionScript) { raw ->
+        view.evaluateJavascript(HiBrowserReaderMode.extractionScript) { raw ->
             val json = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull()
             val payload = runCatching { json?.let { JSONObject(it) } }.getOrNull()
             val items = payload?.optJSONArray("items")
@@ -908,7 +908,7 @@ fun HiBrowserScreen(
                 Toast.makeText(context, "No readable article found", Toast.LENGTH_SHORT).show()
             } else {
                 val baseUrl = view.url ?: currentUrl
-                view.loadDataWithBaseURL(baseUrl, OrbitReaderMode.html(payload.optString("title", pageTitle), items), "text/html", "utf-8", null)
+                view.loadDataWithBaseURL(baseUrl, HiBrowserReaderMode.html(payload.optString("title", pageTitle), items), "text/html", "utf-8", null)
             }
         }
     }
@@ -931,7 +931,7 @@ fun HiBrowserScreen(
             requestSecureSite(url, privateTab, forSignIn = true, tabId = sourceId)
             return
         }
-        if (OrbitBrowserFilterEngine.shouldBlock(Uri.parse(url), store.adBlock) || (store.adBlock && BrowserVideoPolicy.isAdUrl(url))) {
+        if (HiBrowserFilterEngine.shouldBlock(Uri.parse(url), store.adBlock) || (store.adBlock && BrowserVideoPolicy.isAdUrl(url))) {
             showBrowserToast("Pop-up blocked")
             return
         }
@@ -942,7 +942,7 @@ fun HiBrowserScreen(
         val value = BrowserAppearancePolicy.textZoom(percent)
         store.textZoom = value
         textZoomPercent = value
-        tabs.forEach { tab -> tab.webView?.let { applyOrbitTextZoom(it, value) } }
+        tabs.forEach { tab -> tab.webView?.let { applyHiBrowserTextZoom(it, value) } }
     }
 
     fun setPopupBlockEnabled(enabled: Boolean) {
@@ -963,7 +963,7 @@ fun HiBrowserScreen(
             HiSiteIcons.clearSaved(context)
             entriesVersion++
         }
-        showBrowserToast("Hi Browser data cleared. Device-browser sign-ins are managed in that browser.")
+        showBrowserToast("HiBrowser data cleared. Device-browser sign-ins are managed in that browser.")
     }
 
     fun findInPage(query: String) {
@@ -1079,7 +1079,7 @@ fun HiBrowserScreen(
     fun closeAllTabs(privateTabs: Boolean) {
         val closing = tabs.filter { it.privateTab == privateTabs }
         closing.forEach { tab ->
-            tab.webView?.let(::disposeOrbitWebView)
+            tab.webView?.let(::disposeHiBrowserWebView)
             thumbnails.remove(tab.id)
         }
         val remaining = tabs.filterNot { it.privateTab == privateTabs }
@@ -1209,8 +1209,8 @@ fun HiBrowserScreen(
                     }
                     tab
                 } else {
-                    val history = if (tab.privateTab) null else captureOrbitHistory(view)
-                    disposeOrbitWebView(view)
+                    val history = if (tab.privateTab) null else captureHiBrowserHistory(view)
+                    disposeHiBrowserWebView(view)
                     tab.copy(webView = null, historyState = history ?: tab.historyState)
                 }
             }
@@ -1222,11 +1222,11 @@ fun HiBrowserScreen(
         val handler: (Int, String?) -> Boolean = handler@{ tabId, directUrl ->
             if (!store.autoPlayInPlayer || !store.videoHandoff) return@handler false
             if (tabId != mediaSniffer.activeTabId) return@handler false
-            if (isOrbitYoutube(mediaSniffer.pageUrl(tabId))) return@handler false
-            val candidate = directUrl?.takeUnless { isOrbitYoutube(it) } ?: mediaSniffer.bestManifest(tabId) ?: return@handler false
+            if (isHiBrowserYoutube(mediaSniffer.pageUrl(tabId))) return@handler false
+            val candidate = directUrl?.takeUnless { isHiBrowserYoutube(it) } ?: mediaSniffer.bestManifest(tabId) ?: return@handler false
             if (BrowserVideoPolicy.isAdUrl(candidate)) return@handler false
             val parsed = runCatching { Uri.parse(candidate) }.getOrNull() ?: return@handler false
-            if (OrbitBrowserFilterEngine.shouldBlock(parsed, adBlockFlag.enabled, mediaSniffer.pageHost(tabId), mainFrame = false)) return@handler false
+            if (HiBrowserFilterEngine.shouldBlock(parsed, adBlockFlag.enabled, mediaSniffer.pageHost(tabId), mainFrame = false)) return@handler false
             if (!mediaSniffer.claimHandoff(tabId)) return@handler false
             mainHandler.post { playBrowserVideo(tabId, candidate) }
             true
@@ -1280,12 +1280,12 @@ fun HiBrowserScreen(
         BrowserDownloads.restore(context)
         withContext(Dispatchers.IO) {
             if (!BuildConfig.PLAY_STORE_BUILD) SignedBlockerUpdates.load(context)
-            listOf("orbit_adblock.js", "orbit_page_skipper.js", "orbit_youtube.js", "orbit_desktop_viewport.js")
+            listOf("hibrowser_adblock.js", "hibrowser_page_skipper.js", "hibrowser_youtube.js", "hibrowser_desktop_viewport.js")
                 .forEach { HiBrowserDocumentScripts.readAsset(context, it) }
         }
         // Parse (and, when a few days old, refresh) the block lists off the main thread.
         withContext(Dispatchers.IO) {
-            OrbitBrowserFilterEngine.load(context)
+            HiBrowserFilterEngine.load(context)
             // WorkManager refreshes lists independently of this browser screen.
         }
     }
@@ -1383,10 +1383,10 @@ fun HiBrowserScreen(
                         val tabId = activeTab.id
                         val isPopupChild = activeTab.popupChild
                         // Match the web color-scheme preference to the app appearance.
-                        val themedContext = createOrbitWebContext(viewContext, store.darkMode)
+                        val themedContext = createHiBrowserWebContext(viewContext, store.darkMode)
                         // A tab that is still loaded (e.g. after returning to browser mode) keeps
                         // its WebView and page; only its callbacks are rebound to this screen.
-                        val existing = activeTab.webView?.takeIf { isOrbitWebViewUsable(it) }
+                        val existing = activeTab.webView?.takeIf { isHiBrowserWebViewUsable(it) }
                         val view = existing ?: WebView(themedContext).apply {
                             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                             setBackgroundColor(if (store.darkMode) android.graphics.Color.rgb(18, 18, 18) else android.graphics.Color.WHITE)
@@ -1412,8 +1412,8 @@ fun HiBrowserScreen(
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) safeBrowsingEnabled = true
                             }
-                            applyOrbitDesktopMode(this, activeTab.desktop)
-                            applyOrbitDarkMode(this, store.darkMode)
+                            applyHiBrowserDesktopMode(this, activeTab.desktop)
+                            applyHiBrowserDarkMode(this, store.darkMode)
                             HiBrowserDocumentScripts.apply(this, viewContext, store, activeTab.desktop)
                             // The bridge only talks to session-level objects, so it stays valid
                             // when this WebView is reattached to a later browser screen.
@@ -1444,7 +1444,7 @@ fun HiBrowserScreen(
                                     }
                                 }
                                 override fun onReceivedTitle(view: WebView, title: String?) {
-                                    val value = title?.takeIf(String::isNotBlank) ?: view.url ?: "Hi Browser"
+                                    val value = title?.takeIf(String::isNotBlank) ?: view.url ?: "HiBrowser"
                                     updateTab(tabId) { it.copy(title = value, url = view.url ?: it.url) }
                                     mediaSniffer.setTitle(tabId, value)
                                     if (activeTabId == tabId) pageTitle = value
@@ -1500,10 +1500,10 @@ fun HiBrowserScreen(
                                         if (request.hasGesture()) openSecureWebsite(uri.toString(), activeTab.privateTab, tabId)
                                         else {
                                             // A script/redirect must not launch another app on its own.
-                                            val history = captureOrbitHistory(view)
+                                            val history = captureHiBrowserHistory(view)
                                             updateTab(tabId) { it.copy(url = uri.toString(), webView = null, historyState = history ?: it.historyState) }
                                             view.onPause()
-                                            view.post { disposeOrbitWebView(view) }
+                                            view.post { disposeHiBrowserWebView(view) }
                                             if (activeTabId == tabId) {
                                                 currentUrl = uri.toString()
                                                 address = uri.toString()
@@ -1518,18 +1518,18 @@ fun HiBrowserScreen(
                                         return true
                                     }
                                     if (request.isForMainFrame && uri.scheme in setOf("http", "https") &&
-                                        !(BuildConfig.PLAY_STORE_BUILD && isOrbitYoutube(uri.toString())) &&
+                                        !(BuildConfig.PLAY_STORE_BUILD && isHiBrowserYoutube(uri.toString())) &&
                                         store.adBlock && !(isPopupChild && request.method.equals("GET", ignoreCase = true) &&
                                             approvedPopupGet(tabId, uri.toString(), consume = false)) &&
                                         (BrowserVideoPolicy.isAdUrl(uri.toString()) ||
-                                            OrbitBrowserFilterEngine.shouldBlock(uri, true, mediaSniffer.pageHost(tabId)))) {
+                                            HiBrowserFilterEngine.shouldBlock(uri, true, mediaSniffer.pageHost(tabId)))) {
                                         if (isPopupChild && activeTabId == tabId && request.method.equals("GET", ignoreCase = true) && popupReview == null) {
                                             popupReview = PopupReview(tabId, uri.toString(), view)
                                         }
                                         return true
                                     }
                                     if (uri.scheme == "http" || uri.scheme == "https") {
-                                        if (request.isForMainFrame && !isPopupChild && !isOrbitYoutube(uri.toString())) {
+                                        if (request.isForMainFrame && !isPopupChild && !isHiBrowserYoutube(uri.toString())) {
                                             val stream = StreamUrlClassifier.classify(uri.toString())
                                             if (BrowserVideoPolicy.isAdUrl(uri.toString())) return true
                                             if (stream.isPlayableInHiPlayer && !stream.requiresWebResolution) {
@@ -1566,8 +1566,8 @@ fun HiBrowserScreen(
                                     if (tabs.firstOrNull { it.id == tabId }?.url.isNullOrBlank()) return
                                     // Best effort only on older WebViews. This callback is NOT a
                                     // document-start guarantee; commit/finish retry in the new document.
-                                    if (!BuildConfig.PLAY_STORE_BUILD && !HiBrowserDocumentScripts.isSupported() && store.youtubeAdSkip && isOrbitYoutube(url)) {
-                                        HiBrowserDocumentScripts.readAsset(viewContext, "orbit_youtube.js")?.let {
+                                    if (!BuildConfig.PLAY_STORE_BUILD && !HiBrowserDocumentScripts.isSupported() && store.youtubeAdSkip && isHiBrowserYoutube(url)) {
+                                        HiBrowserDocumentScripts.readAsset(viewContext, "hibrowser_youtube.js")?.let {
                                             view.evaluateJavascript(it, null)
                                         }
                                     }
@@ -1584,11 +1584,11 @@ fun HiBrowserScreen(
                                     }
                                 }
                                 override fun onPageCommitVisible(view: WebView, url: String) {
-                                    applyOrbitTextZoom(view, store.textZoom)
+                                    applyHiBrowserTextZoom(view, store.textZoom)
                                     if (!HiBrowserDocumentScripts.isSupported() && tabs.firstOrNull { it.id == tabId }?.desktop == true)
-                                        injectOrbitAsset(view, viewContext, "orbit_desktop_viewport.js")
-                                    if (!BuildConfig.PLAY_STORE_BUILD && !HiBrowserDocumentScripts.isSupported() && store.youtubeAdSkip && isOrbitYoutube(url))
-                                        injectOrbitAsset(view, viewContext, "orbit_youtube.js")
+                                        injectHiBrowserAsset(view, viewContext, "hibrowser_desktop_viewport.js")
+                                    if (!BuildConfig.PLAY_STORE_BUILD && !HiBrowserDocumentScripts.isSupported() && store.youtubeAdSkip && isHiBrowserYoutube(url))
+                                        injectHiBrowserAsset(view, viewContext, "hibrowser_youtube.js")
                                     if (activeTabId == tabId) pendingFirstPaint = false
                                     injectCosmeticCss(view, url)
                                 }
@@ -1631,12 +1631,12 @@ fun HiBrowserScreen(
                                     }
                                 }
                                 override fun onPageFinished(view: WebView, url: String) {
-                                    applyOrbitTextZoom(view, store.textZoom)
+                                    applyHiBrowserTextZoom(view, store.textZoom)
                                     if (!HiBrowserDocumentScripts.isSupported() && tabs.firstOrNull { it.id == tabId }?.desktop == true)
-                                        injectOrbitAsset(view, viewContext, "orbit_desktop_viewport.js")
+                                        injectHiBrowserAsset(view, viewContext, "hibrowser_desktop_viewport.js")
                                     if (tabs.firstOrNull { it.id == tabId }?.url.isNullOrBlank()) return
                                     // One update per finished page: history snapshot, address and title.
-                                    val history = captureOrbitHistory(view)
+                                    val history = captureHiBrowserHistory(view)
                                     updateTab(tabId) { it.copy(url = url, title = view.title ?: it.title, historyState = history ?: it.historyState) }
                                     view.title?.takeIf(String::isNotBlank)?.let { mediaSniffer.setTitle(tabId, it) }
                                     if (activeTabId == tabId) {
@@ -1660,10 +1660,10 @@ fun HiBrowserScreen(
                                         }
                                     }
                                     if (!HiBrowserDocumentScripts.isSupported()) {
-                                        if (store.adBlock) injectOrbitAsset(view, viewContext, "orbit_adblock.js")
-                                        if (store.pageSkipper) injectOrbitAsset(view, viewContext, "orbit_page_skipper.js")
-                                        if (!BuildConfig.PLAY_STORE_BUILD && store.youtubeAdSkip && isOrbitYoutube(url)) injectOrbitAsset(view, viewContext, "orbit_youtube.js")
-                                        if (!isOrbitYoutube(url)) view.evaluateJavascript(HI_BROWSER_VIDEO_HOOK_SCRIPT, null)
+                                        if (store.adBlock) injectHiBrowserAsset(view, viewContext, "hibrowser_adblock.js")
+                                        if (store.pageSkipper) injectHiBrowserAsset(view, viewContext, "hibrowser_page_skipper.js")
+                                        if (!BuildConfig.PLAY_STORE_BUILD && store.youtubeAdSkip && isHiBrowserYoutube(url)) injectHiBrowserAsset(view, viewContext, "hibrowser_youtube.js")
+                                        if (!isHiBrowserYoutube(url)) view.evaluateJavascript(HI_BROWSER_VIDEO_HOOK_SCRIPT, null)
                                     }
                                 }
                                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -1672,7 +1672,7 @@ fun HiBrowserScreen(
                                         request.method.equals("GET", ignoreCase = true) &&
                                         request.url.scheme in setOf("http", "https")
                                     val approved = popupGet && approvedPopupGet(tabId, request.url.toString(), consume = true)
-                                    val filtered = !approved && (OrbitBrowserFilterEngine.shouldBlock(request.url, adBlockFlag.enabled, pageHost, mainFrame = request.isForMainFrame) ||
+                                    val filtered = !approved && (HiBrowserFilterEngine.shouldBlock(request.url, adBlockFlag.enabled, pageHost, mainFrame = request.isForMainFrame) ||
                                         (popupGet && adBlockFlag.enabled && BrowserVideoPolicy.isAdUrl(request.url.toString())))
                                     if (filtered) {
                                         // The first window.open URL may reach this interceptor without
@@ -1682,7 +1682,7 @@ fun HiBrowserScreen(
                                             val target = request.url.toString()
                                             mainHandler.post {
                                                 if (activeTabId == tabId && tabs.any { it.id == tabId && it.webView === view } &&
-                                                    isOrbitWebViewUsable(view) && popupReview == null) {
+                                                    isHiBrowserWebViewUsable(view) && popupReview == null) {
                                                     popupReview = PopupReview(tabId, target, view)
                                                 }
                                             }
@@ -1693,7 +1693,7 @@ fun HiBrowserScreen(
                                     return null
                                 }
                                 override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                                    disposeOrbitWebView(view)
+                                    disposeHiBrowserWebView(view)
                                     updateTab(tabId) { it.copy(webView = null) }
                                     // Also when the browser screen is closed and this page was kept loaded.
                                     HiBrowserSession.tabs = HiBrowserSession.tabs?.map { if (it.webView === view) it.copy(webView = null) else it }
@@ -1727,8 +1727,8 @@ fun HiBrowserScreen(
                     },
                     update = { view ->
                         // Retained tabs must receive live settings, not just factory defaults.
-                        applyOrbitTextZoom(view, textZoomPercent)
-                        applyOrbitDarkMode(view, darkModeEnabled)
+                        applyHiBrowserTextZoom(view, textZoomPercent)
+                        applyHiBrowserDarkMode(view, darkModeEnabled)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1788,7 +1788,7 @@ fun HiBrowserScreen(
                 bookmarks = homeBookmarks,
                 onVisit = { loadAddress(it) },
                 onAddShortcut = { name, url ->
-                    store.saveShortcuts(store.shortcuts() + OrbitBrowserEntry(name, url))
+                    store.saveShortcuts(store.shortcuts() + HiBrowserEntry(name, url))
                     shortcutsVersion++
                 },
                 onRemoveShortcut = { url ->
@@ -1891,7 +1891,7 @@ fun HiBrowserScreen(
                     TextButton(onClick = {
                         popupReview = null
                         if (activeTabId == review.tabId && tabs.any { it.id == review.tabId && it.webView === review.source } &&
-                            isOrbitWebViewUsable(review.source)) {
+                            isHiBrowserWebViewUsable(review.source)) {
                             popupApprovals[review.tabId] = review.url to android.os.SystemClock.elapsedRealtime()
                             review.source.loadUrl(review.url)
                         }
@@ -2106,7 +2106,7 @@ fun HiBrowserScreen(
                         add(HiMenuAction("Picture-in-picture", Icons.Default.PictureInPictureAlt) { startPictureInPicture() })
                     }
                     add(HiMenuAction("Add to home screen", Icons.Default.AddCircle) { addCurrentPageToHomeScreen() })
-                    if (!isOrbitYoutube(currentUrl)) {
+                    if (!isHiBrowserYoutube(currentUrl)) {
                         add(HiMenuAction("Play in Hi Player", Icons.Default.PlayCircle) {
                             // Prefer the video the page is playing, then a stream it loaded.
                             val found = mediaSniffer.reportedVideo(activeTabId) ?: mediaSniffer.bestManifest(activeTabId)
@@ -2153,12 +2153,12 @@ fun HiBrowserScreen(
 /** WebViews already destroyed; a stale tab reference to one must never be reattached. */
 private val hiDestroyedWebViews: MutableSet<WebView> = java.util.Collections.newSetFromMap(WeakHashMap())
 
-private fun isOrbitWebViewUsable(webView: WebView?): Boolean = webView != null && webView !in hiDestroyedWebViews
+private fun isHiBrowserWebViewUsable(webView: WebView?): Boolean = webView != null && webView !in hiDestroyedWebViews
 
-private fun disposeOrbitWebView(webView: WebView) {
+private fun disposeHiBrowserWebView(webView: WebView) {
     if (!hiDestroyedWebViews.add(webView)) return
     HiBrowserDocumentScripts.remove(webView)
-    orbitMobileMetadata.remove(webView)
+    hibrowserMobileMetadata.remove(webView)
     runCatching {
         webView.removeJavascriptInterface("HiBrowserNative")
         // A released page must not deliver late completion into a browser-owned tab.
@@ -2274,7 +2274,7 @@ private class HiBrowserMediaSniffer {
     fun reportedVideo(id: Int): String? = tabs[id]?.reportedVideo
 
     fun reportVideo(id: Int, src: String) {
-        if (!isOrbitYoutube(src) && !BrowserVideoPolicy.isAdUrl(src)) tab(id).reportedVideo = src
+        if (!isHiBrowserYoutube(src) && !BrowserVideoPolicy.isAdUrl(src)) tab(id).reportedVideo = src
     }
 
     fun observeRequest(id: Int, uri: Uri) {
@@ -2456,7 +2456,7 @@ internal const val HI_BROWSER_VIDEO_HOOK_SCRIPT = """
 """
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun injectOrbitAsset(webView: WebView, context: Context, name: String) {
+private fun injectHiBrowserAsset(webView: WebView, context: Context, name: String) {
     HiBrowserDocumentScripts.readAsset(context, name)?.let { script ->
         val configured = BrowserAdvancedRules.wrap(name, script)
         webView.post { webView.evaluateJavascript(configured, null) }
@@ -2464,7 +2464,7 @@ private fun injectOrbitAsset(webView: WebView, context: Context, name: String) {
 }
 
 @Suppress("DEPRECATION")
-private fun applyOrbitDarkMode(webView: WebView, enabled: Boolean) {
+private fun applyHiBrowserDarkMode(webView: WebView, enabled: Boolean) {
     when {
         WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) ->
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, enabled)
@@ -2479,7 +2479,7 @@ private fun applyOrbitDarkMode(webView: WebView, enabled: Boolean) {
 }
 
 /** Explicit configuration AND theme: WebView uses both to negotiate page colors. */
-private fun createOrbitWebContext(context: Context, dark: Boolean): Context {
+private fun createHiBrowserWebContext(context: Context, dark: Boolean): Context {
     val configuration = android.content.res.Configuration(context.resources.configuration).apply {
         uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
             if (dark) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO
@@ -2488,7 +2488,7 @@ private fun createOrbitWebContext(context: Context, dark: Boolean): Context {
         if (dark) com.example.R.style.Theme_HiBrowser_Dark else com.example.R.style.Theme_HiBrowser_Light)
 }
 
-private fun applyOrbitTextZoom(view: WebView, percent: Int) {
+private fun applyHiBrowserTextZoom(view: WebView, percent: Int) {
     val value = BrowserAppearancePolicy.textZoom(percent)
     if (view.settings.textZoom != value) {
         view.settings.textZoom = value
@@ -2497,12 +2497,12 @@ private fun applyOrbitTextZoom(view: WebView, percent: Int) {
     }
 }
 
-private val orbitMobileMetadata = WeakHashMap<WebView, androidx.webkit.UserAgentMetadata>()
+private val hibrowserMobileMetadata = WeakHashMap<WebView, androidx.webkit.UserAgentMetadata>()
 
-private fun applyOrbitDesktopMode(view: WebView, desktop: Boolean) {
+private fun applyHiBrowserDesktopMode(view: WebView, desktop: Boolean) {
     val settings = view.settings
     val supportsHints = WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)
-    val mobileMetadata = if (supportsHints) orbitMobileMetadata.getOrPut(view) {
+    val mobileMetadata = if (supportsHints) hibrowserMobileMetadata.getOrPut(view) {
         WebSettingsCompat.getUserAgentMetadata(settings)
     } else null
     settings.userAgentString = if (desktop)
@@ -2848,8 +2848,8 @@ private fun HiBrowserWebsiteSessionPage(
         Text("Continue this website in your browser", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Text("Complete Google sign-in and keep browsing there. The browser manages the website account and saved session; Hi Player cannot see which account is signed in.", color = palette.textPrimary)
         Button(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Continue website") }
-        Text("Hi Browser's filters and player controls do not apply inside the device browser.", color = palette.textPrimary)
-        Text("Use Hi Browser opens a separate page that may be signed out. It also resets this site's browser preference.", color = palette.textPrimary)
-        OutlinedButton(onClick = onUseEmbedded, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Use Hi Browser instead") }
+        Text("HiBrowser's filters and player controls do not apply inside the device browser.", color = palette.textPrimary)
+        Text("Use HiBrowser opens a separate page that may be signed out. It also resets this site's browser preference.", color = palette.textPrimary)
+        OutlinedButton(onClick = onUseEmbedded, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Use HiBrowser instead") }
     }
 }

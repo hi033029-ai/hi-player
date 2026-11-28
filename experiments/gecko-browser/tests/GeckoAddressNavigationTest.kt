@@ -9,7 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
-import com.example.ui.screens.OrbitBrowserStore
+import com.example.ui.screens.HiBrowserStore
 import com.example.ui.theme.HiPlayerTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -26,14 +26,14 @@ class GeckoAddressNavigationTest {
     @get:Rule val compose = createComposeRule()
     @Test fun addressSubmissionUsesHostMediaRoutingAndClearsEditingFocus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("orbit_browser",Context.MODE_PRIVATE).edit().clear().commit()
-        val store = OrbitBrowserStore(context)
+        context.getSharedPreferences("hibrowser",Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
         var hostUrl = ""
         var engineLoads = 0
         var backs = 0
         var exits = 0
         lateinit var activity: ComponentActivity
-        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoOrbitTabStore(store)) { tab,changed ->
+        val coordinator = GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { tab,changed ->
             object : GeckoManagedSession<GeckoView> {
                 override fun attach(view: GeckoView) = Unit
                 override fun detach() = Unit

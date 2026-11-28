@@ -34,7 +34,7 @@ internal object BlockerPackageProtocol {
         })
         // Parse only AFTER verifying the exact bytes that were signed.
         val json = JSONObject(bytes.toString(Charsets.UTF_8))
-        require(json.getInt("schema") == 1 && json.getString("asset") == "orbit_youtube.js")
+        require(json.getInt("schema") == 1 && json.getString("asset") == "hibrowser_youtube.js")
         val version = json.getLong("version")
         val issued = json.getLong("issuedAt")
         val expires = json.getLong("expiresAt")
