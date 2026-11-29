@@ -33,7 +33,6 @@ internal fun createGeckoBrowserCoordinator(
     }
     fun advertising(url: String, openerPage: String): Boolean = GeckoFeatureBridge.validWebUrl(url) &&
         !GeckoPopupPolicy.isChallenge(url) &&
-        !GeckoPopupPolicy.isChallenge(url) &&
         !com.example.auth.SecureWebSessions.isGoogleAuthentication(url) &&
         (android.net.Uri.parse(url).host.orEmpty().let { it.equals("werefilledwit.org", true) || it.endsWith(".werefilledwit.org", true) } || explicitDocumentBlock(url) || com.example.ui.screens.HiBrowserFilterEngine.shouldBlock(
             android.net.Uri.parse(url), store.adBlock, android.net.Uri.parse(openerPage).host, true))
@@ -115,6 +114,15 @@ internal fun createGeckoBrowserCoordinator(
                     finish(approved, target.takeIf { approved })
                 }
                 result
+            },
+            onFailedDocument = { destination ->
+                val opener = coordinator.pendingPopupOpener(tab.id)
+                if (opener != null && advertising(destination, openerPage)) {
+                    Handler(Looper.getMainLooper()).post {
+                        if (coordinator.isPopupSession(tab.id, owned) && coordinator.pendingPopupOpener(tab.id) == opener)
+                            coordinator.closeTab(tab.id)
+                    }
+                }
             },
             approveChildNavigation = review@{ target, _ ->
                 if (target == "about:blank" || target.isEmpty()) return@review null

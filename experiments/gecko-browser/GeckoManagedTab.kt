@@ -21,8 +21,9 @@ internal class GeckoManagedTab(
     onContextLink: ((String?, String?) -> Unit)? = null,
     allowPopupPrompt: (String, (Boolean) -> Unit) -> Unit = { _, finish -> finish(false) },
     approveChildNavigation: (String, Boolean) -> org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? = { _, _ -> null },
+    onFailedDocument: (String) -> Unit = {},
 ) : GeckoManagedSession<GeckoView>, GeckoFindable {
-    val engine = GeckoTabEngine(context, tab.id, tab.privateTab, desktop, onChanged, navigationPolicy, onNavigationDecision, promptDelegate, openWhenCreated, onPopupRequested, onCloseRequested, onExternalResponse, permissionDelegate, onContextLink, allowPopupPrompt, approveChildNavigation)
+    val engine = GeckoTabEngine(context, tab.id, tab.privateTab, desktop, onChanged, navigationPolicy, onNavigationDecision, promptDelegate, openWhenCreated, onPopupRequested, onCloseRequested, onExternalResponse, permissionDelegate, onContextLink, allowPopupPrompt, approveChildNavigation, onFailedDocument)
     override fun attach(view: GeckoView) = engine.attach(view)
     override fun detach() = engine.detach()
     override fun load(url: String) = engine.load(url)

@@ -41,6 +41,7 @@ internal class GeckoTabEngine(
     private val onContextLink: ((String?, String?) -> Unit)? = null,
     private val allowPopupPrompt: (String, (Boolean) -> Unit) -> Unit = { _, finish -> finish(false) },
     private val approveChildNavigation: (String, Boolean) -> org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? = { _, _ -> null },
+    private val onFailedDocument: (String) -> Unit = {},
 ) : AutoCloseable {
     private val runtime = GeckoRuntimeHolder.get(context)
     private val settings = GeckoSessionSettings.Builder()
@@ -103,6 +104,7 @@ internal class GeckoTabEngine(
                 update(snapshot.copy(secure = securityInfo.isSecure && !securityInfo.isException))
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (!success && !userRequestedStop && snapshot.error == null) onFailedDocument(snapshot.url)
                 update(GeckoLoadingState.stop(snapshot, success, userCancelled = userRequestedStop))
             }
         }
@@ -151,6 +153,8 @@ internal class GeckoTabEngine(
                     update(GeckoLoadingState.cancel(snapshot))
                     return null
                 }
+                if (uri != null && error.category != WebRequestError.ERROR_CATEGORY_SECURITY &&
+                    error.category != WebRequestError.ERROR_CATEGORY_SAFEBROWSING) onFailedDocument(uri)
                 val kind = when (error.category) {
                     WebRequestError.ERROR_CATEGORY_NETWORK -> GeckoPageError.NETWORK
                     WebRequestError.ERROR_CATEGORY_SECURITY, WebRequestError.ERROR_CATEGORY_SAFEBROWSING -> GeckoPageError.SECURITY

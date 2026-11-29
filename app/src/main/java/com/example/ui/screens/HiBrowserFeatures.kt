@@ -267,7 +267,13 @@ internal object HiBrowserFilterEngine {
                 else context.assets.open("hibrowser_filters.txt").bufferedReader()
             } else runCatching { AtomicFile(stored).openRead().bufferedReader() }
                 .getOrElse { context.assets.open("hibrowser_filters.txt").bufferedReader() }
-            reader.useLines { lines -> parse(lines.take(MAX_FILTER_LINES)) }
+            reader.useLines { lines ->
+                if (BuildConfig.PLAY_STORE_BUILD) {
+                    context.assets.open("easylist_adservers.txt").bufferedReader().useLines { domains ->
+                        parse((lines + domains).take(MAX_FILTER_LINES))
+                    }
+                } else parse(lines.take(MAX_FILTER_LINES))
+            }
         }
         loaded = true
     }

@@ -93,3 +93,7 @@ Hi Player utilizes the following open-source libraries and components. We gratef
 - **Peter Lowe's ad and tracking server list**: The browser can download filter data from https://pgl.yoyo.org/adservers/. Verify the terms and attribution requirements for the exact list used.
 
 This inventory is not a complete transitive-dependency or service license report. Review the actual release dependency graph, native binaries, SDK terms, notices and content-provider rights before publication.
+
+### EasyList ad-server domains
+
+The Play release includes generic domain rules extracted from the EasyList authors’ [ad-server list](https://github.com/easylist/easylist/blob/c61deee23d7bc6b2203051b4080fe081529ffc7d/easylist/easylist_adservers.txt). Only unconditional domain rules are included. This snapshot is distributed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Attribution and source revision are also included in the bundled asset.
