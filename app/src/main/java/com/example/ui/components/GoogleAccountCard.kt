@@ -112,6 +112,11 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
                 OutlinedButton(enabled = !busy, onClick = model::signOut) { Text("Sign out of HiOne") }
                 OutlinedButton(enabled = !busy, onClick = { confirmDelete = true }) { Text("Delete HiOne account") }
             }
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            TextButton(onClick = {
+                runCatching { uriHandler.openUri("https://github.com/hi033029-ai/hi-player/blob/fix/popup-confirmation-source-only/docs/privacy.md") }
+                    .onFailure { Toast.makeText(context, "Could not open privacy policy.", Toast.LENGTH_SHORT).show() }
+            }) { Text("Privacy policy") }
             message?.let { Text(it, color = palette.textSecondary) }
             OutlinedButton(enabled = !busy, onClick = {
                 if (!openDeviceGoogleAccounts(context)) Toast.makeText(context, "Open Android Settings > Accounts to add a Google account.", Toast.LENGTH_LONG).show()
