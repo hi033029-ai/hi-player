@@ -85,9 +85,24 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
                     }
                 }
                 GeckoSettingsGroup("Privacy and content", "Automatically blocks known ad requests and hides identifiable ads on websites.") {
-                    GeckoFeatureSwitch("Ad and tracker blocking", blocking) { blocking = it; store.adBlock = it }
+                    GeckoFeatureSwitch("Ad and tracker blocking", blocking) { blocking = it; store.adBlock = it; services.applyTrackingProtection(it) }
                     GeckoFeatureSwitch("Block unwanted pop-ups", services.settings.popupBlock) {
                         services.settings.changePopupBlock(it)
+                    }
+                    val site = android.net.Uri.parse(current.url).host
+                    if (!site.isNullOrBlank() && !current.privateTab) {
+                        val rules = remember(context) { context.getSharedPreferences("gecko_popup_sites", android.content.Context.MODE_PRIVATE) }
+                        var mode by remember(site) { mutableStateOf(rules.getString(site, "default")) }
+                        Text("Pop-ups on $site")
+                        Row {
+                            for (option in listOf("default", "allow", "block")) {
+                                TextButton(enabled = mode != option, onClick = {
+                                    mode = option
+                                    if (option == "default") rules.edit().remove(site).apply()
+                                    else rules.edit().putString(site, option).apply()
+                                }) { Text(option.replaceFirstChar { it.uppercase() }) }
+                            }
+                        }
                     }
                     Text("Tapped links can open new tabs. Unsolicited and ad-filtered pop-ups are blocked when this setting is on.", style = MaterialTheme.typography.bodySmall)
                 }

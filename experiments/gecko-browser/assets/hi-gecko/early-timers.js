@@ -1,5 +1,6 @@
 "use strict";
 (() => {
+  if (location.hostname === "challenges.cloudflare.com" || location.hostname.includes("turnstile") || location.pathname.includes("/cdn-cgi/")) return;
   if (window.top !== window || window.__hiEarlyTimers) return;
   const st = window.setTimeout, si = window.setInterval, ct = window.clearTimeout, ci = window.clearInterval;
   const now = Date.now.bind(Date), pending = new Map();

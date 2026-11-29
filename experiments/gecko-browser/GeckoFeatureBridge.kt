@@ -68,11 +68,15 @@ internal object GeckoFeatureBridge {
         val page = Uri.parse(reported)
         return sender.scheme == page.scheme && sender.encodedAuthority == page.encodedAuthority
     }
-    private val downloadClicks = WeakHashMap<GeckoSession, Pair<String, Long>>()
+    private data class Tap(val page: String, val href: String, val at: Long)
+    private val downloadClicks = WeakHashMap<GeckoSession, Tap>()
     fun clearDownloadClick(session: GeckoSession) { downloadClicks.remove(session) }
-    fun consumeDownloadClick(session: GeckoSession, page: String): Boolean {
+    fun consumeDownloadClick(session: GeckoSession, page: String, target: String, matchLink: Boolean): Boolean {
         val click = downloadClicks.remove(session) ?: return false
-        return click.first.substringBefore('#') == page.substringBefore('#') && android.os.SystemClock.elapsedRealtime() - click.second in 0L..5000L
+        return click.page.substringBefore('#') == page.substringBefore('#') &&
+            android.os.SystemClock.elapsedRealtime() - click.at in 0L..1000L &&
+            (!matchLink || !validWebUrl(click.href) || click.href.substringBefore('#') == page.substringBefore('#') ||
+                target == "about:blank" || click.href.substringBefore('#') == target.substringBefore('#'))
     }
     fun mediaCommand(session: GeckoSession, command: String): Boolean {
         val port = ports[session] ?: return false
@@ -176,7 +180,7 @@ internal object GeckoFeatureBridge {
                     val session = sender.session ?: return null
                     val page = client.page()
                     if (sameDocument(sender.url, message.optString("page"), page))
-                        downloadClicks[session] = page to android.os.SystemClock.elapsedRealtime()
+                        downloadClicks[session] = Tap(page, message.optString("target"), android.os.SystemClock.elapsedRealtime())
                 }
                 "clear-download-click" -> {
                     val session = sender.session ?: return null

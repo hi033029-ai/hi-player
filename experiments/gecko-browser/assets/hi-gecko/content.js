@@ -1,5 +1,6 @@
 "use strict";
 (() => {
+  if (location.hostname === "challenges.cloudflare.com" || location.hostname.includes("turnstile") || location.pathname.includes("/cdn-cgi/")) return;
   if (document.contentType && document.contentType.toLowerCase() !== "text/html") return;
   const send = value => browser.runtime.sendNativeMessage("hi_player", value).then(response =>
     typeof response === "string" ? JSON.parse(response) : response);
@@ -49,11 +50,7 @@
         generate = button; attempts = 0;
         expiry = setTimeout(endGenerate, 15000);
       }
-      if (button.hasAttribute("download") || /\b(download|generate(?: direct)? link|get (?:download )?link)\b/i.test(label)) {
-        port.postMessage({kind:"download-click", page:location.href});
-      } else {
-        port.postMessage({kind:"clear-download-click", page:location.href});
-      }
+      port.postMessage({kind:"download-click", page:location.href, target:button.href || ""});
     }, true);
     // Keep the page's own player and session alive, including its buffered media.
     const mediaElement = () => {

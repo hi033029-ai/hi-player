@@ -43,31 +43,42 @@ internal class GeckoBrowserServices(
     val settings = createGeckoBrowserSettings(appContext, store)
     private var closed = false
 
-    internal data class PopupReview(val tabId: Int, val page: String, val target: String, val reason: String, val finish: (Boolean) -> Unit)
+    internal data class PopupReview(val tabId: Int, val page: String, val target: String, val reason: String)
     var popupReview by mutableStateOf<PopupReview?>(null)
         private set
 
     private fun requestPopupReview(tabId: Int, target: String, reason: String, finish: (Boolean) -> Unit) {
         if (closed || coordinator.activeId != tabId || popupReview != null) { finish(false); return }
-        val review = PopupReview(tabId, coordinator.activeSnapshot.url, target, reason, finish)
+        finish(false)
+        val review = PopupReview(tabId, coordinator.activeSnapshot.url, target, reason)
         popupReview = review
         main.postDelayed({
             if (popupReview === review) resolvePopupReview(false)
-        }, 60_000)
+        }, 4_000)
     }
     fun resolvePopupReview(allow: Boolean) {
         val review = popupReview ?: return
         popupReview = null
         val current = !closed && coordinator.activeId == review.tabId && coordinator.activeSnapshot.url == review.page
-        review.finish(allow && current)
+        if (allow && current && GeckoFeatureBridge.validWebUrl(review.target)) {
+            val privateTab = coordinator.activeSnapshot.privateTab
+            if (coordinator.open(privateTab)) coordinator.load(review.target)
+        }
     }
     fun cancelStalePopupReview() {
         val review = popupReview ?: return
         if (coordinator.activeId != review.tabId || coordinator.activeSnapshot.url != review.page) resolvePopupReview(false)
     }
 
+    fun applyTrackingProtection(enabled: Boolean) {
+        GeckoRuntimeHolder.get(appContext).settings.contentBlocking.setAntiTracking(
+            if (enabled) org.mozilla.geckoview.ContentBlocking.AntiTracking.DEFAULT
+            else org.mozilla.geckoview.ContentBlocking.AntiTracking.NONE)
+    }
+
     init {
         try {
+            applyTrackingProtection(store.adBlock)
             settings.applySystemScale(context.resources.configuration.fontScale)
             secureRouting = GeckoSecureRouting(
                 tabPrivacy = { id -> coordinator.tabs.firstOrNull { it.id == id }?.privateTab },

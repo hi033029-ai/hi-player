@@ -7,8 +7,15 @@ const requestPage = details => {
   const top = (details.frameAncestors || []).find(frame => frame.frameId === 0);
   return (top && /^https?:\/\//i.test(top.url || "") && top.url) || details.documentUrl || details.originUrl || "";
 };
+function isChallengeUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.hostname === "challenges.cloudflare.com" || url.hostname.includes("turnstile") || url.pathname.includes("/cdn-cgi/");
+  } catch (_) { return false; }
+}
 let pendingFilters = 0;
 function filterRequest(details) {
+  if ([301,302,303,307,308].includes(details.statusCode) || isChallengeUrl(details.url) || isChallengeUrl(details.documentUrl)) return {cancel:false};
   if (pendingFilters >= 48) return {cancel:false};
   pendingFilters++;
   return new Promise(resolve => {
@@ -25,7 +32,7 @@ function filterRequest(details) {
       .then(result => finish(result?.blocked), () => finish(false));
   });
 }
-browser.webRequest.onBeforeRequest.addListener(filterRequest,
+browser.webRequest.onHeadersReceived.addListener(filterRequest,
   {urls:["http://*/*","https://*/*"]},["blocking"]);
 browser.runtime.onMessage.addListener(async (message, sender) => {
   if (sender.id !== browser.runtime.id || !sender.tab || message.kind !== "helpers") return false;

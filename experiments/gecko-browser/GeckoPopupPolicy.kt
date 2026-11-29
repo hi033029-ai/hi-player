@@ -2,6 +2,12 @@ package com.example.browser.gecko
 
 /** Allow user-initiated windows unless an enabled filter identifies the destination. */
 internal object GeckoPopupPolicy {
+    fun isChallenge(value: String): Boolean = runCatching {
+        val uri = java.net.URI(value)
+        uri.scheme in setOf("http", "https") && (uri.host.equals("challenges.cloudflare.com", true) ||
+            uri.host.orEmpty().contains("turnstile", true) || uri.path.orEmpty().contains("/cdn-cgi/"))
+    }.getOrDefault(false)
+
     fun allows(blockPopups: Boolean, hasUserGesture: Boolean, destinationBlockedByProtection: Boolean): Boolean =
         !destinationBlockedByProtection && (!blockPopups || hasUserGesture)
 

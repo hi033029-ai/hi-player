@@ -35,10 +35,10 @@ def augment_parity(result):
                 val authRequest = com.example.auth.SecureWebSessions.isGoogleAuthentication(url)
                 // GeckoBrowserHost reviews top-level destinations; do not cancel
                 // an already approved popup independently of the session.
-                if (document || !enabled || authPage || authRequest) return reply(JSONObject().put("blocked", false))
+                if (!enabled || authPage || authRequest || GeckoPopupPolicy.isChallenge(url)) return reply(JSONObject().put("blocked", false))
                 return policyReply {
                     val target = Uri.parse(url)
-                    val host = page?.let { Uri.parse(it).host }
+                    val host = if (document) target.host else page?.let { Uri.parse(it).host }
                     val blocked = validWebUrl(url) && HiBrowserFilterEngine.shouldBlock(target, enabled, host, media)
                     JSONObject().put("blocked", blocked)
                 }''', 'background request filtering')

@@ -22,24 +22,28 @@ internal fun createGeckoBrowserCoordinator(
     onContextLink: (Int, String?, String?) -> Unit,
     requestPopupReview: (Int, String, String, (Boolean) -> Unit) -> Unit = { _, _, _, finish -> finish(false) },
 ): GeckoBrowserCoordinator<GeckoView> {
+    val siteRules = context.getSharedPreferences("gecko_popup_sites", Context.MODE_PRIVATE)
     lateinit var coordinator: GeckoBrowserCoordinator<GeckoView>
     // The navigation delegate owns top-level decisions, including explicit site rules.
     fun explicitDocumentBlock(url: String): Boolean {
-        if (!store.adBlock || !GeckoFeatureBridge.validWebUrl(url) ||
+        if (GeckoPopupPolicy.isChallenge(url) || !store.adBlock || !GeckoFeatureBridge.validWebUrl(url) ||
             com.example.auth.SecureWebSessions.isGoogleAuthentication(url)) return false
         val host = android.net.Uri.parse(url).host
         return com.example.ui.screens.BrowserAdvancedRules.decision(host, host) == true
     }
     fun advertising(url: String, openerPage: String): Boolean = GeckoFeatureBridge.validWebUrl(url) &&
+        !GeckoPopupPolicy.isChallenge(url) &&
+        !GeckoPopupPolicy.isChallenge(url) &&
         !com.example.auth.SecureWebSessions.isGoogleAuthentication(url) &&
-        (explicitDocumentBlock(url) || com.example.ui.screens.HiBrowserFilterEngine.shouldBlock(
+        (android.net.Uri.parse(url).host.orEmpty().let { it.equals("werefilledwit.org", true) || it.endsWith(".werefilledwit.org", true) } || explicitDocumentBlock(url) || com.example.ui.screens.HiBrowserFilterEngine.shouldBlock(
             android.net.Uri.parse(url), store.adBlock, android.net.Uri.parse(openerPage).host, true))
     fun createTab(tab: GeckoTabRegistry.Tab, changed: (GeckoTabSnapshot) -> Unit, open: Boolean,
-                  openerPage: String = "", approvedInitialTarget: String? = null, requestedTarget: String = ""): GeckoManagedTab {
+                  openerPage: String = "", approvedInitialTarget: String? = null): GeckoManagedTab {
         lateinit var owned: GeckoManagedTab
-        val approvedPrompts = GeckoPopupGate { android.os.SystemClock.elapsedRealtime() }
+        
         var initialApproval = approvedInitialTarget
-        var selectedTarget = requestedTarget.takeIf(GeckoFeatureBridge::validWebUrl) ?: openerPage
+        var lastOpenedAt = -2000L
+        fun siteRule(page: String) = if (tab.privateTab) "default" else siteRules.getString(android.net.Uri.parse(page).host.orEmpty(), "default")
         owned = GeckoManagedTab(
             context = context.applicationContext,
             tab = tab,
@@ -67,18 +71,12 @@ internal fun createGeckoBrowserCoordinator(
             allowPopupPrompt = { target, finish ->
                 val page = coordinator.snapshots[tab.id]?.url.orEmpty()
                 val flagged = advertising(target, page)
-                val tapped = !flagged && GeckoPopupPolicy.isTrustedDownloadTarget(page, target) &&
-                    GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page)
-                if (store.popupBlock) {
-                    finish(tapped && !flagged)
-                } else if (!GeckoPopupPolicy.requiresReview(store.popupBlock, tapped, flagged)) {
-                    finish(true)
-                } else {
-                    requestPopupReview(tab.id, target, if (flagged) "The ad filter flagged this destination." else "The website requested a new tab without a confirmed tap.") { approved ->
-                        val current = coordinator.controller.isSession(tab.id, owned) && coordinator.snapshots[tab.id]?.url == page
-                        if (approved && current && flagged) approvedPrompts.permit(target)
-                        finish(approved && current)
-                    }
+                val tapped = GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page, target, store.popupBlock)
+                val rule = siteRule(page)
+                val allow = !flagged && rule != "block" && (tapped || rule == "allow")
+                if (allow) finish(true)
+                else requestPopupReview(tab.id, target, "Popup blocked") { approved ->
+                    finish(approved)
                 }
             },
             onPopupRequested = { target ->
@@ -92,7 +90,7 @@ internal fun createGeckoBrowserCoordinator(
                     }
                     val child = try {
                         coordinator.reservePopup(tab.id) { popup, callback ->
-                            createTab(popup, callback, false, page, approvedTarget, target)
+                            createTab(popup, callback, false, page, approvedTarget)
                         } as? GeckoManagedTab
                     } catch (error: Exception) {
                         result.completeExceptionally(error)
@@ -106,23 +104,20 @@ internal fun createGeckoBrowserCoordinator(
                     result.complete(child?.engine?.session?.takeUnless { it === owned.engine.session || it.isOpen })
                 }
                 val flagged = advertising(target, page)
-                if (flagged && store.popupBlock) finish(false, null)
-                else if (!flagged) finish(true, null)
-                else if (approvedPrompts.consume(target)) finish(true, target)
-                else requestPopupReview(tab.id, target, "The ad filter flagged this new-tab destination.") { approved ->
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastOpenedAt < 1000L) finish(false, null)
+                else if (!flagged && siteRule(page) != "block") {
+                    lastOpenedAt = now
+                    GeckoFeatureBridge.clearDownloadClick(owned.engine.session)
+                    finish(true, null)
+                } else requestPopupReview(tab.id, target, "Popup blocked") { approved ->
+                    if (approved) lastOpenedAt = android.os.SystemClock.elapsedRealtime()
                     finish(approved, target.takeIf { approved })
                 }
                 result
             },
-            approveChildNavigation = review@{ target, userSelected ->
+            approveChildNavigation = review@{ target, _ ->
                 if (target == "about:blank" || target.isEmpty()) return@review null
-                if (store.popupBlock && coordinator.isPopup(tab.id)) {
-                    if (advertising(target, openerPage)) return@review GeckoResult.deny()
-                    if (!userSelected && !GeckoPopupPolicy.allowsAutomaticHop(selectedTarget, target)) {
-                        return@review GeckoResult.deny()
-                    }
-                    selectedTarget = target
-                }
                 val opener = coordinator.pendingPopupOpener(tab.id)
                     ?: return@review if (explicitDocumentBlock(target)) GeckoResult.deny() else null
                 val alreadyApproved = initialApproval == target

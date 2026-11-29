@@ -45,6 +45,7 @@ internal class GeckoTabEngine(
     private val runtime = GeckoRuntimeHolder.get(context)
     private val settings = GeckoSessionSettings.Builder()
         .usePrivateMode(privateTab)
+        .useTrackingProtection(true)
         .userAgentMode(if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
         .viewportMode(if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
         .suspendMediaWhenInactive(true)
@@ -120,7 +121,7 @@ internal class GeckoTabEngine(
                 val decision = if (blankPopup) GeckoNavigationDecision.Allow
                     else navigationPolicy.decide(request.uri, snapshot.url, request.hasUserGesture)
                 if (decision == GeckoNavigationDecision.Allow) {
-                    return if (newWindow) GeckoResult.allow() else approveChildNavigation(request.uri, !request.isRedirect && (request.hasUserGesture || request.isDirectNavigation)) ?: GeckoResult.allow()
+                    return if (newWindow || request.isRedirect) GeckoResult.allow() else approveChildNavigation(request.uri, !request.isRedirect && (request.hasUserGesture || request.isDirectNavigation)) ?: GeckoResult.allow()
                 }
                 if (!newWindow) {
                     userRequestedStop = true

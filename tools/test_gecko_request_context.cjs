@@ -14,12 +14,12 @@ const browser = {
   },
   webRequest: {
     onBeforeRequest: {addListener(listener) { beforeRequest = listener; }},
-    onHeadersReceived: {addListener() {}}
+    onHeadersReceived: {addListener(listener, filter, options) { if (options.includes('blocking')) beforeRequest = listener; }}
   },
   scripting: {executeScript: async () => []},
   tabs: {sendMessage: async () => {}}
 };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../experiments/gecko-browser/assets/hi-gecko/background.js"), "utf8"), {browser,setTimeout,clearTimeout});
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../experiments/gecko-browser/assets/hi-gecko/background.js"), "utf8"), {browser,URL,setTimeout,clearTimeout});
 async function check(details, expected) {
   const response = await beforeRequest(details);
   assert.equal(response.cancel, false);
@@ -40,5 +40,10 @@ async function check(details, expected) {
   assert.equal((await beforeRequest({type:"main_frame",url:"https://site.example/"})).cancel, false);
   browser.runtime.sendNativeMessage = () => new Promise(() => {});
   assert.equal((await beforeRequest({type:"main_frame",url:"https://site.example/"})).cancel, false);
+  browser.runtime.sendNativeMessage = async () => { throw new Error("Unexpected lookup"); };
+  for (const url of ["https://challenges.cloudflare.com/test", "https://widget.turnstile.example/test", "https://site.example/cdn-cgi/challenge"]) {
+    assert.equal(beforeRequest({url, statusCode:200}).cancel, false);
+  }
+  for (const statusCode of [301,302,303,307,308]) assert.equal(beforeRequest({url:"https://site.example/go", statusCode}).cancel, false);
   console.log("Gecko request-context fixtures passed.");
 })().catch(error => { console.error(error); process.exitCode = 1; });
