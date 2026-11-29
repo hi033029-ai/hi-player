@@ -616,7 +616,7 @@ fun AudioTrackCard(
     val palette = LocalHiPalette.current
     var menuExpanded by remember(track.id) { mutableStateOf(false) }
     val actions: @Composable () -> Unit = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (showReorderHandle) {
                 Icon(Icons.Default.DragHandle, "Hold to reorder audio", tint = palette.textSecondary,
                     modifier = Modifier.size(48.dp).then(reorderModifier).padding(12.dp))
@@ -637,7 +637,8 @@ fun AudioTrackCard(
         }
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val compact = maxWidth < (300f * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+        val compact = maxWidth < 240.dp
+        val artworkSize = with(LocalDensity.current) { 48.sp.toDp().coerceIn(32.dp, 64.dp) }
         val highlighted = isSelected || isMultiSelected
         Column(
             modifier = Modifier.fillMaxWidth().clip(HiCardShape)
@@ -648,7 +649,7 @@ fun AudioTrackCard(
                 .testTag("audio_track_${track.id}"),
         ) {
             if (compact) {
-                AudioCardArtwork(track, isPlaying, Modifier.fillMaxWidth().aspectRatio(1.5f), RoundedCornerShape(0.dp))
+                AudioCardArtwork(track, isPlaying, Modifier.fillMaxWidth().height(artworkSize * 1.5f), RoundedCornerShape(0.dp))
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     AudioCardDetails(track)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -657,8 +658,8 @@ fun AudioTrackCard(
                     }
                 }
             } else {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AudioCardArtwork(track, isPlaying, Modifier.size(56.dp))
+                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AudioCardArtwork(track, isPlaying, Modifier.size(artworkSize))
                     Spacer(Modifier.width(12.dp))
                     AudioCardDetails(track, Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
@@ -677,9 +678,9 @@ private fun AudioCardDetails(track: AudioItem, modifier: Modifier = Modifier) {
     val palette = LocalHiPalette.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(track.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · "),
-            color = palette.textSecondary, fontSize = 12.sp, lineHeight = 18.sp,
+            color = palette.textSecondary, fontSize = 11.sp, lineHeight = 15.sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (track.audioFormat.isNotBlank()) {
             Text(track.audioFormat, color = palette.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium,

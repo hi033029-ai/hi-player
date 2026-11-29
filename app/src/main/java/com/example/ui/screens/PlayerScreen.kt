@@ -517,15 +517,19 @@ fun PlayerScreen(
         }
     }
 
+    fun applyWindowBrightness(window: android.view.Window, level: Float) {
+        val target = level.coerceIn(0.01f, 1f)
+        val attributes = window.attributes
+        if (attributes.screenBrightness != target) {
+            attributes.screenBrightness = target
+            window.attributes = attributes
+        }
+    }
+
     fun configureGlSurface(surface: GlVideoSurface) {
         surface.onBrightnessDelta = { delta ->
             activity?.let { act ->
-                val attributes = act.window.attributes
-                attributes.screenBrightness = playerViewModel.onBrightnessGesture(
-                    delta,
-                    attributes.screenBrightness,
-                )
-                act.window.attributes = attributes
+                applyWindowBrightness(act.window, playerViewModel.onBrightnessGesture(delta, act.window.attributes.screenBrightness))
             }
         }
         surface.currentBrightnessLevel = {
@@ -546,9 +550,7 @@ fun PlayerScreen(
         }
         surface.onBrightnessLevel = { level ->
             activity?.let { act ->
-                val attributes = act.window.attributes
-                attributes.screenBrightness = playerViewModel.onBrightnessGestureLevel(level)
-                act.window.attributes = attributes
+                applyWindowBrightness(act.window, playerViewModel.onBrightnessGestureLevel(level))
             }
         }
         surface.onVolumeLevel = { level -> playerViewModel.onVolumeGestureLevel(level) }
@@ -602,9 +604,7 @@ fun PlayerScreen(
     LaunchedEffect(activity, rememberedPlayerBrightness) {
         val brightness = rememberedPlayerBrightness ?: return@LaunchedEffect
         activity?.window?.let { window ->
-            val attributes = window.attributes
-            attributes.screenBrightness = brightness.coerceIn(0.01f, 1.0f)
-            window.attributes = attributes
+            applyWindowBrightness(window, brightness)
         }
     }
 
@@ -694,7 +694,7 @@ fun PlayerScreen(
         }
         // A GL output buffer has one source aspect. Resize its native view on screen
         // without renegotiating decoder buffers for each tap, including while paused.
-        val buffer = if ((applyColorPresetToVideo || (rememberedPlayerBrightness ?: 1f) > 1f) && !usingVlc && sourceWidth > 0 && sourceHeight > 0 &&
+        val buffer = if (applyColorPresetToVideo && !usingVlc && sourceWidth > 0 && sourceHeight > 0 &&
             containerSize.width > 0 && containerSize.height > 0) {
             val fit = geometry(AspectRatioMode.FIT)
             IntSize((containerSize.width * fit.first).roundToInt().coerceAtLeast(1),
@@ -709,6 +709,15 @@ fun PlayerScreen(
         } else {
             NativeHdrPlayerSurface(activePlayer, Modifier.fillMaxSize(), bufferSize = buffer,
                 displaySize = displaySize)
+        }
+
+        // Above the panel limit, lift direct video without replacing its decoder or surface.
+        // A graded Media3 stream already applies the gain in its live shader.
+        val lift = ((rememberedPlayerBrightness ?: 1f) - 1f).coerceIn(0f, 1f)
+        if (lift > 0f && (usingVlc || !applyColorPresetToVideo) && displaySize != null) {
+            Box(Modifier.size(with(controlsDensity) { displaySize.width.toDp() },
+                with(controlsDensity) { displaySize.height.toDp() })
+                .background(Color.White.copy(alpha = 0.18f * lift)))
         }
 
         val surfaceMaskAlpha by animateFloatAsState(
@@ -743,12 +752,7 @@ fun PlayerScreen(
                 isPlaying = isPlaying,
                 onBrightnessDelta = { delta ->
                     activity?.let { act ->
-                        val attributes = act.window.attributes
-                        attributes.screenBrightness = playerViewModel.onBrightnessGesture(
-                            delta,
-                            attributes.screenBrightness,
-                        )
-                        act.window.attributes = attributes
+                        applyWindowBrightness(act.window, playerViewModel.onBrightnessGesture(delta, act.window.attributes.screenBrightness))
                     }
                 },
                 onVolumeDelta = { delta -> playerViewModel.onVolumeGesture(delta) },

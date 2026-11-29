@@ -143,10 +143,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private set
 
     init {
-        engine.onBrightnessBoostUnavailable = {
-            persistPlayerBrightness(1f)
-            if (_brightnessLevel.value != null) _brightnessLevel.value = 1f
-        }
         engine.onVideoEnded = { playAdjacentVideo(1) }
         startProgressSync()
 

@@ -139,7 +139,6 @@ class HiPlayerEngine(
     private var activeMimeType: String? = null
     private var softwareGain = 1f
     private var appliedGain = 1f
-    var onBrightnessBoostUnavailable: (() -> Unit)? = null
 
     private var appliedPreset: ColorPreset? = null
     private var liveGrade: ColorPresetEffect? = null
@@ -232,7 +231,7 @@ class HiPlayerEngine(
     private fun shouldUseVlc(uri: Uri, mimeType: String?): Boolean =
         PlaybackBackendPolicy.shouldUseVlc(uri.scheme, uri.lastPathSegment, mimeType,
             growing = isGrowingDownloadUri(uri),
-            colorManaged = softwareGain > 1f || shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value) ||
+            colorManaged = shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value) ||
                 (localProbeUri == uri && localProbeUsesMedia3))
     // The engine replaces its ExoPlayer when decoder settings change or after a
     // Dolby Vision decoder failure. Screens observe this so the video surface,
@@ -350,19 +349,12 @@ class HiPlayerEngine(
         val target = gain.coerceIn(1f, 2f)
         if (softwareGain == target) return
         softwareGain = target
-        applyVideoGrade()
-    }
-
-    private fun resetFailedBoost() {
-        if (softwareGain > 1f) {
-            softwareGain = 1f
-            onBrightnessBoostUnavailable?.invoke()
-        }
+        // Direct output uses the video-only brightness overlay. A live shader can update in place.
+        if (liveGrade != null && !_usesVlc.value) applyVideoGrade(allowRebuild = false)
     }
 
     private fun applyVideoGrade(allowRebuild: Boolean = true) {
         val preset = _hdrColorPreset.value.takeIf { shouldApplyColorPreset(it, _hdrEnhanceActive.value) }
-            ?: ColorPresets.NEUTRAL.takeIf { softwareGain > 1f }
         if (preset != null && _usesVlc.value) {
             val uri = vlcActiveUri ?: return
             vlcExoFallbackUri = uri
@@ -406,7 +398,7 @@ class HiPlayerEngine(
             } catch (error: RuntimeException) {
                 Log.w("HiPlayerColor", "Picture transition failed: " + error.javaClass.simpleName)
                 gradeRebuildRecoveryPending = false
-                resetFailedBoost()
+
                 _hdrEnhanceActive.value = false
                 _hdrColorPreset.value = ColorPresets.HDR_DISABLED
                 if (preset == null) _playerError.value = "Could not restore video playback."
@@ -718,7 +710,7 @@ class HiPlayerEngine(
                     delay(150L)
                     if (_usesVlc.value || exoPlayer !== failedPlayer || routingRevision != failedRevision) return@launch
                     // A decoder rejecting HDR grading must recover on direct output.
-                    resetFailedBoost()
+
                     _hdrEnhanceActive.value = false
                     _hdrColorPreset.value = ColorPresets.HDR_DISABLED
                     rebuildingGradePipeline = true
@@ -914,7 +906,7 @@ class HiPlayerEngine(
         trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
-                    .setTunnelingEnabled(enableTunneling && softwareGain == 1f && !shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value))
+                    .setTunnelingEnabled(enableTunneling && !shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value))
                     .setAllowVideoMixedMimeTypeAdaptiveness(true)
                     .setAllowVideoNonSeamlessAdaptiveness(true)
             )
