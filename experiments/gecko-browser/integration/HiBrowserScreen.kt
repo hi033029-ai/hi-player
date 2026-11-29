@@ -34,7 +34,7 @@ internal data class GeckoBrowserArguments(
     val onPlayBrowserVideo: ((String, String?, String?) -> Unit)?,
 )
 
-/** The real app entry point in the Gecko build, with an API 24-25 compatibility route. */
+/** The real app entry point in the Gecko build, with an Android version check. */
 @Composable
 fun HiBrowserScreen(
     onBack: () -> Unit,
@@ -52,23 +52,23 @@ fun HiBrowserScreen(
     onExternalUrlConsumed: () -> Unit = {},
     onPlayBrowserVideo: ((String, String?, String?) -> Unit)? = null,
 ) {
-    var useWebView by rememberSaveable { mutableStateOf(!GeckoEnginePolicy.supported(Build.VERSION.SDK_INT)) }
-    if (useWebView || !GeckoEnginePolicy.supported(Build.VERSION.SDK_INT)) {
-        WebViewBrowserScreen(onBack, appNavigation, onPlayDirectMedia, modifier, appTextSizeSp,
-            onAppTextSizeChange, onPlayAccountMedia, isInPictureInPicture, onEnterPictureInPicture,
-            externalUrl, openDownloads, onDownloadsConsumed, onExternalUrlConsumed, onPlayBrowserVideo)
+    if (!GeckoEnginePolicy.supported(Build.VERSION.SDK_INT)) {
+        androidx.compose.material3.AlertDialog(onDismissRequest = onBack,
+            title = { androidx.compose.material3.Text("Browser unavailable") },
+            text = { androidx.compose.material3.Text("HiBrowser requires Android 8 or newer for GeckoView.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = onBack) { androidx.compose.material3.Text("Back") } })
     } else {
         Api26Browser.Content(GeckoBrowserArguments(onBack, appNavigation, onPlayDirectMedia, modifier,
             appTextSizeSp, onAppTextSizeChange, onPlayAccountMedia, isInPictureInPicture,
             onEnterPictureInPicture, externalUrl, openDownloads, onDownloadsConsumed,
-            onExternalUrlConsumed, onPlayBrowserVideo), onUseWebView = { useWebView = true })
+            onExternalUrlConsumed, onPlayBrowserVideo))
     }
 }
 
 @RequiresApi(26)
 private object Api26Browser {
     @DoNotInline @Composable
-    fun Content(arguments: GeckoBrowserArguments, onUseWebView: () -> Unit) {
-        GeckoBrowserEntry(arguments, onUseWebView)
+    fun Content(arguments: GeckoBrowserArguments) {
+        GeckoBrowserEntry(arguments)
     }
 }

@@ -122,12 +122,11 @@ class GeckoMigrationDeviceTest {
 @RunWith(AndroidJUnit4::class)
 class GeckoFallbackDeviceTest {
     private fun findWebView(view: View): WebView? { if (view is WebView) return view; if (view is ViewGroup) for (index in 0 until view.childCount) findWebView(view.getChildAt(index))?.let { return it }; return null }
-    @Test fun android7RunsTheActualWebViewFallback() {
+    @Test fun android7KeepsTheBrowserClosed() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        FixtureServer(context).use { server -> ActivityScenario.launch<GeckoFallbackTestActivity>(Intent(context, GeckoFallbackTestActivity::class.java).putExtra("url", server.root + "/page")).use { activity ->
-            val end = SystemClock.elapsedRealtime() + 90_000
-            while (SystemClock.elapsedRealtime() < end) { var loaded = false; activity.onActivity { loaded = findWebView(it.window.decorView)?.url?.startsWith(server.root) == true }; if (loaded) return; SystemClock.sleep(150) }
-            fail("API 24 did not create and navigate the original WebView")
-        } }
+        ActivityScenario.launch<GeckoFallbackTestActivity>(Intent(context, GeckoFallbackTestActivity::class.java)).use { activity ->
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            activity.onActivity { assertNull(findWebView(it.window.decorView)) }
+        }
     }
 }

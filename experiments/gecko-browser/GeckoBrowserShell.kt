@@ -3,6 +3,7 @@ package com.example.browser.gecko
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -148,7 +149,7 @@ internal fun GeckoBrowserShell(
         if (onNavigate != null) onNavigate(url) else coordinator.load(url)
     }
 
-    Box(modifier.fillMaxSize().imePadding()) {
+    Box(modifier.fillMaxSize().background(LocalHiPalette.current.background).imePadding()) {
         if (secureUrl != null && secureRouting != null) {
             GeckoSecureSitePage(secureRouting, activeId) { coordinator.load(it) }
         } else if (home) {

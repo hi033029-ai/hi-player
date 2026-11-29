@@ -12,11 +12,14 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun addonPackage(input: String): String? {
     val value = input.trim()
     val slug = Regex("[a-zA-Z0-9_-]{1,150}")
-    if (slug.matches(value)) return "https://addons.mozilla.org/firefox/downloads/latest/$value/latest.xpi"
+    if (slug.matches(value)) return "https://addons.mozilla.org/api/v5/addons/addon/$value/"
     val uri = runCatching { URI(value) }.getOrNull() ?: return null
     if (uri.scheme != "https" || uri.host != "addons.mozilla.org" || uri.userInfo != null || uri.port != -1) return null
     if (uri.path.startsWith("/firefox/downloads/") && uri.path.endsWith(".xpi")) return uri.toASCIIString()
@@ -27,6 +30,7 @@ private fun addonPackage(input: String): String? {
 @Composable
 internal fun GeckoExtensions() {
     val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
     val manager = remember(context) { GeckoRuntimeHolder.get(context).webExtensionController }
     var entries by remember { mutableStateOf(emptyList<WebExtension>()) }
     var input by remember { mutableStateOf("") }
@@ -72,9 +76,31 @@ internal fun GeckoExtensions() {
         TextButton(enabled = !busy && addonPackage(input) != null, onClick = {
             val url = addonPackage(input) ?: return@TextButton
             busy = true; installing = true; status = "Checking extension…"
-            manager.install(url, WebExtensionController.INSTALLATION_METHOD_MANAGER).accept({
+            scope.launch {
+                val packageUrl = try {
+                    if (!url.startsWith("https://addons.mozilla.org/api/v5/")) url else withContext(Dispatchers.IO) {
+                        val connection = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
+                        try {
+                            connection.connectTimeout = 10000
+                            connection.readTimeout = 15000
+                            val metadata = connection.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }
+                            val version = metadata.getJSONObject("current_version")
+                            require(version.getJSONObject("compatibility").has("android"))
+                            val fileUrl = version.getJSONObject("file").getString("url")
+                            require(fileUrl.startsWith("https://addons.mozilla.org/firefox/downloads/"))
+                            fileUrl
+                        } finally { connection.disconnect() }
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
+                } catch (_: Exception) {
+                    failed()
+                    status = "Could not find a compatible Android add-on. Check the Mozilla link and your connection."
+                    return@launch
+                }
+                manager.install(packageUrl, WebExtensionController.INSTALLATION_METHOD_MANAGER).accept({
                 installing = false; input = ""; status = "Extension installed."; refresh()
             }, { failed() })
+            }
         }) { Text("Install") }
         TextButton(enabled = !busy, onClick = { refresh() }) { Text("Refresh list") }
     }

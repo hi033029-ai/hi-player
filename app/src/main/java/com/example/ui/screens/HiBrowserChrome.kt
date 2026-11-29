@@ -384,7 +384,7 @@ internal fun HiBrowserMenuSheet(
         onDismiss()
     }
     ModalBottomSheet(
-        onDismissRequest = onDismiss, sheetState = sheetState, containerColor = palette.background) {
+        onDismissRequest = onDismiss, sheetState = sheetState, contentColor = palette.textPrimary, containerColor = palette.background) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

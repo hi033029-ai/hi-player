@@ -31,7 +31,7 @@ dependencyResolutionManagement {
 rootProject.name = "Hi Player"
 include(":app", ":webfilters")
 
-// Explicit false retains the original engine for rollback. API 24-25 always use WebView.
+require(providers.gradleProperty("HI_PLAYER_GECKO_ENABLED").getOrElse("true") == "true") { "HiBrowser requires GeckoView." }
 if (providers.gradleProperty("HI_PLAYER_GECKO_ENABLED").getOrElse("true") == "true") {
   val preparation = providers.exec { workingDir(settingsDir); commandLine("python3", "tools/prepare_gecko_overlay.py") }
   logger.lifecycle(preparation.standardOutput.asText.get())

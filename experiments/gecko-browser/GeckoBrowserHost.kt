@@ -68,7 +68,9 @@ internal fun createGeckoBrowserCoordinator(
                 val flagged = advertising(target, page)
                 val tapped = !flagged && GeckoPopupPolicy.isTrustedDownloadTarget(page, target) &&
                     GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page)
-                if (!GeckoPopupPolicy.requiresReview(store.popupBlock, tapped, flagged)) {
+                if (store.popupBlock) {
+                    finish(tapped && !flagged)
+                } else if (!GeckoPopupPolicy.requiresReview(store.popupBlock, tapped, flagged)) {
                     finish(true)
                 } else {
                     requestPopupReview(tab.id, target, if (flagged) "The ad filter flagged this destination." else "The website requested a new tab without a confirmed tap.") { approved ->
@@ -103,7 +105,8 @@ internal fun createGeckoBrowserCoordinator(
                     result.complete(child?.engine?.session?.takeUnless { it === owned.engine.session || it.isOpen })
                 }
                 val flagged = advertising(target, page)
-                if (!flagged) finish(true, null)
+                if (flagged && store.popupBlock) finish(false, null)
+                else if (!flagged) finish(true, null)
                 else if (approvedPrompts.consume(target)) finish(true, target)
                 else requestPopupReview(tab.id, target, "The ad filter flagged this new-tab destination.") { approved ->
                     finish(approved, target.takeIf { approved })
@@ -117,6 +120,12 @@ internal fun createGeckoBrowserCoordinator(
                 val alreadyApproved = initialApproval == target
                 initialApproval = null
                 if (alreadyApproved || !advertising(target, openerPage)) return@review null
+                if (store.popupBlock) {
+                    Handler(Looper.getMainLooper()).post {
+                        if (coordinator.pendingPopupOpener(tab.id) == opener) coordinator.closeTab(tab.id)
+                    }
+                    return@review GeckoResult.deny()
+                }
                 val result = GeckoResult<AllowOrDeny>()
                 requestPopupReview(opener, target, "The new tab redirected to a destination flagged by the ad filter.") { approved ->
                     val current = coordinator.controller.isSession(tab.id, owned) && coordinator.pendingPopupOpener(tab.id) == opener

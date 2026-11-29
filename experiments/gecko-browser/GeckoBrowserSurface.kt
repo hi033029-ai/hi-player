@@ -1,6 +1,7 @@
 package com.example.browser.gecko
 
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import android.view.MotionEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ internal object GeckoTabPreviews {
 /** View host only: tab chrome, settings, error UI and feature parity remain with the caller. */
 @Composable
 internal fun GeckoBrowserSurface(controller: GeckoTabController<GeckoView>, modifier: Modifier = Modifier) {
+    val surfaceColor = com.example.ui.theme.LocalHiPalette.current.background.toArgb()
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -56,7 +58,7 @@ internal fun GeckoBrowserSurface(controller: GeckoTabController<GeckoView>, modi
                 }
             }
         },
-        update = { view -> controller.attach(view) },
+        update = { view -> view.setBackgroundColor(surfaceColor); controller.attach(view) },
         onRelease = { view -> controller.detach(view); controller.scrollChrome.endGesture() },
     )
 }

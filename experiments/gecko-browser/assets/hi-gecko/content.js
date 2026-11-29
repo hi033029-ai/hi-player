@@ -37,6 +37,13 @@
         port.postMessage({kind:"clear-download-click", page:location.href});
         return;
       }
+      if (button instanceof HTMLAnchorElement && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        const file = button.protocol === "https:" || button.protocol === "http:";
+        if (file && !button.hasAttribute("download") && /\.(?:mkv|mp4|webm|mov|avi|mp3|m4a|flac|pdf|zip|rar|7z|apk)$/i.test(button.pathname)) {
+          button.target = "_blank";
+          button.relList.add("noopener");
+        }
+      }
       const label = [button.getAttribute("aria-label"), button.textContent, button.value].filter(Boolean).join(" ").slice(0, 240);
       if (/generate(?: direct)? (?:download )?link/i.test(label) && !button.closest("form")) {
         generate = button; attempts = 0;

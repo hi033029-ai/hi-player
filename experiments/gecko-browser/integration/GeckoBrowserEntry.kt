@@ -90,10 +90,10 @@ private fun Context.browserActivity(): ComponentActivity? {
 }
 
 @Composable
-internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments, onUseWebView: () -> Unit) {
+internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
     val context = LocalContext.current
     val activity = context.browserActivity()
-    if (activity == null) { BrowserUnavailable(onUseWebView, arguments.onBack); return }
+    if (activity == null) { BrowserUnavailable(arguments.onBack); return }
     val application = context.applicationContext as Application
     val factory = remember(application) { object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -101,7 +101,7 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments, onUseWebView: (
     } }
     val owner: GeckoBrowserOwner = viewModel(viewModelStoreOwner = activity, factory = factory)
     val services = owner.acquire()
-    if (services == null) { BrowserUnavailable(onUseWebView, arguments.onBack); return }
+    if (services == null) { BrowserUnavailable { owner.release(); arguments.onBack() }; return }
     val coordinator = services.coordinator
     val latest by rememberUpdatedState(arguments)
     val downloads by BrowserDownloads.downloads.collectAsStateWithLifecycle()
@@ -240,9 +240,8 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments, onUseWebView: (
 }
 
 @Composable
-private fun BrowserUnavailable(onUseWebView: () -> Unit, onBack: () -> Unit) {
+private fun BrowserUnavailable(onBack: () -> Unit) {
     AlertDialog(onDismissRequest = onBack, title = { Text("HiBrowser could not start") },
-        text = { Text("Your bookmarks and regular tabs are unchanged. You can use the original browser instead.") },
-        confirmButton = { TextButton(onClick = onUseWebView) { Text("Use original browser") } },
-        dismissButton = { TextButton(onClick = onBack) { Text("Back") } })
+        text = { Text("Close HiBrowser and reopen it to retry GeckoView.") },
+        confirmButton = { TextButton(onClick = onBack) { Text("Back") } })
 }
