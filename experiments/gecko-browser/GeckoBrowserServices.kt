@@ -47,23 +47,24 @@ internal class GeckoBrowserServices(
     var popupReview by mutableStateOf<PopupReview?>(null)
         private set
 
+    private var pendingDecision: ((Boolean) -> Unit)? = null
+
     private fun requestPopupReview(tabId: Int, target: String, reason: String, finish: (Boolean) -> Unit) {
         if (closed || coordinator.activeId != tabId || popupReview != null) { finish(false); return }
-        finish(false)
+        pendingDecision = finish
         val review = PopupReview(tabId, coordinator.activeSnapshot.url, target, reason)
         popupReview = review
         main.postDelayed({
             if (popupReview === review) resolvePopupReview(false)
-        }, 4_000)
+        }, 15_000)
     }
     fun resolvePopupReview(allow: Boolean) {
         val review = popupReview ?: return
         popupReview = null
         val current = !closed && coordinator.activeId == review.tabId && coordinator.activeSnapshot.url == review.page
-        if (allow && current && GeckoFeatureBridge.validWebUrl(review.target)) {
-            val privateTab = coordinator.activeSnapshot.privateTab
-            if (coordinator.open(privateTab)) coordinator.load(review.target)
-        }
+        val decide = pendingDecision
+        pendingDecision = null
+        decide?.invoke(allow && current && GeckoFeatureBridge.validWebUrl(review.target))
     }
     fun cancelStalePopupReview() {
         val review = popupReview ?: return

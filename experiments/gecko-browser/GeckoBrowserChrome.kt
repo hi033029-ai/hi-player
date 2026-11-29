@@ -116,7 +116,7 @@ internal fun GeckoBrowserChrome(
                         onClick = { services.resolvePopupReview(true) }
                     ) { androidx.compose.material3.Text("Allow") }
                 }
-            ) { androidx.compose.material3.Text("Popup blocked") }
+            ) { androidx.compose.material3.Text(review.reason + " · " + android.net.Uri.parse(review.target).host.orEmpty()) }
         }
         services.downloadNotice?.takeIf { services.downloads.state !is GeckoDownloadState.Offer && services.downloads.state !is GeckoDownloadState.Finished }?.let { notice ->
             com.example.ui.theme.AppAlertDialog(

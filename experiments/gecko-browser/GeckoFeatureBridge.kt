@@ -75,8 +75,8 @@ internal object GeckoFeatureBridge {
         val click = downloadClicks.remove(session) ?: return false
         return click.page.substringBefore('#') == page.substringBefore('#') &&
             android.os.SystemClock.elapsedRealtime() - click.at in 0L..1000L &&
-            (!matchLink || !validWebUrl(click.href) || click.href.substringBefore('#') == page.substringBefore('#') ||
-                target == "about:blank" || click.href.substringBefore('#') == target.substringBefore('#'))
+            (!matchLink || !validWebUrl(click.href) ||
+                click.href.substringBefore('#') == target.substringBefore('#'))
     }
     fun mediaCommand(session: GeckoSession, command: String): Boolean {
         val port = ports[session] ?: return false
@@ -134,13 +134,14 @@ internal object GeckoFeatureBridge {
             val sender = port.sender
             val session = sender.session ?: return
             if (sender.webExtension.id != EXTENSION_ID || sender.environmentType != WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT || !clients.containsKey(session)) { port.disconnect(); return }
+            clearDownloadClick(session)
             ports.put(session, port)?.disconnect()
             port.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, source: WebExtension.Port) {
                     if (ports[session] === source) onMessage(APP, message, source.sender)
                 }
                 override fun onDisconnect(source: WebExtension.Port) {
-                    if (ports[session] === source) { ports.remove(session); clients[session]?.reader?.invoke("") }
+                    if (ports[session] === source) { clearDownloadClick(session); ports.remove(session); clients[session]?.reader?.invoke("") }
                 }
             })
         }

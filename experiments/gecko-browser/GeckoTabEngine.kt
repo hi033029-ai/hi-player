@@ -60,6 +60,16 @@ internal class GeckoTabEngine(
         if (key == GeckoPasswordAutofill.ENABLED) updateAutofill()
     }
     private var closed = false
+    private data class WindowGesture(val document: String, val target: String, val time: Long)
+    private var windowGesture: WindowGesture? = null
+
+    fun consumeWindowGesture(target: String): Boolean {
+        val tap = windowGesture
+        windowGesture = null
+        return tap != null && tap.document == snapshot.url && tap.target == target &&
+            android.os.SystemClock.elapsedRealtime() - tap.time in 0L..1000L
+    }
+
     private var userRequestedStop = false
 
     init {
@@ -93,6 +103,7 @@ internal class GeckoTabEngine(
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 if (isAppPromotionLink(url, snapshot.url)) { userRequestedStop = true; return }
+                windowGesture = null
                 GeckoFeatureBridge.clearDownloadClick(session)
                 userRequestedStop = false
                 update(GeckoLoadingState.start(snapshot, url))
@@ -123,7 +134,12 @@ internal class GeckoTabEngine(
                 val decision = if (blankPopup) GeckoNavigationDecision.Allow
                     else navigationPolicy.decide(request.uri, snapshot.url, request.hasUserGesture)
                 if (decision == GeckoNavigationDecision.Allow) {
-                    return if (newWindow || request.isRedirect) GeckoResult.allow() else approveChildNavigation(request.uri, !request.isRedirect && (request.hasUserGesture || request.isDirectNavigation)) ?: GeckoResult.allow()
+                    if (newWindow) {
+                        windowGesture = if (request.hasUserGesture && !request.isRedirect)
+                            WindowGesture(snapshot.url, request.uri.ifEmpty { "about:blank" }, android.os.SystemClock.elapsedRealtime())
+                        else null
+                    }
+                    return if (newWindow) GeckoResult.allow() else approveChildNavigation(request.uri, !request.isRedirect && request.hasUserGesture) ?: GeckoResult.allow()
                 }
                 if (!newWindow) {
                     userRequestedStop = true
@@ -225,6 +241,8 @@ internal class GeckoTabEngine(
             view.releaseSession()
         }
         attachedView = null
+        windowGesture = null
+                GeckoFeatureBridge.clearDownloadClick(session)
         if (!closed) session.setActive(false)
     }
     @MainThread fun load(url: String) {

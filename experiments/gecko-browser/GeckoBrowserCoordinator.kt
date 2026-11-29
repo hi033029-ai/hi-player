@@ -110,7 +110,7 @@ internal class GeckoBrowserCoordinator<View : Any>(
         // Keep the opener visible until the child paints or finishes loading.
         val painted = previous.awaitingFirstPaint && !snapshot.awaitingFirstPaint && snapshot.loading
         val finished = previous.loading && !snapshot.loading && snapshot.progress == 100
-        if (ready && (painted || finished) && snapshot.error == null && snapshot.url.isNotBlank()) {
+        if (ready && (painted || finished) && snapshot.error == null && snapshot.url.isNotBlank() && snapshot.url != "about:blank") {
             val opener = if (pendingPopups.remove(snapshot.id)) openerOf(snapshot.id) else null
             if (opener != null && activeId == opener) select(snapshot.id)
         }

@@ -41,6 +41,8 @@ internal fun createGeckoBrowserCoordinator(
         lateinit var owned: GeckoManagedTab
         
         var initialApproval = approvedInitialTarget
+        var selectedOrigin = openerPage
+        var promptTicket: Triple<String, String, Long>? = null
         var lastOpenedAt = -2000L
         fun siteRule(page: String) = if (tab.privateTab) "default" else siteRules.getString(android.net.Uri.parse(page).host.orEmpty(), "default")
         owned = GeckoManagedTab(
@@ -72,11 +74,10 @@ internal fun createGeckoBrowserCoordinator(
                 val flagged = advertising(target, page)
                 val tapped = GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page, target, store.popupBlock)
                 val rule = siteRule(page)
-                val allow = !flagged && rule != "block" && (tapped || rule == "allow")
-                if (allow) finish(true)
-                else requestPopupReview(tab.id, target, "Popup blocked") { approved ->
-                    finish(approved)
-                }
+                val allow = coordinator.activeId == tab.id && !flagged && rule != "block" &&
+                    (tapped || rule == "allow" || !store.popupBlock)
+                promptTicket = if (allow) Triple(page, target, android.os.SystemClock.elapsedRealtime()) else null
+                finish(allow)
             },
             onPopupRequested = { target ->
                 val page = coordinator.snapshots[tab.id]?.url.orEmpty()
@@ -104,15 +105,16 @@ internal fun createGeckoBrowserCoordinator(
                 }
                 val flagged = advertising(target, page)
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastOpenedAt < 1000L) finish(false, null)
-                else if (!flagged && siteRule(page) != "block") {
-                    lastOpenedAt = now
-                    GeckoFeatureBridge.clearDownloadClick(owned.engine.session)
-                    finish(true, null)
-                } else requestPopupReview(tab.id, target, "Popup blocked") { approved ->
-                    if (approved) lastOpenedAt = android.os.SystemClock.elapsedRealtime()
-                    finish(approved, target.takeIf { approved })
-                }
+                val ticket = promptTicket
+                promptTicket = null
+                val reviewed = ticket != null && ticket.first == page && ticket.second == target && now - ticket.third in 0L..1000L
+                val tapped = GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page, target, true)
+                val activated = owned.engine.consumeWindowGesture(target)
+                val rule = siteRule(page)
+                val allow = coordinator.activeId == tab.id && !flagged && rule != "block" && now - lastOpenedAt >= 1000L &&
+                    (reviewed || tapped || activated || rule == "allow" || !store.popupBlock)
+                if (allow) lastOpenedAt = now
+                finish(allow, target)
                 result
             },
             onFailedDocument = { destination ->
@@ -124,26 +126,32 @@ internal fun createGeckoBrowserCoordinator(
                     }
                 }
             },
-            approveChildNavigation = review@{ target, _ ->
+            approveChildNavigation = review@{ target, gesture ->
                 if (target == "about:blank" || target.isEmpty()) return@review null
-                val opener = coordinator.pendingPopupOpener(tab.id)
-                    ?: return@review if (explicitDocumentBlock(target)) GeckoResult.deny() else null
-                val alreadyApproved = initialApproval == target
-                initialApproval = null
-                if (alreadyApproved || !advertising(target, openerPage)) return@review null
-                if (store.popupBlock) {
+                if (openerPage.isEmpty()) return@review if (explicitDocumentBlock(target)) GeckoResult.deny() else null
+                fun closeChild() {
                     Handler(Looper.getMainLooper()).post {
-                        if (coordinator.pendingPopupOpener(tab.id) == opener) coordinator.closeTab(tab.id)
+                        if (coordinator.isPopupSession(tab.id, owned)) coordinator.closeTab(tab.id)
                     }
+                }
+                val direct = initialApproval == target
+                initialApproval = null
+                if (advertising(target, selectedOrigin)) {
+                    closeChild()
                     return@review GeckoResult.deny()
                 }
+                if (direct || gesture || !store.popupBlock || GeckoPopupPolicy.isChallenge(target) ||
+                    GeckoPopupPolicy.allowsAutomaticHop(selectedOrigin, target)) {
+                    selectedOrigin = target
+                    return@review null
+                }
+                val reviewer = coordinator.pendingPopupOpener(tab.id) ?: tab.id
                 val result = GeckoResult<AllowOrDeny>()
-                requestPopupReview(opener, target, "The new tab redirected to a destination flagged by the ad filter.") { approved ->
-                    val current = coordinator.controller.isSession(tab.id, owned) && coordinator.pendingPopupOpener(tab.id) == opener
+                requestPopupReview(reviewer, target, "Review cross-site redirect") { approved ->
+                    val current = coordinator.isPopupSession(tab.id, owned)
+                    if (approved && current) selectedOrigin = target
                     result.complete(if (approved && current) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
-                    if (!approved && current) Handler(Looper.getMainLooper()).post {
-                        if (coordinator.pendingPopupOpener(tab.id) == opener) coordinator.closeTab(tab.id)
-                    }
+                    if (!approved && current) closeChild()
                 }
                 result
             },
