@@ -2,7 +2,7 @@ name: Test-signed release preview
 on:
   workflow_dispatch:
   push:
-    branches: [fix/popup-confirmation-source-only]
+    branches: [fix/popup-confirmation-source-only, prep/play-store-work]
     paths: ['.github/workflows/test-release.yml']
 permissions:
   contents: read
