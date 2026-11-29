@@ -19,6 +19,14 @@ internal object GeckoPopupPolicy {
         return target == "about:blank" || origin == originKey(target)
     }
 
+    /** Permit automatic hops within the selected origin or into Drive's HTTPS download flow. */
+    fun allowsAutomaticHop(selected: String, target: String): Boolean {
+        val next = originKey(target) ?: return false
+        if (next == originKey(selected)) return true
+        return next.first == "https" && next.third == 443 &&
+            next.second in setOf("drive.google.com", "drive.usercontent.google.com")
+    }
+
     private fun originKey(value: String): Triple<String, String, Int>? = runCatching {
         val uri = java.net.URI(value)
         val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT)

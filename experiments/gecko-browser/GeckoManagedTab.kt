@@ -20,7 +20,7 @@ internal class GeckoManagedTab(
     permissionDelegate: GeckoSession.PermissionDelegate? = null,
     onContextLink: ((String?, String?) -> Unit)? = null,
     allowPopupPrompt: (String, (Boolean) -> Unit) -> Unit = { _, finish -> finish(false) },
-    approveChildNavigation: (String) -> org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? = { null },
+    approveChildNavigation: (String, Boolean) -> org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? = { _, _ -> null },
 ) : GeckoManagedSession<GeckoView>, GeckoFindable {
     val engine = GeckoTabEngine(context, tab.id, tab.privateTab, desktop, onChanged, navigationPolicy, onNavigationDecision, promptDelegate, openWhenCreated, onPopupRequested, onCloseRequested, onExternalResponse, permissionDelegate, onContextLink, allowPopupPrompt, approveChildNavigation)
     override fun attach(view: GeckoView) = engine.attach(view)

@@ -40,7 +40,7 @@ internal class GeckoTabEngine(
     private val permissionDelegate: GeckoSession.PermissionDelegate? = null,
     private val onContextLink: ((String?, String?) -> Unit)? = null,
     private val allowPopupPrompt: (String, (Boolean) -> Unit) -> Unit = { _, finish -> finish(false) },
-    private val approveChildNavigation: (String) -> org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? = { null },
+    private val approveChildNavigation: (String, Boolean) -> org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? = { _, _ -> null },
 ) : AutoCloseable {
     private val runtime = GeckoRuntimeHolder.get(context)
     private val settings = GeckoSessionSettings.Builder()
@@ -120,7 +120,7 @@ internal class GeckoTabEngine(
                 val decision = if (blankPopup) GeckoNavigationDecision.Allow
                     else navigationPolicy.decide(request.uri, snapshot.url, request.hasUserGesture)
                 if (decision == GeckoNavigationDecision.Allow) {
-                    return if (newWindow) GeckoResult.allow() else approveChildNavigation(request.uri) ?: GeckoResult.allow()
+                    return if (newWindow) GeckoResult.allow() else approveChildNavigation(request.uri, !request.isRedirect && (request.hasUserGesture || request.isDirectNavigation)) ?: GeckoResult.allow()
                 }
                 if (!newWindow) {
                     userRequestedStop = true

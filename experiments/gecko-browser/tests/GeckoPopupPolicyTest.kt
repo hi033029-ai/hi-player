@@ -44,4 +44,11 @@ class GeckoPopupPolicyTest {
         assertFalse(GeckoPopupPolicy.allows(blockPopups = true, hasUserGesture = true, destinationBlockedByProtection = true))
         assertFalse(GeckoPopupPolicy.allows(blockPopups = false, hasUserGesture = true, destinationBlockedByProtection = true))
     }
+    @org.junit.Test fun unrelatedRedirectCannotInheritFileTap() {
+        val file = "https://files.example/download/123"
+        org.junit.Assert.assertTrue(GeckoPopupPolicy.allowsAutomaticHop(file, "https://files.example/continue"))
+        org.junit.Assert.assertTrue(GeckoPopupPolicy.allowsAutomaticHop(file, "https://drive.google.com/file/d/123/view"))
+        org.junit.Assert.assertFalse(GeckoPopupPolicy.allowsAutomaticHop(file, "https://drive.google.com.example/ad"))
+        org.junit.Assert.assertFalse(GeckoPopupPolicy.allowsAutomaticHop(file, "https://other.example/offer"))
+    }
 }

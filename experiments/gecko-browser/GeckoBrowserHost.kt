@@ -35,10 +35,11 @@ internal fun createGeckoBrowserCoordinator(
         (explicitDocumentBlock(url) || com.example.ui.screens.HiBrowserFilterEngine.shouldBlock(
             android.net.Uri.parse(url), store.adBlock, android.net.Uri.parse(openerPage).host, true))
     fun createTab(tab: GeckoTabRegistry.Tab, changed: (GeckoTabSnapshot) -> Unit, open: Boolean,
-                  openerPage: String = "", approvedInitialTarget: String? = null): GeckoManagedTab {
+                  openerPage: String = "", approvedInitialTarget: String? = null, requestedTarget: String = ""): GeckoManagedTab {
         lateinit var owned: GeckoManagedTab
         val approvedPrompts = GeckoPopupGate { android.os.SystemClock.elapsedRealtime() }
         var initialApproval = approvedInitialTarget
+        var selectedTarget = requestedTarget.takeIf(GeckoFeatureBridge::validWebUrl) ?: openerPage
         owned = GeckoManagedTab(
             context = context.applicationContext,
             tab = tab,
@@ -91,7 +92,7 @@ internal fun createGeckoBrowserCoordinator(
                     }
                     val child = try {
                         coordinator.reservePopup(tab.id) { popup, callback ->
-                            createTab(popup, callback, false, page, approvedTarget)
+                            createTab(popup, callback, false, page, approvedTarget, target)
                         } as? GeckoManagedTab
                     } catch (error: Exception) {
                         result.completeExceptionally(error)
@@ -113,8 +114,15 @@ internal fun createGeckoBrowserCoordinator(
                 }
                 result
             },
-            approveChildNavigation = review@{ target ->
+            approveChildNavigation = review@{ target, userSelected ->
                 if (target == "about:blank" || target.isEmpty()) return@review null
+                if (store.popupBlock && coordinator.isPopup(tab.id)) {
+                    if (advertising(target, openerPage)) return@review GeckoResult.deny()
+                    if (!userSelected && !GeckoPopupPolicy.allowsAutomaticHop(selectedTarget, target)) {
+                        return@review GeckoResult.deny()
+                    }
+                    selectedTarget = target
+                }
                 val opener = coordinator.pendingPopupOpener(tab.id)
                     ?: return@review if (explicitDocumentBlock(target)) GeckoResult.deny() else null
                 val alreadyApproved = initialApproval == target
