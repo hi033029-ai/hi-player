@@ -166,7 +166,7 @@ fun SettingsScreen(
             SettingsCollapsibleSection(
                 title = "Google account",
                 icon = Icons.Default.AccountCircle,
-                subtitle = "Your Hi Player profile and sign-in",
+                subtitle = "Your HiOne profile and sign-in",
                 expanded = showAccountSources,
                 onToggle = { showAccountSources = !showAccountSources }
             ) {
@@ -250,7 +250,7 @@ fun SettingsScreen(
             SettingsCollapsibleSection(
                 title = "Text size",
                 icon = Icons.Default.FormatSize,
-                subtitle = "Adjust text throughout Hi Player",
+                subtitle = "Adjust text throughout HiOne",
                 expanded = showTextSize,
                 onToggle = { showTextSize = !showTextSize }
             ) {
@@ -398,9 +398,9 @@ fun SettingsScreen(
             title = { Text(if (isBackground) "Allow Background Play?" else "Allow Picture-in-Picture?") },
             text = {
                 Text(if (isBackground) {
-                    "Audio may continue when Hi Player is minimized or the screen is locked."
+                    "Audio may continue when HiOne is minimized or the screen is locked."
                 } else {
-                    "Allow Hi Player to enter a floating video window automatically when you leave the player? Android has no separate runtime PiP permission; tapping Allow is your consent."
+                    "Allow HiOne to enter a floating video window automatically when you leave the player? Android has no separate runtime PiP permission; tapping Allow is your consent."
                 })
             },
             confirmButton = {

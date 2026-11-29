@@ -476,7 +476,7 @@ internal fun VideoLibraryPage(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         com.example.ui.components.HiPlayerLogoBadge(size = uiMetrics.logoSize)
                         Spacer(Modifier.width(10.dp))
-                        Text("Hi Player", color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                        Text("HiOne", color = palette.textPrimary, fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -580,7 +580,6 @@ internal fun VideoLibraryPage(
                         ) { _, folder ->
                             FolderGridCard(
                                 name = folder.name,
-                                location = folder.location,
                                 videoCount = folder.videoCount,
                                 hasNewVideo = folder.hasNewVideo,
                                 isSelected = folder.key in selectedFolderKeys,

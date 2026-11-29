@@ -466,7 +466,7 @@ fun FileManagerScreen(
                         }
                         Column {
                             Text(
-                                text = if (isInsideFolder) currentDir.name else "Hi Player",
+                                text = if (isInsideFolder) currentDir.name else "HiOne",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 24.sp,
                                 color = palette.textPrimary,

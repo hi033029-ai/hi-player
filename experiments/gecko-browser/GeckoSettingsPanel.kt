@@ -50,8 +50,8 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
                 Text("Browser settings", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GeckoSettingsGroup("Account", "Website sessions stay separate from the Hi Player account.") {
-                    TextButton(onClick = onAccount) { Text("Hi Player account and cloud media") }
+                GeckoSettingsGroup("Account", "Website sessions stay separate from the HiOne account.") {
+                    TextButton(onClick = onAccount) { Text("HiOne account and cloud media") }
                 }
                 GeckoSettingsGroup("Extensions", "Install and manage compatible Firefox add-ons from Mozilla.") { GeckoExtensions() }
                 GeckoSettingsGroup("Appearance", "Webpage settings apply independently from app-wide text size.") {
@@ -93,7 +93,7 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
                 }
                 GeckoSettingsGroup("Videos", "Website cookies and protected or blob media stay in Gecko.") {
                     GeckoFeatureSwitch("Detect website videos", detection) { detection = it; store.videoHandoff = it }
-                    Text("Use Page tools to open detected media in Hi Player.", style = MaterialTheme.typography.bodySmall)
+                    Text("Use Page tools to open detected media in HiOne.", style = MaterialTheme.typography.bodySmall)
                 }
                 GeckoSettingsGroup("This tab", "Changes apply to the current tab.") {
                     GeckoFeatureSwitch("Desktop site", services.coordinator.desktopMode(), current.url.isNotBlank()) {

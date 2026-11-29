@@ -85,7 +85,7 @@ import androidx.compose.material.icons.filled.Language''', 'shared platform tool
             if (Build.VERSION.SDK_INT >= 29) {
                 val roles = context.getSystemService(android.app.role.RoleManager::class.java)
                 if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_BROWSER)) {
-                    if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER)) platformNotice = "Hi Player is already your default browser."
+                    if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER)) platformNotice = "HiOne is already your default browser."
                     else context.startActivity(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_BROWSER))
                     return
                 }

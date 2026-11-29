@@ -267,7 +267,7 @@ internal fun EmptyState(onBrowse: () -> Unit, onRefresh: () -> Unit = {}) {
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = if (hasVideoAccess) "Tap below to pick a video file from your device storage." else if (hasSelectedVideoAccess) "Allow all videos or select more videos to show them in the library." else "Hi Player needs permission to show the videos on your phone.",
+                text = if (hasVideoAccess) "Tap below to pick a video file from your device storage." else if (hasSelectedVideoAccess) "Allow all videos or select more videos to show them in the library." else "HiOne needs permission to show the videos on your phone.",
                 fontSize = 12.sp,
                 color = palette.textSecondary,
                 modifier = Modifier.padding(horizontal = 16.dp),

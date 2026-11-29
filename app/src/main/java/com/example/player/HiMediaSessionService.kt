@@ -154,7 +154,7 @@ class HiMediaSessionService : MediaSessionService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Hi Player Playback",
+                "HiOne Playback",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "4K UHD Remux Background & Media Notification"

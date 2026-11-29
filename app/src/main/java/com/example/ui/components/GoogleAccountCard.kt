@@ -79,7 +79,7 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
                 else Icon(Icons.Default.AccountCircle, null, Modifier.size(48.dp), tint = palette.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(profile?.name?.ifBlank { "Google account" } ?: "Hi Player Google account", color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                    Text(profile?.name?.ifBlank { "Google account" } ?: "HiOne Google account", color = palette.textPrimary, fontWeight = FontWeight.Bold)
                     Text(profile?.email ?: "Official Google account chooser and authentication", color = palette.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -94,18 +94,18 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
                     Spacer(Modifier.width(10.dp))
                     Text(if (busy) "Signing in…" else "Sign in with Google")
                 }
-                Text("Choose an account to sign in to Hi Player. To sign in to a website, open the website and use its sign-in button in the browser.", color = palette.textSecondary)
+                Text("Choose an account to sign in to HiOne. To sign in to a website, open the website and use its sign-in button in the browser.", color = palette.textSecondary)
                 if (!model.configured) Text("Google sign-in setup required: configure the OAuth Web client ID and enable Google in Firebase Authentication.", color = palette.textSecondary)
             } else {
-                Text("Signed in to Hi Player. Your session is managed by Firebase Authentication.", color = palette.textSecondary)
+                Text("Signed in to HiOne. Your session is managed by Firebase Authentication.", color = palette.textSecondary)
                 OutlinedButton(enabled = !busy, onClick = { openWebsiteAccountChooser() }) { Text("Open Google website sign-in (optional)") }
-                OutlinedButton(enabled = !busy, onClick = model::signOut) { Text("Sign out of Hi Player") }
+                OutlinedButton(enabled = !busy, onClick = model::signOut) { Text("Sign out of HiOne") }
             }
             message?.let { Text(it, color = palette.textSecondary) }
             OutlinedButton(enabled = !busy, onClick = {
                 if (!openDeviceGoogleAccounts(context)) Toast.makeText(context, "Open Android Settings > Accounts to add a Google account.", Toast.LENGTH_LONG).show()
             }) { Text("Add Google account to this phone (for other apps)") }
-            Text("Google sign-in connects your Hi Player profile. Drive permission is requested only when you open your files. In HiBrowser, choose \"Sign in to Google for websites\" once and sites that offer Google sign-in can use that account. Other apps use the Google accounts added to Android.", color = palette.textSecondary)
+            Text("Google sign-in connects your HiOne profile. Drive permission is requested only when you open your files. In HiBrowser, choose \"Sign in to Google for websites\" once and sites that offer Google sign-in can use that account. Other apps use the Google accounts added to Android.", color = palette.textSecondary)
             if (includeDriveConnection && profile != null) FilledTonalButton(enabled = !busy, onClick = { showDrive = true }) { Text("My Drive · videos & music") }
 
         }
@@ -135,11 +135,11 @@ internal fun GoogleAccountDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.background,
-        title = { Text("Hi Player account", color = palette.textPrimary) },
+        title = { Text("HiOne account", color = palette.textPrimary) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 GoogleAccountCard(onPlayDriveMedia = onPlayDriveMedia, model = model)
-                Text("This account is shared across Hi Player settings, browser controls and the player. Websites keep their own sign-in: Google signs you in on its own pages, and Hi Player never copies passwords or tokens into websites.", color = palette.textSecondary)
+                Text("This account is shared across HiOne settings, browser controls and the player. Websites keep their own sign-in: Google signs you in on its own pages, and HiOne never copies passwords or tokens into websites.", color = palette.textSecondary)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
@@ -155,11 +155,11 @@ internal fun GoogleAccountStatusRow(
     val palette = LocalHiPalette.current
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val photo = profile?.photoUrl
-        if (photo != null) AsyncImage(photo, "Hi Player account photo", Modifier.size(40.dp).clip(CircleShape))
+        if (photo != null) AsyncImage(photo, "HiOne account photo", Modifier.size(40.dp).clip(CircleShape))
         else Icon(Icons.Default.AccountCircle, null, Modifier.size(40.dp), tint = palette.textPrimary)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if (profile != null) "Signed in to Hi Player" else "Hi Player account: not signed in",
+            Text(if (profile != null) "Signed in to HiOne" else "HiOne account: not signed in",
                 color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
             if (profile != null) {
                 if (profile.name.isNotBlank()) Text(profile.name, color = palette.textPrimary)

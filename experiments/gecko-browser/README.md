@@ -25,7 +25,7 @@ An experimental runtime-wide appearance adapter maps dark mode and text zoom whi
 
 ## Dependency compatibility probe
 
-An isolated API 26, Java 17 test project with Hi Player's AGP 9.1.1 / Kotlin 2.2 toolchain was tested against real Maven artifacts (not just a local `classes.jar`). With GeckoView ARM64 159.0.20261102144711, Kotlin compilation failed because the resolved Kotlin stdlib 2.4.20 has metadata newer than the compiler supports. The 159 POM also requests Media3 1.11.1, potentially changing the app's existing Media3 dependencies. Do not add this dependency to the app without resolving and testing the full dependency graph.
+An isolated API 26, Java 17 test project with HiOne's AGP 9.1.1 / Kotlin 2.2 toolchain was tested against real Maven artifacts (not just a local `classes.jar`). With GeckoView ARM64 159.0.20261102144711, Kotlin compilation failed because the resolved Kotlin stdlib 2.4.20 has metadata newer than the compiler supports. The 159 POM also requests Media3 1.11.1, potentially changing the app's existing Media3 dependencies. Do not add this dependency to the app without resolving and testing the full dependency graph.
 
 The same isolated project's 34 unit tests passed with the real ARM64 GeckoView 150.0.20260511200624 artifact. Those tests use fake sessions and do not exercise a running Gecko engine or the existing browser. This older version is a compatibility probe, not a security or release recommendation; review current supported releases and security updates before choosing a production version. Neither result verifies API 24–25, other ABIs, app integration, native runtime, website sign-in, or the feature-parity checklist above.
 
@@ -64,7 +64,7 @@ A new API 29+ MediaStore download destination creates a pending Downloads entry 
 
 `aligned-decoders/` contains pinned-source build configuration for Media3 1.11.1 dav1d and FFmpeg extensions, and `aligned-probe/` exercises them with GeckoView 159. Both extensions were built for arm64-v8a, armeabi-v7a, x86 and x86_64; the existing FFmpeg decoder selection was retained. A software API 28 x86_64 emulator passed local HTML loading, native dav1d AV1 playback and native FFmpeg E-AC-3 playback. The remaining ABIs were not runtime-tested. The clean-fetch script also completed end to end and verified four-ABI AAR packaging. An isolated runtime test APK compiled with the new output, but emulator installation failed while Android system_server restarted under watchdog; this output has not yet been runtime-tested.
 
-The probe's Gradle dependency graph resolves all Media3 modules to 1.11.1. These replacements are not installed in the Hi Player app. A full-app upgrade still needs proper fixes for removed Media3 MP4 and GL APIs, tested compatibility, licensing review and end-to-end validation. A diagnostic-only copy passed 31 selected tests after temporary alterations, but is not a production integration. API 24–25 fallback and browser parity remain open.
+The probe's Gradle dependency graph resolves all Media3 modules to 1.11.1. These replacements are not installed in the HiOne app. A full-app upgrade still needs proper fixes for removed Media3 MP4 and GL APIs, tested compatibility, licensing review and end-to-end validation. A diagnostic-only copy passed 31 selected tests after temporary alterations, but is not a production integration. API 24–25 fallback and browser parity remain open.
 
 
 ## Navigation and player compatibility candidates

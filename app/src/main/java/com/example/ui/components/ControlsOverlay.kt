@@ -229,7 +229,7 @@ fun ControlsOverlay(
                     ) {
                         val displayTitle = video?.let {
                             PendingDownloadFormat.displayName(it.title, it.path)
-                        } ?: "Hi Player"
+                        } ?: "HiOne"
                         Text(
                             text = displayTitle,
                             color = Color.White,

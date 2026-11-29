@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalHiPalette
 import com.example.viewmodel.DiscoverViewModel
 
-/** Optional user-owned network libraries, separate from the Hi Player account. */
+/** Optional user-owned network libraries, separate from the HiOne account. */
 @Composable
 fun DiscoverSourceSettings(
     discoverViewModel: DiscoverViewModel,
@@ -259,7 +259,7 @@ private fun WebDavSetupDialog(
         title = { Text("Connect WebDAV", color = palette.textPrimary) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Enter the WebDAV folder address from your storage provider, not its website sign-in URL. Use a provider app password if required. Hi Player browses that folder for direct playback.", color = palette.textSecondary, fontSize = 12.sp)
+                Text("Enter the WebDAV folder address from your storage provider, not its website sign-in URL. Use a provider app password if required. HiOne browses that folder for direct playback.", color = palette.textSecondary, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 Text("Provider setup", color = palette.textPrimary)
                 TextButton(enabled = !busy, onClick = { name = "Nextcloud" }) { Text("Nextcloud") }

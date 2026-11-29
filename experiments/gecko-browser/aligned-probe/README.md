@@ -1,6 +1,6 @@
 # Aligned Gecko and decoder playback probe
 
-Isolated test app, **not** the Hi Player browser or an installable release. It uses GeckoView 159 x86_64 and Media3 1.11.1 with matching AV1/FFmpeg AARs. The tests load a local HTML page, decode a generated AV1 test pattern with dav1d, and decode a generated E-AC-3 tone with FFmpeg. The tests force software renderer preference to exercise native decoders; the production player is hardware-first. Do not use these tests to claim full app, hardware, provider sign-in or other-ABI compatibility.
+Isolated test app, **not** the HiOne browser or an installable release. It uses GeckoView 159 x86_64 and Media3 1.11.1 with matching AV1/FFmpeg AARs. The tests load a local HTML page, decode a generated AV1 test pattern with dav1d, and decode a generated E-AC-3 tone with FFmpeg. The tests force software renderer preference to exercise native decoders; the production player is hardware-first. Do not use these tests to claim full app, hardware, provider sign-in or other-ABI compatibility.
 
 Build the AARs with `../aligned-decoders/build.sh`. From this directory, copy its output and generate local test media:
 

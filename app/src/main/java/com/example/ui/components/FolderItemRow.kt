@@ -90,10 +90,6 @@ fun FolderItemRow(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
 
-            folder.location?.let {
-                Text(it, fontSize = 12.sp, color = palette.textSecondary,
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
 
             Spacer(modifier = Modifier.height(2.dp))
 
@@ -138,7 +134,6 @@ fun FolderGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    location: String? = null,
 ) {
     val palette = LocalHiPalette.current
 
@@ -179,10 +174,6 @@ fun FolderGridCard(
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
 
-        location?.let {
-            Text(it, fontSize = 12.sp, color = palette.textSecondary,
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
 
         Spacer(modifier = Modifier.height(2.dp))
 

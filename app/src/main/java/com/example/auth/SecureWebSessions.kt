@@ -59,7 +59,7 @@ internal object SecureWebSessions {
             ?: error("Install or update Chrome or another browser that supports secure Custom Tabs.")
         if (previous != null && previous != browser) android.widget.Toast.makeText(context,
             "The previous browser is unavailable. You may need to sign in again in this browser.", android.widget.Toast.LENGTH_LONG).show()
-        // An explicit provider avoids routing back into Hi Player when it is the default browser.
+        // An explicit provider avoids routing back into HiOne when it is the default browser.
         val tab = CustomTabsIntent.Builder().setShowTitle(true)
             .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
             .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(toolbarColor).build())

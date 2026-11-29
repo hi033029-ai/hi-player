@@ -27,7 +27,7 @@ data class StreamUrlResult(
 }
 
 /**
- * Validates URLs accepted by Hi Player's native Media3 stream pipeline.
+ * Validates URLs accepted by HiOne's native Media3 stream pipeline.
  *
  * Native playback intentionally accepts direct progressive files, HLS playlists
  * and DASH manifests. Provider page URLs are not passed to Media3 because a

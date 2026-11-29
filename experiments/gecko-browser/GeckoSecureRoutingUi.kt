@@ -15,8 +15,8 @@ internal fun GeckoSecureRoutingDialogs(routing: GeckoSecureRouting, activeId: In
             onDismissRequest = routing::dismiss,
             title = { Text(if (request.external) "Open another app?" else "Website sign-in") },
             text = { Text(if (request.external) "Open this link in another app?" else if (request.isPrivate)
-                "Continue in your device browser to sign in. That browser may save your activity and account even though this tab is private. Your Hi Player account is separate."
-                else "Finish signing in to this website in your device browser. Your Hi Player account is managed separately.") },
+                "Continue in your device browser to sign in. That browser may save your activity and account even though this tab is private. Your HiOne account is separate."
+                else "Finish signing in to this website in your device browser. Your HiOne account is managed separately.") },
             confirmButton = { TextButton(onClick = routing::confirm) { Text(if (request.external) "Continue" else "Open secure browser") } },
             dismissButton = { TextButton(onClick = routing::dismiss) { Text("Cancel") } },
         )
@@ -35,7 +35,7 @@ internal fun GeckoSecureSitePage(routing: GeckoSecureRouting, tabId: Int, onUseH
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("This website is open in your device browser.", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
-        Text("Your website sign-in stays in that browser and is separate from Hi Player.")
+        Text("Your website sign-in stays in that browser and is separate from HiOne.")
         Spacer(Modifier.height(16.dp))
         Button(onClick = { routing.continueWebsite(tabId) }) { Text("Continue website") }
         TextButton(onClick = { routing.useHiBrowser(tabId); onUseHiBrowser(url) }) { Text("Use HiBrowser instead") }

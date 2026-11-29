@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 /**
  * Identifies the deliberate upward swipe from the bottom of a browser page that
- * temporarily reveals Hi Player's primary navigation. The WebView still receives
+ * temporarily reveals HiOne's primary navigation. The WebView still receives
  * every touch event because its listener always returns false.
  */
 internal object BrowserAppNavigationGesture {

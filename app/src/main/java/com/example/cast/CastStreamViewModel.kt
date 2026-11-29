@@ -85,7 +85,7 @@ internal class CastStreamViewModel(application: Application) : AndroidViewModel(
         if (!_state.value.connected || remote == null) { _state.value = _state.value.copy(message = "Connect to a Cast-enabled device first."); return }
         try {
             val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-                putString(MediaMetadata.KEY_TITLE, result.displayTitle ?: Uri.parse(url).lastPathSegment ?: "Hi Player stream")
+                putString(MediaMetadata.KEY_TITLE, result.displayTitle ?: Uri.parse(url).lastPathSegment ?: "HiOne stream")
             }
             val info = MediaInfo.Builder(url).setContentType(result.mimeType ?: "video/mp4")
                 .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED).setMetadata(metadata).build()

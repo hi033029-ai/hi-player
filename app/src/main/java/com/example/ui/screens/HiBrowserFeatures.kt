@@ -67,7 +67,7 @@ internal class HiBrowserStore(context: Context) {
         set(value) { prefs.edit().putBoolean("video_handoff", value).apply() }
 
     /**
-     * Opens a website video in Hi Player as soon as the user starts it on the page.
+     * Opens a website video in HiOne as soon as the user starts it on the page.
      * Only user-started, full-length, non-ad videos are handed off.
      */
     var autoPlayInPlayer: Boolean

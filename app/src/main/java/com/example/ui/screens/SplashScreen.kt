@@ -239,7 +239,7 @@ private fun TextSizeSetupView(
             Text("Choose Text Size", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = com.example.ui.theme.LocalHiPalette.current.textPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                "Set the size used throughout Hi Player. You can change it later in Settings.",
+                "Set the size used throughout HiOne. You can change it later in Settings.",
                 fontSize = 13.sp,
                 color = com.example.ui.theme.LocalHiPalette.current.textSecondary,
                 textAlign = TextAlign.Center
@@ -252,7 +252,7 @@ private fun TextSizeSetupView(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Hi Player preview", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = accent)
+                    Text("HiOne preview", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = accent)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("Your library, player controls, folders, and settings will use this size.", fontSize = 14.sp, color = com.example.ui.theme.LocalHiPalette.current.textSecondary)
                     Slider(
@@ -272,7 +272,7 @@ private fun TextSizeSetupView(
         }
         OnboardingActions(
             onHeightChanged = { footerHeight = it },
-            primaryLabel = "Enter Hi Player", onPrimary = onComplete, accent = accent,
+            primaryLabel = "Enter HiOne", onPrimary = onComplete, accent = accent,
             secondaryLabel = "Back", onSecondary = onBack, primaryTag = "onboarding_finish_button",
         )
     }
@@ -331,7 +331,7 @@ private fun SplashLogoView(
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = "Hi Player",
+            text = "HiOne",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = com.example.ui.theme.LocalHiPalette.current.textPrimary,
@@ -378,7 +378,7 @@ private fun WelcomeNoteView(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(118.dp))
-            Text("Welcome to Hi Player", fontSize = 21.sp, fontWeight = FontWeight.Bold,
+            Text("Welcome to HiOne", fontSize = 21.sp, fontWeight = FontWeight.Bold,
                 color = com.example.ui.theme.LocalHiPalette.current.textPrimary, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
             Text("Choose your theme", modifier = Modifier.align(Alignment.Start), fontWeight = FontWeight.SemiBold)
@@ -413,7 +413,7 @@ private fun WelcomeNoteView(
                 }
             }
             Image(painter = com.example.ui.components.rememberHiPlayerLogoPainter(),
-                contentDescription = "Hi Player logo", contentScale = ContentScale.Fit,
+                contentDescription = "HiOne logo", contentScale = ContentScale.Fit,
                 modifier = Modifier.size(70.dp).alpha(((gather - 0.60f) / 0.40f).coerceIn(0f, 1f)))
         }
         OnboardingActions(

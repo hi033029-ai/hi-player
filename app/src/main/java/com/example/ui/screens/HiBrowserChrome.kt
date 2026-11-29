@@ -410,7 +410,7 @@ internal fun HiBrowserMenuSheet(
                 ) {
                     Icon(Icons.Default.Language, contentDescription = null, tint = palette.primary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Set Hi Player as default browser", color = palette.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Set HiOne as default browser", color = palette.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             if (tools.isNotEmpty()) {

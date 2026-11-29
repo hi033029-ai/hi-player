@@ -231,7 +231,7 @@ internal fun GeckoAppearanceDialog(
                     GeckoSettingSwitchRow("Skip page transitions", "Try to continue through supported pages", Icons.Default.Refresh,
                         settings.pageSkipper, "Skip page transitions", settings::changePageSkipper)
                     GeckoSettingsHeading("Videos")
-                    GeckoSettingSwitchRow("Detect website videos", "Find supported videos for Play in Hi Player", Icons.Default.TextFields,
+                    GeckoSettingSwitchRow("Detect website videos", "Find supported videos for Play in HiOne", Icons.Default.TextFields,
                         settings.videoHandoff, "Detect website videos", settings::changeVideoHandoff)
                     if (settings.contentNeedsReload) {
                         Text("Reload the current page to apply blocking and script changes. Unsent page input may be lost.", color = palette.textSecondary)

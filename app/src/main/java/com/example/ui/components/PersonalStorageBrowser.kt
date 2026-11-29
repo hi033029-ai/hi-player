@@ -52,7 +52,7 @@ internal fun PersonalStorageBrowser(kind: String, onDismiss: () -> Unit, onPlay:
                     item {
                         if (session == null) {
                             Text(if (kind == "smb") "Browse a shared folder on your own NAS or computer. Use your server's address and share name. No SMB1 support."
-                                else "Allow read-only access to your ${provider?.label} files in the official browser sign-in. Hi Player cannot edit or delete them. This connection is separate from Google sign-in.")
+                                else "Allow read-only access to your ${provider?.label} files in the official browser sign-in. HiOne cannot edit or delete them. This connection is separate from Google sign-in.")
                             Text("Connections are kept for this app session only. Reconnect after restarting the app or when authorization expires.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
                         }
                         if (status?.account?.isNotBlank() == true) Text(status.account)
@@ -87,7 +87,7 @@ internal fun PersonalStorageBrowser(kind: String, onDismiss: () -> Unit, onPlay:
                                 }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(if (file.folder) Icons.Default.Folder else if (file.mime.startsWith("audio/")) Icons.Default.MusicNote else Icons.Default.Movie, null, tint = palette.primary)
                                     Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) {
-                                        Text(file.name); Text(if (file.folder) "Folder" else if (!file.playable) "Unsupported file type" else "Play in Hi Player", style = MaterialTheme.typography.bodySmall)
+                                        Text(file.name); Text(if (file.folder) "Folder" else if (!file.playable) "Unsupported file type" else "Play in HiOne", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -114,7 +114,7 @@ private fun SmbSetupDialog(onDismiss: () -> Unit, onConnected: () -> Unit, model
     DisposableEffect(Unit) { onDispose { model.stop() } }
     AlertDialog(onDismissRequest = cancel, title = { Text("Connect network folder") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Use a read-only account on a NAS or shared computer. The share must already exist; Hi Player does not configure your server.")
+            Text("Use a read-only account on a NAS or shared computer. The share must already exist; HiOne does not configure your server.")
             OutlinedTextField(host, { host = it }, label = { Text("Server hostname or IP") }, placeholder = { Text("192.168.1.10") }, enabled = !busy, singleLine = true)
             OutlinedTextField(share, { share = it }, label = { Text("Share name") }, placeholder = { Text("Media") }, enabled = !busy, singleLine = true)
             OutlinedTextField(username, { username = it }, label = { Text("Username") }, enabled = !busy, singleLine = true)

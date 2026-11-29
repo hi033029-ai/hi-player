@@ -343,7 +343,7 @@ private fun DownloadRowActions(
                     (download.status == BrowserDownloadStatus.COMPLETED || (!download.isActive && !download.ephemeral))
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (download.status == BrowserDownloadStatus.COMPLETED) "Play in Hi Player" else "Play while downloading", color = palette.textPrimary) },
+                        text = { Text(if (download.status == BrowserDownloadStatus.COMPLETED) "Play in HiOne" else "Play while downloading", color = palette.textPrimary) },
                         onClick = { menu = false; onPlay() },
                     )
                 }

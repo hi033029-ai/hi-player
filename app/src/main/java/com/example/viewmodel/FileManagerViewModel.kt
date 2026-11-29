@@ -545,7 +545,7 @@ class FileManagerViewModel internal constructor(application: Application, val ro
             setProperty("deletedAt", System.currentTimeMillis().toString())
         }
         FileOutputStream(File(entryDir, "metadata.properties")).use {
-            props.store(it, "Hi Player Recycle Bin")
+            props.store(it, "HiOne Recycle Bin")
             it.fd.sync()
         }
     }

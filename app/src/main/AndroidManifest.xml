@@ -96,7 +96,7 @@
                 <data android:scheme="file" />
             </intent-filter>
 
-            <!-- Offer Hi Player in Android's share/open suggestions when a
+            <!-- Offer HiOne in Android's share/open suggestions when a
                  file manager shares a video URI instead of issuing ACTION_VIEW. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -104,7 +104,7 @@
                 <data android:mimeType="video/*" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <!-- Lets Android offer Hi Player as a web browser -->
+            <!-- Lets Android offer HiOne as a web browser -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

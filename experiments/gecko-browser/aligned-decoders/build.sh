@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild matching Media3 1.11.1 native decoders without touching Hi Player's app/libs.
+# Rebuild matching Media3 1.11.1 native decoders without touching HiOne's app/libs.
 set -euo pipefail
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
 : "${JAVA_HOME:?Set JAVA_HOME to a JDK 17 or newer}"

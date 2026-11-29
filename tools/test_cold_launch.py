@@ -4,7 +4,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.aistudio.hiplayer.vdmk"
+PACKAGE = "com.hiOne.og"
 FOLDER = "HiPlayerLaunchCheck"
 VIDEO = "launch-check.mp4"
 COMPONENT = f"{PACKAGE}/com.example.MainActivity"

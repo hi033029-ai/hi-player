@@ -26,7 +26,7 @@ import com.example.ui.theme.LocalHiUiMetrics
  */
 @Composable
 fun HiPlayerHeader(
-    title: String = "Hi Player",
+    title: String = "HiOne",
     modifier: Modifier = Modifier,
     showSearch: Boolean = true,
     searchActive: Boolean = false,

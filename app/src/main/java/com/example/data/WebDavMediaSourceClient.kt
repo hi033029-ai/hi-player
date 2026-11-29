@@ -51,7 +51,7 @@ object WebDavMediaSourceClient {
                 codec = "WebDAV direct play",
             ) else null
             com.example.model.NetworkMediaEntry(entry.url, name, entry.isCollection, entry.url, media,
-                if (entry.isCollection) "Folder" else if (audio) "Audio" else if (video) "Video" else "Not playable in Hi Player")
+                if (entry.isCollection) "Folder" else if (audio) "Audio" else if (video) "Video" else "Not playable in HiOne")
         }.sortedWith(compareByDescending<com.example.model.NetworkMediaEntry> { it.folder }.thenBy { it.title.lowercase() }).toList()
         com.example.model.NetworkMediaPage(entries, note = if (listing.size >= 1001) "Folder listing limited to 1,000 items. Use smaller folders to see more." else null)
     }

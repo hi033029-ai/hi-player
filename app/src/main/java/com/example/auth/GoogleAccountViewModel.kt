@@ -96,7 +96,7 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
                 credentials.clearCredentialState(ClearCredentialStateRequest())
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (_: Exception) {
-                _message.value = "Signed out of Hi Player. The credential provider could not clear its account selection; website sessions are separate."
+                _message.value = "Signed out of HiOne. The credential provider could not clear its account selection; website sessions are separate."
             } finally { _busy.value = false }
         }
     }

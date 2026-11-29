@@ -35,7 +35,7 @@ import com.example.ui.theme.LocalHiPalette
 
 /**
  * Full-screen "Browser mode" intro shown each time the user enters the browser:
- * the Hi Player logo turns and grows in, a ring pulses out, the title rises, then everything fades away.
+ * the HiOne logo turns and grows in, a ring pulses out, the title rises, then everything fades away.
  */
 @Composable
 internal fun HiBrowserModeIntro(onFinished: () -> Unit) {
@@ -99,7 +99,7 @@ internal fun HiBrowserModeIntro(onFinished: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Press back to return to Hi Player",
+                "Press back to return to HiOne",
                 color = palette.textSecondary,
                 fontSize = 13.sp,
                 modifier = Modifier.graphicsLayer {

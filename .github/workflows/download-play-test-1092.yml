@@ -43,7 +43,7 @@ jobs:
         with:
           tag_name: v1.0.92-play-test
           target_commitish: 08d795fd006627468582965d5188271a2cd15d23
-          name: Hi Player 1.0.92 Play-variant test APK
+          name: HiOne 1.0.92 Play-variant test APK
           prerelease: true
           body: 'Play-variant APK signed with the public debug test key. For user testing only; not a Play Store AAB and not Play-approved. Play-delivered filter packs require installation through Google Play; the bundled filter fallback is used otherwise. Physical-device and full test validation remain outstanding.'
           files: Hi-Player-1.0.92-Play-test.apk

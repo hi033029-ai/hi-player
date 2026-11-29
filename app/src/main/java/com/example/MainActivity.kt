@@ -164,8 +164,10 @@ class MainActivity : FragmentActivity() {
         com.example.ui.screens.BrowserFilterUpdateWorker.schedule(applicationContext)
 
         handleIntent(intent)
-        showLaunchIntro = savedInstanceState == null && intent.action == Intent.ACTION_MAIN &&
+        val launchPrefs = getSharedPreferences("launch_intro", MODE_PRIVATE)
+        showLaunchIntro = !launchPrefs.getBoolean("shown", false) && savedInstanceState == null && intent.action == Intent.ACTION_MAIN &&
             intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+        if (showLaunchIntro) launchPrefs.edit().putBoolean("shown", true).apply()
 
         setContent {
             val settings by libraryViewModel.playerSettings.collectAsStateWithLifecycle()
@@ -588,7 +590,7 @@ class MainActivity : FragmentActivity() {
                                                             } else {
                                                                 android.widget.Toast.makeText(
                                                                     this@MainActivity,
-                                                                    result.errorMessage ?: "This video can't be played in Hi Player.",
+                                                                    result.errorMessage ?: "This video can't be played in HiOne.",
                                                                     android.widget.Toast.LENGTH_SHORT,
                                                                 ).show()
                                                             }
@@ -636,7 +638,7 @@ class MainActivity : FragmentActivity() {
                                                                     }
                                                                     else -> android.widget.Toast.makeText(
                                                                         this@MainActivity,
-                                                                        result.errorMessage ?: "This page does not expose a video stream that Hi Player can play.",
+                                                                        result.errorMessage ?: "This page does not expose a video stream that HiOne can play.",
                                                                         android.widget.Toast.LENGTH_LONG,
                                                                     ).show()
                                                                 }
@@ -719,7 +721,7 @@ class MainActivity : FragmentActivity() {
                                 if (showGlobalSearchDialog) {
                                     AlertDialog(
                                         onDismissRequest = { showGlobalSearchDialog = false },
-                                        title = { Text("Search Hi Player") },
+                                        title = { Text("Search HiOne") },
                                         text = {
                                             OutlinedTextField(
                                                 value = globalSearchQuery,

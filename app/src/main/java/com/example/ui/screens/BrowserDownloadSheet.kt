@@ -111,7 +111,7 @@ internal fun BrowserDownloadSheet(
                 }
             }
             HorizontalDivider(color = palette.surfaceBorder)
-            if (isVideo) DownloadSheetAction(Icons.Default.PlayArrow, "Play now", "Open in Hi Player without downloading", true) { onPlay(inspected.copy(fileName = fileName)) }
+            if (isVideo) DownloadSheetAction(Icons.Default.PlayArrow, "Play now", "Open in HiOne without downloading", true) { onPlay(inspected.copy(fileName = fileName)) }
             DownloadSheetAction(Icons.Default.Download, "Download", if (inspected.totalBytes > 0) downloadBytes(inspected.totalBytes) else if (checking) "Checking file size…" else "Size unknown", fileName.isNotBlank()) {
                 if (Build.VERSION.SDK_INT < 29 && treeUri == null && ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 else submit()

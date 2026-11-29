@@ -54,7 +54,7 @@ internal class FixtureServer(private val context: Context) : AutoCloseable {
                             path == "/check-cookie" -> "<title>cookie:${if (headers["cookie"].orEmpty().contains("hi_gecko_fixture=normal")) "present" else "missing"}</title>".toByteArray()
                             path == "/download" -> { downloadHits.incrementAndGet(); mime = "application/octet-stream"; extra = "Content-Disposition: attachment; filename=gecko-device-test.bin\r\n"; "gecko-stream-body".toByteArray() }
                             path == "/google-route" -> { extra = "Location: https://accounts.google.com/ServiceLogin\r\n"; ByteArray(0) }
-                            else -> "<html><head><title>Integrated Gecko ready</title></head><body><article>Readable fixture text for Hi Player.</article><script src='/allowed.js'></script><script src='/adserver/blocked.js'></script><video controls preload='metadata' src='/video.mp4'></video></body></html>".toByteArray()
+                            else -> "<html><head><title>Integrated Gecko ready</title></head><body><article>Readable fixture text for HiOne.</article><script src='/allowed.js'></script><script src='/adserver/blocked.js'></script><video controls preload='metadata' src='/video.mp4'></video></body></html>".toByteArray()
                         }
                         val status = if (path == "/google-route") "302 Found" else "200 OK"
                         val output = connection.getOutputStream()

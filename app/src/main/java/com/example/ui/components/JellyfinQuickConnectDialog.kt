@@ -34,7 +34,7 @@ internal fun JellyfinQuickConnectDialog(draft: SourceSetupDraft, model: Discover
     val cancel = { job?.cancel(); onDismiss() }
     AlertDialog(onDismissRequest = cancel, title = { Text("Connect Jellyfin") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Optional: only use this if you already have access to a Jellyfin media server. It does not provide movies or require a Hi Player Google account.")
+            Text("Optional: only use this if you already have access to a Jellyfin media server. It does not provide movies or require a HiOne Google account.")
             OutlinedTextField(url, { url = it }, label = { Text("Server address") }, placeholder = { Text("https://your-server.example") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (url.trim().startsWith("http://", true)) {
                 Text("HTTP is not encrypted. Prefer HTTPS; only continue on a network and server you trust.")
@@ -42,7 +42,7 @@ internal fun JellyfinQuickConnectDialog(draft: SourceSetupDraft, model: Discover
             }
             code?.let { value ->
                 Text(value, style = MaterialTheme.typography.headlineLarge)
-                Text("In an already signed-in Jellyfin app or web interface, open Settings → Quick Connect and approve this code. Hi Player checks for approval every five seconds. Approval expires after about two minutes; a slow network request may take a little longer to stop.")
+                Text("In an already signed-in Jellyfin app or web interface, open Settings → Quick Connect and approve this code. HiOne checks for approval every five seconds. Approval expires after about two minutes; a slow network request may take a little longer to stop.")
                 TextButton(onClick = {
                     val target = webUrl ?: return@TextButton
                     try { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(target)) }

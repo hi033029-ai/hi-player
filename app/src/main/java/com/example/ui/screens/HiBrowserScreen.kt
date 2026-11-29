@@ -407,7 +407,7 @@ fun HiBrowserScreen(
     openDownloads: Boolean = false,
     onDownloadsConsumed: () -> Unit = {},
     onExternalUrlConsumed: () -> Unit = {},
-    /** Plays a video found on a web page (direct file, HLS or DASH) in Hi Player. */
+    /** Plays a video found on a web page (direct file, HLS or DASH) in HiOne. */
     onPlayBrowserVideo: ((url: String, mimeType: String?, title: String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -812,7 +812,7 @@ fun HiBrowserScreen(
         videoHandoffEnabled = enabled
     }
 
-    /** Opens a web video in Hi Player with the page's referrer, user agent and cookies. */
+    /** Opens a web video in HiOne with the page's referrer, user agent and cookies. */
     fun playBrowserVideo(tabId: Int, url: String) {
         if (BrowserVideoPolicy.isAdUrl(url) || HiBrowserFilterEngine.shouldBlock(Uri.parse(url), true, mediaSniffer.pageHost(tabId))) {
             Toast.makeText(context, "Ad video blocked", Toast.LENGTH_SHORT).show()
@@ -1101,7 +1101,7 @@ fun HiBrowserScreen(
                 val roles = context.getSystemService(android.app.role.RoleManager::class.java)
                 if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_BROWSER)) {
                     if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER)) {
-                        showBrowserToast("Hi Player is already your default browser")
+                        showBrowserToast("HiOne is already your default browser")
                         defaultBrowserCheck++
                         return
                     }
@@ -1217,7 +1217,7 @@ fun HiBrowserScreen(
         }
     }
 
-    // Opens a video in Hi Player as soon as the user starts it on the page.
+    // Opens a video in HiOne as soon as the user starts it on the page.
     DisposableEffect(Unit) {
         val handler: (Int, String?) -> Boolean = handler@{ tabId, directUrl ->
             if (!store.autoPlayInPlayer || !store.videoHandoff) return@handler false
@@ -2041,11 +2041,11 @@ fun HiBrowserScreen(
                         // Real Firebase profile, clearly labelled as app identity, not a website cookie session.
                         GoogleAccountStatusRow(profile = accountProfile)
                         Text("$host needs its own website sign-in. Continue in your device browser, then use the website's Sign in button.", color = palette.textPrimary)
-                        Text("This site will keep opening in the same browser, where its website session stays. Hi Player cannot read which Google account you choose there.", color = palette.textPrimary)
+                        Text("This site will keep opening in the same browser, where its website session stays. HiOne cannot read which Google account you choose there.", color = palette.textPrimary)
                         if (accountProfile == null) TextButton(onClick = {
                             pendingSecureSite = null
                             showAccount = true
-                        }) { Text("Sign in to Hi Player instead") }
+                        }) { Text("Sign in to HiOne instead") }
                     } else {
                         Text("Open $host with your device browser's saved website sessions. Future visits to this site will use that browser too.", color = palette.textPrimary)
                     }
@@ -2066,7 +2066,7 @@ fun HiBrowserScreen(
         AlertDialog(
             modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { pendingVideoNavigation = null },
-            title = { Text("Open video in Hi Player?") },
+            title = { Text("Open video in HiOne?") },
             text = { Text("Your original page will stay open.\n\n" + candidate.take(300)) },
             confirmButton = { TextButton(onClick = { pendingVideoNavigation = null; playBrowserVideo(activeTabId, candidate) }) { Text("Play video") } },
             dismissButton = { TextButton(onClick = { pendingVideoNavigation = null }) { Text("Stay on page") } },
@@ -2107,7 +2107,7 @@ fun HiBrowserScreen(
                     }
                     add(HiMenuAction("Add to home screen", Icons.Default.AddCircle) { addCurrentPageToHomeScreen() })
                     if (!isHiBrowserYoutube(currentUrl)) {
-                        add(HiMenuAction("Play in Hi Player", Icons.Default.PlayCircle) {
+                        add(HiMenuAction("Play in HiOne", Icons.Default.PlayCircle) {
                             // Prefer the video the page is playing, then a stream it loaded.
                             val found = mediaSniffer.reportedVideo(activeTabId) ?: mediaSniffer.bestManifest(activeTabId)
                             if (found != null) playBrowserVideo(activeTabId, found) else onPlayDirectMedia(currentUrl)
@@ -2194,7 +2194,7 @@ private tailrec fun Context.findHiActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** MIME type for a stream URL Hi Player should open (null lets the player sniff). */
+/** MIME type for a stream URL HiOne should open (null lets the player sniff). */
 private fun hiBrowserStreamMimeType(url: String): String? {
     val path = runCatching { Uri.parse(url).path }.getOrNull()?.lowercase().orEmpty()
     return when {
@@ -2205,7 +2205,7 @@ private fun hiBrowserStreamMimeType(url: String): String? {
 }
 
 /**
- * Lets Hi Player fetch a web video the way the page did: same referrer, user
+ * Lets HiOne fetch a web video the way the page did: same referrer, user
  * agent and cookies, for the stream's host and the hosts that served its media.
  */
 private fun registerBrowserStreamHeaders(streamUrl: String, pageUrl: String, userAgent: String?, mediaHosts: Collection<String>) {
@@ -2360,10 +2360,10 @@ private class HiBrowserFullscreen {
 
 internal class HiBrowserVideoBridge(
     private val onReport: (String) -> Unit,
-    /** Opens a user-started page video in Hi Player; returns true when it did. */
+    /** Opens a user-started page video in HiOne; returns true when it did. */
     private val onAutoPlay: (String?) -> Boolean = { false },
 ) {
-    /** The page has a video with this direct source (used by "Play in Hi Player"). */
+    /** The page has a video with this direct source (used by "Play in HiOne"). */
     @JavascriptInterface
     fun reportVideo(rawUrl: String?) {
         val value = rawUrl?.trim()?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
@@ -2390,8 +2390,8 @@ private const val HI_BROWSER_PAUSE_MEDIA_SCRIPT =
     "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});}catch(e){}})()"
 
 /**
- * Finds the page's video for "Play in Hi Player" and, when the user starts a
- * video themselves, offers it for auto-play in Hi Player. Runs in every frame
+ * Finds the page's video for "Play in HiOne" and, when the user starts a
+ * video themselves, offers it for auto-play in HiOne. Runs in every frame
  * (embedded players live in iframes). A video only counts when it was started
  * within a few seconds of a trusted tap/key press, is large on screen, is not
  * inside an ad container and is long (live, or at least MIN_DURATION seconds),
@@ -2435,7 +2435,7 @@ internal const val HI_BROWSER_VIDEO_HOOK_SCRIPT = """
     if(d!==Infinity&&!(d>0)) return;
     if(d!==Infinity&&d<MIN_DURATION){
       // A short clip right after the tap is usually a pre-roll: the real video
-      // that follows it (often in the same player) may still open in Hi Player.
+      // that follows it (often in the same player) may still open in HiOne.
       armedUntil=Date.now()+90000;
       return;
     }
@@ -2583,7 +2583,7 @@ private fun BrowserSettingsDialog(
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Webpage text size" })
                         TextButton(onClick = { onTextZoomChange(100) }, enabled = textZoom != 100) { Text("Reset webpage text to 100%") }
                         Text("App text · ${appTextSizeSp}sp", color = palette.textPrimary, fontWeight = FontWeight.Medium)
-                        Text("Changes Hi Player controls and menus, including this screen. System font size is respected too.", color = palette.textSecondary)
+                        Text("Changes HiOne controls and menus, including this screen. System font size is respected too.", color = palette.textSecondary)
                         Slider(value = appTextSizeSp.toFloat(), valueRange = AppTextSize.sliderRange, steps = AppTextSize.SLIDER_STEPS,
                             onValueChange = { onAppTextSizeChange(it.roundToInt()) },
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "App text size" })
@@ -2600,7 +2600,7 @@ private fun BrowserSettingsDialog(
                 BrowserSettingsGroup("Videos") {
                     BrowserSettingsSwitchRow(
                         "Detect website videos",
-                        "Find the video on a page for Play in Hi Player in the menu",
+                        "Find the video on a page for Play in HiOne in the menu",
                         videoHandoff,
                         onVideoHandoffChange,
                     )
@@ -2610,8 +2610,8 @@ private fun BrowserSettingsDialog(
                         exit = fadeOut() + slideOutVertically { -it / 4 },
                     ) {
                         BrowserSettingsSwitchRow(
-                            "Auto-play in Hi Player",
-                            "When you start a video on a page, it opens in Hi Player. Ads and short clips stay on the page",
+                            "Auto-play in HiOne",
+                            "When you start a video on a page, it opens in HiOne. Ads and short clips stay on the page",
                             autoPlayInPlayer,
                             onAutoPlayInPlayerChange,
                         )
@@ -2846,7 +2846,7 @@ private fun HiBrowserWebsiteSessionPage(
         Icon(Icons.Default.OpenInNew, null, Modifier.size(40.dp), tint = palette.textPrimary)
         Text(hiBrowserDisplayAddress(url), color = palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("Continue this website in your browser", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Text("Complete Google sign-in and keep browsing there. The browser manages the website account and saved session; Hi Player cannot see which account is signed in.", color = palette.textPrimary)
+        Text("Complete Google sign-in and keep browsing there. The browser manages the website account and saved session; HiOne cannot see which account is signed in.", color = palette.textPrimary)
         Button(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Continue website") }
         Text("HiBrowser's filters and player controls do not apply inside the device browser.", color = palette.textPrimary)
         Text("Use HiBrowser opens a separate page that may be signed out. It also resets this site's browser preference.", color = palette.textPrimary)

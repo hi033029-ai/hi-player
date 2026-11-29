@@ -13,7 +13,7 @@ internal object CastStreamPolicy {
         if (host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host == "::1")
             return "The TV cannot access a media server on this phone's loopback address."
         if (host == "www.googleapis.com" && uri.path.orEmpty().startsWith("/drive/"))
-            return "Account-protected Drive files play in Hi Player, not on the public Cast receiver."
+            return "Account-protected Drive files play in HiOne, not on the public Cast receiver."
         val protectedKeys = setOf("access_token", "id_token", "refresh_token", "authorization")
         val keys = uri.rawQuery.orEmpty().split('&').map {
             runCatching { URLDecoder.decode(it.substringBefore('='), "UTF-8").lowercase() }.getOrDefault("")

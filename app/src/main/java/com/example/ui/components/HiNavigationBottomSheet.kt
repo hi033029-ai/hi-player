@@ -114,7 +114,7 @@ fun HiNavigationBottomSheet(
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Hi Player Hub",
+                                text = "HiOne Hub",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 color = palette.textPrimary

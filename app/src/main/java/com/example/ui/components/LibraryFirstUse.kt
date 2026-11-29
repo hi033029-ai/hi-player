@@ -76,7 +76,7 @@ fun rememberLibraryMediaAccess(audio: Boolean, onGranted: () -> Unit): LibraryMe
                     Uri.fromParts("package", context.packageName, null)))
             } catch (failure: Exception) {
                 opening = false
-                error = "Couldn't open settings. Open Hi Player's app info and allow media access."
+                error = "Couldn't open settings. Open HiOne's app info and allow media access."
             }
         }
     }
@@ -91,7 +91,7 @@ fun LibraryPermissionPanel(audio: Boolean, onOpenSettings: () -> Unit, modifier:
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Default.Folder, null, tint = palette.primary, modifier = Modifier.size(48.dp))
             Text("Your $media belong here", color = palette.textPrimary, fontSize = 20.sp, textAlign = TextAlign.Center)
-            Text("Allow media access in Settings → Permissions. Return here and Hi Player will scan in the background. You can keep using the browser and other tabs without granting access.",
+            Text("Allow media access in Settings → Permissions. Return here and HiOne will scan in the background. You can keep using the browser and other tabs without granting access.",
                 color = palette.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
             error?.let { Text(it, color = palette.textSecondary, textAlign = TextAlign.Center) }
             Button(onClick = onOpenSettings, modifier = Modifier.testTag("library_allow_access")) {

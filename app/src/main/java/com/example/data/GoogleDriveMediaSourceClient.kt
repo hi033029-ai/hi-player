@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
  * Browses a Google Drive folder selected through Android's Storage Access
  * Framework. Authentication and account selection are handled by the Google
  * Drive document provider, so no OAuth token or custom Google client ID is
- * stored in Hi Player.
+ * stored in HiOne.
  */
 object GoogleDriveMediaSourceClient {
 
@@ -35,7 +35,7 @@ object GoogleDriveMediaSourceClient {
         // Force an inexpensive provider read now, so permission problems are
         // reported while connecting rather than during Discover search.
         runCatching { root.listFiles() }
-            .getOrElse { throw IllegalStateException("Hi Player cannot read this Google Drive folder.", it) }
+            .getOrElse { throw IllegalStateException("HiOne cannot read this Google Drive folder.", it) }
     }
 
     suspend fun search(

@@ -39,7 +39,7 @@ fun HiPlayerLogoBadge(
     ) {
         Image(
             painter = rememberHiPlayerLogoPainter(),
-            contentDescription = "Hi Player Logo",
+            contentDescription = "HiOne Logo",
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(size)

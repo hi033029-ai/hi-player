@@ -50,11 +50,11 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
   defaultConfig {
-    applicationId = "com.aistudio.hiplayer.vdmk"
+    applicationId = "com.hiOne.og"
     minSdk = 24
     targetSdk = 36
-    versionCode = 161
-    versionName = "1.0.160"
+    versionCode = 162
+    versionName = "1.0.161"
     // AGP rejects NDK filters together with APK ABI split filters. Bundle tasks use
     // NDK filters; APK tasks are restricted by the split configuration below.
     if (bundleBuildRequested) ndk { abiFilters.addAll(packagedAbis) }

@@ -906,7 +906,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         // This is deliberately scoped to playback start. The app never adjusts
-        // the device's media volume merely because a user opens Hi Player.
+        // the device's media volume merely because a user opens HiOne.
         com.example.data.PlaybackLoudness.restoreForPlayback(getApplication(), settings.playerVolumePercent)
     }
 

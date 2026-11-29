@@ -17,7 +17,7 @@ import java.util.UUID
  * the server file's 4K/HDR/audio tracks where the device can decode them.
  */
 object JellyfinMediaSourceClient {
-    private const val APP_NAME = "Hi Player"
+    private const val APP_NAME = "HiOne"
     private const val APP_VERSION = "1.0"
 
     suspend fun authenticate(baseUrl: String, username: String, password: String): Result<JellyfinConnection> =

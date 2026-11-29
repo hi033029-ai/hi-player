@@ -109,7 +109,7 @@ internal fun GeckoDownloadUi(controller: GeckoDownloadController, onPlay: ((Stri
                         Spacer(Modifier.width(8.dp))
                         Text("Watch online", color = palette.primary)
                     }
-                    Text("Streams the media link in Hi Player without saving a local copy. Seeking depends on server byte-range support and a usable media index. Login-protected or DRM media may need to stay on the website.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    Text("Streams the media link in HiOne without saving a local copy. Seeking depends on server byte-range support and a usable media index. Login-protected or DRM media may need to stay on the website.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                 }
                 FilledTonalButton(modifier = Modifier.fillMaxWidth().testTag("gecko-download-confirm"), enabled = fileName.isNotBlank() && (Build.VERSION.SDK_INT >= 29 || selectedTree != null), colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.surface, contentColor = palette.primary), onClick = {
                     val tree = selectedTree

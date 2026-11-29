@@ -54,7 +54,7 @@ internal fun GoogleDriveBrowserSheet(onDismiss: () -> Unit, onPlay: (VideoItem) 
             }
             Spacer(Modifier.height(16.dp))
             if (!state.connected) {
-                Text("Browse and play videos and music from your signed-in Google account. Google will ask for read-only access to your Drive files. Hi Player cannot change or delete them.", color = palette.textSecondary)
+                Text("Browse and play videos and music from your signed-in Google account. Google will ask for read-only access to your Drive files. HiOne cannot change or delete them.", color = palette.textSecondary)
                 Spacer(Modifier.height(12.dp))
                 if (!com.example.BuildConfig.GOOGLE_DRIVE_ENABLED) Text("Drive setup is awaiting Google's restricted-scope review. Your Google login is unaffected.", color = palette.textSecondary, modifier = Modifier.padding(vertical = 8.dp))
                 Button(enabled = com.example.BuildConfig.GOOGLE_DRIVE_ENABLED && !state.busy, onClick = connect) { Text(if (state.busy) "Connecting…" else "Allow read-only Drive access") }

@@ -198,7 +198,7 @@ internal fun GeckoBrowserChrome(
                 },
             ),
             rows = listOf(
-                *if (account != null) arrayOf(HiMenuAction(if (account.signedIn()) "Hi Player account · signed in" else "Sign in to Hi Player with Google", Icons.Default.AccountCircle, imageUrl = account.photoUrl()) { account.openAccount() }) else emptyArray(),
+                *if (account != null) arrayOf(HiMenuAction(if (account.signedIn()) "HiOne account · signed in" else "Sign in to HiOne with Google", Icons.Default.AccountCircle, imageUrl = account.photoUrl()) { account.openAccount() }) else emptyArray(),
                 HiMenuAction("New private tab", Icons.Default.VisibilityOff) { coordinator.open(true) },
                 HiMenuAction("Settings", Icons.Default.Settings) { onSettings() },
                 *if (services != null) arrayOf(HiMenuAction("Clear browsing data", Icons.Default.History) { showClearData = true }) else emptyArray(),

@@ -13,7 +13,7 @@ COMPONENTS = [
 def notices(root):
     cache = Path(root) / 'build/gecko-license-cache'
     cache.mkdir(parents=True, exist_ok=True)
-    output = ['Hi Player Gecko component notices\n\nGeckoView 159.0.20261102144711: MPL 2.0 and bundled third-party terms. Complete Gecko notices are included in Gecko and available through Browser options > Gecko third-party notices.\nCorresponding Gecko source: https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/159.0.20261102144711/geckoview-159.0.20261102144711-sources.jar\nNative Media3/dav1d/cpu_features/FFmpeg source revisions and reproducible build commands: experiments/gecko-browser/aligned-decoders/build.sh in the Hi Player source repository. Native libraries are dynamically loaded; rebuilding/replacing LGPL components is not prohibited.\n']
+    output = ['HiOne Gecko component notices\n\nGeckoView 159.0.20261102144711: MPL 2.0 and bundled third-party terms. Complete Gecko notices are included in Gecko and available through Browser options > Gecko third-party notices.\nCorresponding Gecko source: https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/159.0.20261102144711/geckoview-159.0.20261102144711-sources.jar\nNative Media3/dav1d/cpu_features/FFmpeg source revisions and reproducible build commands: experiments/gecko-browser/aligned-decoders/build.sh in the HiOne source repository. Native libraries are dynamically loaded; rebuilding/replacing LGPL components is not prohibited.\n']
     for name, url, expected in COMPONENTS:
         path = cache / expected
         data = path.read_bytes() if path.exists() else urlopen(url, timeout=30).read()

@@ -104,7 +104,7 @@ internal fun GeckoPageToolsSheet(
             }
             Text("Protection and helper changes apply when you reload. Helpers leave sign-in, checkout and security challenges alone.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { onDismiss(); settings.markContentApplied(); services.coordinator.reload() }, enabled = current.url.isNotBlank()) { Text("Reload page") }
-            TextButton(enabled = current.mediaUrl != null, onClick = { onDismiss(); confirmMedia = true }) { Text("Play detected media in Hi Player") }
+            TextButton(enabled = current.mediaUrl != null, onClick = { onDismiss(); confirmMedia = true }) { Text("Play detected media in HiOne") }
             TextButton(enabled = current.url.isNotBlank() && args.onEnterPictureInPicture != null, onClick = {
                 onDismiss()
                 if (args.onEnterPictureInPicture?.invoke() != true) notice = "Picture in picture is unavailable on this device."
@@ -115,12 +115,12 @@ internal fun GeckoPageToolsSheet(
                 if (tab != null && GeckoFeatureBridge.requestReader(tab.engine.session)) reader = true
                 else notice = "This page does not offer readable text."
             }) { Text("Reader mode") }
-            Text("Website media pauses when the browser is inactive. Use picture in picture or Hi Player for background playback. Protected and blob media remain in the website.", style = MaterialTheme.typography.bodySmall)
+            Text("Website media pauses when the browser is inactive. Use picture in picture or HiOne for background playback. Protected and blob media remain in the website.", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(16.dp))
         }
     }
     if (confirmMedia && current.mediaUrl != null) AlertDialog(
-        onDismissRequest = { confirmMedia = false }, title = { Text("Open media in Hi Player?") },
+        onDismissRequest = { confirmMedia = false }, title = { Text("Open media in HiOne?") },
         text = { Text("Source: ${android.net.Uri.parse(current.mediaUrl).host.orEmpty()}\nOnly the media address, type and title are handed off. Website cookies and DRM keys stay in Gecko.") },
         confirmButton = { TextButton(onClick = {
             confirmMedia = false

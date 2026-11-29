@@ -2,7 +2,7 @@
 # Run against the physical phone while reproducing playback. No media URLs/credentials are collected by this script.
 set -euo pipefail
 out=${1:-build/playback-diagnostics}
-pkg=com.aistudio.hiplayer.vdmk
+pkg=com.hiOne.og
 mkdir -p "$out"
 adb get-state
 adb shell getprop ro.build.fingerprint > "$out/device.txt"
@@ -24,7 +24,7 @@ data_sources { config { name: "linux.ftrace" ftrace_config {
   atrace_categories: "video"
   atrace_categories: "am"
   atrace_categories: "wm"
-  atrace_apps: "com.aistudio.hiplayer.vdmk"
+  atrace_apps: "com.hiOne.og"
 } } }
 duration_ms: 20000
 CFG

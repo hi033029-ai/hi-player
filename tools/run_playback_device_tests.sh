@@ -37,10 +37,10 @@ python3 tools/test_cold_launch.py || {
   exit 1
 }
 install_test_apk "${test_apks[0]}"
-runner=com.aistudio.hiplayer.vdmk.test/androidx.test.runner.AndroidJUnitRunner
+runner=com.hiOne.og.test/androidx.test.runner.AndroidJUnitRunner
 library_diagnostics() {
-  adb exec-out run-as com.aistudio.hiplayer.vdmk cat files/library-screen.png > "$reports/library-screen.png" || true
-  adb exec-out run-as com.aistudio.hiplayer.vdmk cat files/library-state.txt > "$reports/library-state.txt" || true
+  adb exec-out run-as com.hiOne.og cat files/library-screen.png > "$reports/library-screen.png" || true
+  adb exec-out run-as com.hiOne.og cat files/library-state.txt > "$reports/library-state.txt" || true
   adb shell dumpsys activity activities > "$reports/library-activities.txt" || true
   adb logcat -d > "$reports/library-logcat.txt" || true
 }
@@ -81,8 +81,8 @@ case "$api" in
       timeout 20s adb shell dumpsys activity activities > "$reports/$name-activities.txt" || true
       timeout 20s adb shell dumpsys window > "$reports/$name-window.txt" || true
       # Do not leave a stuck runner or app holding resources for the next suite.
-      timeout 20s adb shell am force-stop com.aistudio.hiplayer.vdmk.test || result=1
-      timeout 20s adb shell am force-stop com.aistudio.hiplayer.vdmk || result=1
+      timeout 20s adb shell am force-stop com.hiOne.og.test || result=1
+      timeout 20s adb shell am force-stop com.hiOne.og || result=1
     }
     run_gecko_suite com.example.browser.gecko.GeckoMigrationDeviceTest gecko-integration 6m
     run_gecko_suite com.example.browser.gecko.GeckoChromeDeviceTest gecko-chrome 4m
