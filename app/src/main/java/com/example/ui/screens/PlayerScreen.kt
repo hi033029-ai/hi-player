@@ -352,7 +352,8 @@ fun PlayerScreen(
                 videoHeight = format.height
                 videoPixelWidthHeightRatio = format.pixelWidthHeightRatio
                 videoRotationDegrees = format.rotationDegrees
-            } else if (size.width > 0 && size.height > 0) {
+            } else if (size.width > 0 && size.height > 0 &&
+                (!applyColorPresetToVideo || videoWidth == 0 || videoHeight == 0)) {
                 videoWidth = size.width
                 videoHeight = size.height
                 videoPixelWidthHeightRatio = size.pixelWidthHeightRatio
@@ -711,10 +712,10 @@ fun PlayerScreen(
                 displaySize = displaySize)
         }
 
-        // Above the panel limit, lift direct video without replacing its decoder or surface.
-        // A graded Media3 stream already applies the gain in its live shader.
+        // Keep the same display-space lift over the video when the grading path changes.
+        // Multiplying a dark pixel in the shader cannot reproduce this shadow lift.
         val lift = ((rememberedPlayerBrightness ?: 1f) - 1f).coerceIn(0f, 1f)
-        if (lift > 0f && (usingVlc || !applyColorPresetToVideo) && displaySize != null) {
+        if (lift > 0f && displaySize != null) {
             Box(Modifier.size(with(controlsDensity) { displaySize.width.toDp() },
                 with(controlsDensity) { displaySize.height.toDp() })
                 .background(Color.White.copy(alpha = 0.18f * lift)))

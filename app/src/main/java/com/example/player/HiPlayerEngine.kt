@@ -137,8 +137,6 @@ class HiPlayerEngine(
     private var routingTimeout: Runnable? = null
     private var desiredAutoPlay = true
     private var activeMimeType: String? = null
-    private var softwareGain = 1f
-    private var appliedGain = 1f
 
     private var appliedPreset: ColorPreset? = null
     private var liveGrade: ColorPresetEffect? = null
@@ -344,15 +342,6 @@ class HiPlayerEngine(
         applyVideoGrade()
     }
 
-    fun setSoftwareBrightnessGain(gain: Float) {
-        if (!gain.isFinite()) return
-        val target = gain.coerceIn(1f, 2f)
-        if (softwareGain == target) return
-        softwareGain = target
-        // Direct output uses the video-only brightness overlay. A live shader can update in place.
-        if (liveGrade != null && !_usesVlc.value) applyVideoGrade(allowRebuild = false)
-    }
-
     private fun applyVideoGrade(allowRebuild: Boolean = true) {
         val preset = _hdrColorPreset.value.takeIf { shouldApplyColorPreset(it, _hdrEnhanceActive.value) }
         if (preset != null && _usesVlc.value) {
@@ -411,7 +400,7 @@ class HiPlayerEngine(
             } finally { rebuildingGradePipeline = false }
             return
         }
-        if (preset != null && (appliedPreset != preset || appliedGain != softwareGain)) {
+        if (preset != null && appliedPreset != preset) {
             // Configure the renderer that will actually receive the effect. Disabling
             // tunneling on the outgoing player can restart its decoder during release.
             trackSelector?.takeIf { it.parameters.tunnelingEnabled }?.let { selector ->
@@ -419,15 +408,14 @@ class HiPlayerEngine(
             }
             val effect = liveGrade
             if (effect == null) {
-                liveGrade = ColorPresetEffect(preset, softwareGain).also { player.setVideoEffects(listOf(it)) }
+                liveGrade = ColorPresetEffect(preset).also { player.setVideoEffects(listOf(it)) }
             } else {
-                effect.update(preset, softwareGain)
+                effect.update(preset)
             }
             if (!player.playWhenReady && !redrawScheduled) {
                 redrawScheduled = true
                 mainHandler.postDelayed(flushGradeRedraw, 40)
             }
-            appliedGain = softwareGain
             appliedPreset = preset
             videoEffectsInitialized = true
         }

@@ -69,6 +69,13 @@ class ColorPresetGpuTest {
                     assertEquals(0,output.get(0).toInt() and 255)
                     assertTrue("Pivot luminance must not darken",(output.get(12).toInt() and 255) >= 46)
 
+                    effect.update(ColorPresets.HDR_BRIGHT)
+                    shader.drawFrame(textures[0], 16_667L)
+                    GLES20.glReadPixels(0,0,8,1,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,output)
+                    val brightPivot = output.get(12).toInt() and 255
+                    assertTrue("Bright preset must lift the midtone on both output paths", brightPivot > 46)
+                    assertEquals(0, output.get(0).toInt() and 255)
+
                     // A slider move updates the already configured program on the next frame.
                     effect.update(ColorPresets.CUSTOM.copy(brightness = .5f))
                     shader.drawFrame(textures[0], 33_333L)
@@ -151,10 +158,11 @@ class ColorPresetGpuTest {
 
     private fun expectedGray(input: Float, preset: ColorPreset, hdr: Boolean): Float {
         var value = input * preset.red * preset.brightness
-        if (hdr && !preset.isIdentityTransform()) {
+        if (!preset.isIdentityTransform() && (hdr || preset in ColorPresets.ALL)) {
+            val lift = if (hdr) GRADED_HDR_MIDTONE_LIFT else GRADED_SDR_MIDTONE_LIFT
             val t = ((value - 0.10f) / 0.65f).coerceIn(0f, 1f)
             val smooth = t * t * (3f - 2f * t)
-            value *= GRADED_HDR_MIDTONE_LIFT + (1f - GRADED_HDR_MIDTONE_LIFT) * smooth
+            value *= lift + (1f - lift) * smooth
         }
         val contrast = preset.contrast.coerceAtLeast(0.01f)
         var contrastGain = (contrast * value + 0.18f) / (value + 0.18f * contrast)

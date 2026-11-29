@@ -63,7 +63,12 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f) : GlEffec
             program.setFloatUniform("uSharpness", preset.sharpness)
             program.setFloatUniform(
                 "uHdrMidtoneLift",
-                if (hdr && !preset.isIdentityTransform()) GRADED_HDR_MIDTONE_LIFT else 1f,
+                when {
+                    preset.isIdentityTransform() -> 1f
+                    hdr -> GRADED_HDR_MIDTONE_LIFT
+                    preset in ColorPresets.ALL -> GRADED_SDR_MIDTONE_LIFT
+                    else -> 1f
+                },
             )
             val targets = preset.targetAdjustments.take(8).toMutableList()
             if (targets.isEmpty() && preset.targetHue >= 0) targets.add(ColorTargetAdjustment(preset.targetHue, preset.red, preset.green, preset.blue))
@@ -151,4 +156,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f) : GlEffec
     }
 }
 
+// A built-in HDR look may run on an SDR output. Preserve black and roll the
+// compensation off before highlights; custom exposure keeps its explicit value.
+internal const val GRADED_SDR_MIDTONE_LIFT = 1.12f
 internal const val GRADED_HDR_MIDTONE_LIFT = 1.25f
