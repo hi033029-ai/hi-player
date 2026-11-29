@@ -3,6 +3,9 @@ name: Build Play candidate (manual)
 # This only prepares a review candidate; it does not publish to Google Play.
 on:
   workflow_dispatch:
+  push:
+    branches: [fix/popup-confirmation-source-only]
+    paths: ['.github/workflows/play-candidate.yml']
 
 permissions:
   contents: read
@@ -49,6 +52,22 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest -PHI_PLAYER_DRIVE_ENABLED=true --max-workers=2
       - name: Build release bundle with existing features
         run: gradle --no-daemon bundleRelease -PHI_PLAYER_GECKO_ENABLED=true -PHI_PLAYER_GECKOVIEW_ABI=universal -PHI_PLAYER_ABI_FILTERS=arm64-v8a,armeabi-v7a -PHI_PLAYER_DRIVE_ENABLED=true --max-workers=2
+      - name: Build installable arm64 release APK
+        run: gradle --no-daemon :app:assembleRelease -PHI_PLAYER_GECKO_ENABLED=true -PHI_PLAYER_GECKOVIEW_ABI=arm64-v8a -PHI_PLAYER_ABI_FILTERS=arm64-v8a -PHI_PLAYER_DRIVE_ENABLED=true --max-workers=2
+      - name: Verify production arm64 native libraries
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from check_gecko_release_outputs import verify_arm64_alignment
+          for path in [*Path("app/build/outputs/bundle/release").glob("*.aab"), *Path("app/build/outputs/apk/release").rglob("*.apk")]:
+              with ZipFile(path) as archive:
+                  libs = [n for n in archive.namelist() if "/lib/arm64-v8a/" in "/" + n and n.endswith(".so")]
+                  assert libs, path
+                  for name in libs:
+                      assert verify_arm64_alignment(archive, name) >= 16384, name
+                  assert not any(n.endswith("/hibrowser_youtube.js") for n in archive.namelist()), path
+          PY
       - name: Reject bundled YouTube skipper
         shell: bash
         run: |
@@ -72,7 +91,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: hi-player-play-candidate
-          path: app/build/outputs/bundle/release/*.aab
+          path: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/apk/release/**/*.apk
           if-no-files-found: error
           retention-days: 7
       - name: Remove temporary signing key

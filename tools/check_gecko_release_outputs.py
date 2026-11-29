@@ -96,11 +96,12 @@ def inspect_bundle(path: Path) -> dict:
     }
 
 
-report = {
-    "apk_splits": [inspect_apk(abi, APK_PATHS[abi]) for abi in EXPECTED_ABIS],
-    "aab": inspect_bundle(BUNDLE_PATH),
-    "release_abis": EXPECTED_ABIS,
-}
-Path("build").mkdir(exist_ok=True)
-Path("build/gecko-release-review.json").write_text(json.dumps(report, indent=2) + "\n")
-print(json.dumps(report, indent=2))
+if __name__ == "__main__":
+    report = {
+        "apk_splits": [inspect_apk(abi, APK_PATHS[abi]) for abi in EXPECTED_ABIS],
+        "aab": inspect_bundle(BUNDLE_PATH),
+        "release_abis": EXPECTED_ABIS,
+    }
+    Path("build").mkdir(exist_ok=True)
+    Path("build/gecko-release-review.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))

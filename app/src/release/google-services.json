@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "322636894308",
+    "project_id": "hione-3d0ec",
+    "storage_bucket": "hione-3d0ec.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:322636894308:android:94068a5b6727c0aa450f71",
+        "android_client_info": {
+          "package_name": "com.hiOne.og"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "322636894308-tndg3m6hka70ldqctif06h05js94aqn0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hiOne.og",
+            "certificate_hash": "b2332f2544bc1e6899127b79c23cd6441baf33c8"
+          }
+        },
+        {
+          "client_id": "322636894308-ninkfurn2rsh1b4ndvvpgkph0job2uvc.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjSXfxVAWhKaoSsiWdr3vzMrTyKOqdfZU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "322636894308-ninkfurn2rsh1b4ndvvpgkph0job2uvc.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

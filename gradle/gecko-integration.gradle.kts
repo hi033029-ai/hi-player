@@ -21,6 +21,8 @@ if (geckoViewArtifactAbi == "universal") {
         "The GeckoView artifact ABI ($geckoViewArtifactAbi) must match HI_PLAYER_ABI_FILTERS"
     }
 }
+android.sourceSets.getByName("debug").assets.directories.add(generated.get().dir("debug-assets").asFile.absolutePath)
+
 android.sourceSets.getByName("main").apply {
     val directory = generated.get().dir("main").asFile.absolutePath
     java.directories.clear(); java.directories.add(directory)

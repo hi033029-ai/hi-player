@@ -84,6 +84,28 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
         }
     }
 
+    fun deleteAccount() {
+        val user = auth?.currentUser ?: return
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            try {
+                user.delete().await()
+                com.example.drive.GoogleDriveSession.clear()
+                _profile.value = null
+                _message.value = "Your HiOne account was deleted."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+                _message.value = "Sign out, sign in again with the same Google account, then retry deletion."
+            } catch (_: Exception) {
+                _message.value = "Could not confirm account deletion. Check your connection and try again."
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
     fun signOut() {
         if (_busy.value) return
         _busy.value = true

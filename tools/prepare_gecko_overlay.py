@@ -60,7 +60,7 @@ def main():
     for script in ('hibrowser_adblock.js', 'hibrowser_page_skipper.js'):
         value = (root / 'app/src/main/assets' / script).read_text()
         generated['assets/hi-gecko/' + script] = patch_page_skipper(value) if script == 'hibrowser_page_skipper.js' else value
-    generated['assets/hi-gecko/hibrowser_youtube.js'] = (root / 'app/src/debug/assets/hibrowser_youtube.js').read_text()
+    generated['debug-assets/hi-gecko/hibrowser_youtube.js'] = (root / 'app/src/debug/assets/hibrowser_youtube.js').read_text()
     output = root / 'build/generated/gecko'
     output.mkdir(parents=True, exist_ok=True)
     for path in output.rglob('*'):

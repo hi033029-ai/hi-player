@@ -66,6 +66,16 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
     }
     var showDrive by remember { mutableStateOf(false) }
     val profile by model.profile.collectAsState()
+    var confirmDelete by remember(profile?.uid) { mutableStateOf(false) }
+    if (confirmDelete && profile != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete your HiOne account?") },
+            text = { Text("Your HiOne sign-in profile will be permanently deleted. Your Google account, Drive files and local media will be kept.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; model.deleteAccount() }) { Text("Delete account") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
     LaunchedEffect(profile?.uid) { showDrive = false }
     val busy by model.busy.collectAsState()
     val message by model.message.collectAsState()
@@ -100,6 +110,7 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
                 Text("Signed in to HiOne. Your session is managed by Firebase Authentication.", color = palette.textSecondary)
                 OutlinedButton(enabled = !busy, onClick = { openWebsiteAccountChooser() }) { Text("Open Google website sign-in (optional)") }
                 OutlinedButton(enabled = !busy, onClick = model::signOut) { Text("Sign out of HiOne") }
+                OutlinedButton(enabled = !busy, onClick = { confirmDelete = true }) { Text("Delete HiOne account") }
             }
             message?.let { Text(it, color = palette.textSecondary) }
             OutlinedButton(enabled = !busy, onClick = {
