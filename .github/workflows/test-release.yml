@@ -27,6 +27,8 @@ jobs:
         with:
           name: gecko-matching-media3-decoders
           path: build/gecko-decoders
+      - name: Validate generated Gecko sources
+        run: python3 tools/prepare_gecko_overlay.py
       - name: Initialize release artifact directory
         run: mkdir -p dist
       - name: Build arm64-v8a release APK split (test-signed)
