@@ -210,8 +210,6 @@ fun PlayerScreen(
     } == true
     val useNativeHdrSurface = shouldUseNativeHdrOutput(hdrColorPreset, hdrEnhanceActive)
     val applyColorPresetToVideo = shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive)
-    // The GL sink also carries a brightness boost above 100% without a preset.
-    val effectsActive by playerViewModel.engine.videoEffectsActive.collectAsState()
     val wideColorGamutEnabled by playerViewModel.wideColorGamutEnabled.collectAsState()
     val screenOrientation by playerViewModel.screenOrientation.collectAsState()
     // The indicator reflects native HDR passthrough or a non-identity grade
@@ -224,13 +222,9 @@ fun PlayerScreen(
     DisposableEffect(hdrColorModeManager) {
         onDispose { hdrColorModeManager?.release() }
     }
-    val gradedOutputHdr by playerViewModel.engine.gradedOutputHdr.collectAsState()
-    LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled,
-        applyColorPresetToVideo, effectsActive, gradedOutputHdr) {
+    LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled) {
         hdrColorModeManager?.update(
-            // A preset on a device that cannot output graded HDR gets SDR frames from
-            // Media3. Keeping the window in HDR mode then dims them below Original.
-            hdr = !usingVlc && isHdrContent && (!(applyColorPresetToVideo || effectsActive) || gradedOutputHdr),
+            hdr = !usingVlc && isHdrContent,
             wideGamut = !usingVlc && colorMetadataKnown && wideColorGamutEnabled,
         )
     }
@@ -339,7 +333,7 @@ fun PlayerScreen(
         if (usingVlc) firstFrameRendered = vlcFirstFrame
     }
 
-    DisposableEffect(activePlayer, usingVlc, applyColorPresetToVideo, effectsActive, currentVideo?.uri) {
+    DisposableEffect(activePlayer, usingVlc, applyColorPresetToVideo, currentVideo?.uri) {
         val player = activePlayer
         fun updatePictureSize(size: VideoSize) {
             if (usingVlc) return
@@ -359,7 +353,7 @@ fun PlayerScreen(
                 videoPixelWidthHeightRatio = format.pixelWidthHeightRatio
                 videoRotationDegrees = format.rotationDegrees
             } else if (size.width > 0 && size.height > 0 &&
-                (!(applyColorPresetToVideo || effectsActive) || videoWidth == 0 || videoHeight == 0)) {
+                (!applyColorPresetToVideo || videoWidth == 0 || videoHeight == 0)) {
                 videoWidth = size.width
                 videoHeight = size.height
                 videoPixelWidthHeightRatio = size.pixelWidthHeightRatio
@@ -701,7 +695,7 @@ fun PlayerScreen(
         }
         // A GL output buffer has one source aspect. Resize its native view on screen
         // without renegotiating decoder buffers for each tap, including while paused.
-        val buffer = if ((applyColorPresetToVideo || effectsActive) && !usingVlc && sourceWidth > 0 && sourceHeight > 0 &&
+        val buffer = if (applyColorPresetToVideo && !usingVlc && sourceWidth > 0 && sourceHeight > 0 &&
             containerSize.width > 0 && containerSize.height > 0) {
             val fit = geometry(AspectRatioMode.FIT)
             IntSize((containerSize.width * fit.first).roundToInt().coerceAtLeast(1),
@@ -718,9 +712,14 @@ fun PlayerScreen(
                 displaySize = displaySize)
         }
 
-        // Brightness above 100% is applied to the video pixels by the GL grade
-        // (HiPlayerEngine.setSoftwareBrightnessGain). A white layer over the video
-        // veiled blacks and made the picture look soft, so none is drawn here.
+        // Keep the same display-space lift over the video when the grading path changes.
+        // Multiplying a dark pixel in the shader cannot reproduce this shadow lift.
+        val lift = ((rememberedPlayerBrightness ?: 1f) - 1f).coerceIn(0f, 1f)
+        if (lift > 0f && displaySize != null) {
+            Box(Modifier.size(with(controlsDensity) { displaySize.width.toDp() },
+                with(controlsDensity) { displaySize.height.toDp() })
+                .background(Color.White.copy(alpha = 0.18f * lift)))
+        }
 
         val surfaceMaskAlpha by animateFloatAsState(
             targetValue = if (firstFrameRendered) 0f else 1f,

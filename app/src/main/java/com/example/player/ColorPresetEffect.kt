@@ -16,13 +16,11 @@ import androidx.media3.effect.GlShaderProgram
  * Never feed this shader a PQ-coded external OES texture or enable an SDR VLC filter.
  */
 @UnstableApi
-class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappedHdr: Boolean = false) : GlEffect {
+class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f) : GlEffect {
     // The UI publishes immutable settings; each GL frame sees a single complete grade.
-    private data class Grade(val preset: ColorPreset, val gain: Float, val toneMappedHdr: Boolean)
-    @Volatile private var current = Grade(initial, initialGain, toneMappedHdr)
-    internal fun update(preset: ColorPreset, gain: Float = 1f, toneMappedHdr: Boolean = false) {
-        current = Grade(preset, gain, toneMappedHdr)
-    }
+    private data class Grade(val preset: ColorPreset, val gain: Float)
+    @Volatile private var current = Grade(initial, initialGain)
+    internal fun update(preset: ColorPreset, gain: Float = 1f) { current = Grade(preset, gain) }
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Shader(useHdr) { current }
 
@@ -38,7 +36,6 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             program.setFloatsUniform("uTexel", floatArrayOf(1f / inputWidth, 1f / inputHeight))
             program.setFloatsUniform("uLuma", if (hdr) floatArrayOf(.2627f, .6780f, .0593f) else floatArrayOf(.2126f, .7152f, .0722f))
-            program.setFloatUniform("uHdrOutput", if (hdr) 1f else 0f)
             return Size(inputWidth, inputHeight)
         }
 
@@ -48,7 +45,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
                 program.use()
                 program.setSamplerTexIdUniform("uTexture", inputTexId, 0)
                 if (grade !== lastGrade) {
-                    applyPreset(grade.preset, grade.toneMappedHdr)
+                    applyPreset(grade.preset)
                     program.setFloatUniform("uSoftwareGain", grade.gain)
                     lastGrade = grade
                 }
@@ -58,7 +55,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
             } catch (error: GlUtil.GlException) { throw VideoFrameProcessingException(error) }
         }
 
-        private fun applyPreset(preset: ColorPreset, toneMappedHdr: Boolean) {
+        private fun applyPreset(preset: ColorPreset) {
             program.setFloatsUniform("uGain", floatArrayOf(preset.red, preset.green, preset.blue))
             program.setFloatUniform("uBrightness", preset.brightness)
             program.setFloatUniform("uContrast", preset.contrast)
@@ -68,9 +65,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
                 "uHdrMidtoneLift",
                 when {
                     preset.isIdentityTransform() -> 1f
-                    // An HDR stream that Media3 tone-mapped to SDR comes in darker
-                    // than native HDR output; give it the same lift as HDR output.
-                    hdr || toneMappedHdr -> GRADED_HDR_MIDTONE_LIFT
+                    hdr -> GRADED_HDR_MIDTONE_LIFT
                     preset in ColorPresets.ALL -> GRADED_SDR_MIDTONE_LIFT
                     else -> 1f
                 },
@@ -102,7 +97,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
             precision highp float;
             uniform highp sampler2D uTexture;
             uniform vec3 uGain, uLuma;
-            uniform float uBrightness, uContrast, uSaturation, uSharpness, uHdrMidtoneLift, uSoftwareGain, uHdrOutput;
+            uniform float uBrightness, uContrast, uSaturation, uSharpness, uHdrMidtoneLift, uSoftwareGain;
             uniform vec2 uTexel;
             uniform int uTargetCount;
             uniform vec4 uTarget0, uTarget1, uTarget2, uTarget3, uTarget4, uTarget5, uTarget6, uTarget7;
@@ -155,15 +150,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
                 if (k >= 1.0) contrastGain = max(1.0, contrastGain);
                 c *= contrastGain;
                 c=mix(vec3(dot(c,uLuma)),c,uSaturation);
-                vec3 o = max(c,vec3(0.0));
-                if (uSoftwareGain > 1.0001) {
-                    // Boost above 100%: lift shadows and midtones while black stays black
-                    // and white stays white, so no haze and no clipped highlights.
-                    // Linear HDR gets a plain exposure step instead.
-                    if (uHdrOutput > 0.5) o *= uSoftwareGain;
-                    else { float a = (uSoftwareGain - 1.0) * 1.5; o = o * (1.0 + a) / (1.0 + a * o); }
-                }
-                gl_FragColor=vec4(o,pixel.a);
+                gl_FragColor=vec4(max(c,vec3(0.0))*uSoftwareGain,pixel.a);
             }
         """
     }
