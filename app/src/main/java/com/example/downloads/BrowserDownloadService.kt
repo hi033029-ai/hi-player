@@ -47,7 +47,8 @@ class BrowserDownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         idleStop = false
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Preparing downloads", false).build(),
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Preparing downloads", false,
+            card = com.example.notifications.NotificationCards.Card("Preparing downloads", "Starting…", null, com.example.notifications.NotificationCards.State.ACTIVE)).build(),
             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
         lastForegroundText = "Preparing downloads"
         keepCpuAwake()
@@ -66,7 +67,9 @@ class BrowserDownloadService : Service() {
                             val text = if (pausedName != null) "$pausedName paused • tap Resume" else "${pausedExternal.size} browser downloads paused • tap Resume"
                             releaseCpu()
                             if (lastForegroundText != text) {
-                                val note = notification(text, true, resume = true, controlId = pausedExternal.singleOrNull()?.id).build()
+                                val card = com.example.notifications.NotificationCards.Card(pausedName ?: "${pausedExternal.size} downloads paused",
+                                    "Paused · tap Resume to continue", null, com.example.notifications.NotificationCards.State.PAUSED)
+                                val note = notification(text, true, resume = true, controlId = pausedExternal.singleOrNull()?.id, card = card).build()
                                 ServiceCompat.startForeground(this@BrowserDownloadService, NOTIFICATION_ID, note,
                                     if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
                                 lastForegroundText = text
@@ -90,8 +93,17 @@ class BrowserDownloadService : Service() {
                                 complete == 1 && completedNames.isNotBlank() -> "File downloaded: $completedNames"
                                 else -> "$complete files downloaded"
                             }
+                            val card = when {
+                                paused > 0 -> com.example.notifications.NotificationCards.Card(pausedEntries.singleOrNull()?.fileName ?: "$paused downloads paused",
+                                    "Paused · tap Resume to continue", null, com.example.notifications.NotificationCards.State.PAUSED)
+                                failed > 0 -> com.example.notifications.NotificationCards.Card(failedEntries.singleOrNull()?.fileName ?: "$failed downloads failed",
+                                    if (retryable != null) "Failed · tap Retry" else "Failed · reopen it in HiBrowser", null, com.example.notifications.NotificationCards.State.FAILED)
+                                complete == 1 && completedNames.isNotBlank() -> com.example.notifications.NotificationCards.Card(completedNames, "Download complete", 100, com.example.notifications.NotificationCards.State.DONE)
+                                else -> com.example.notifications.NotificationCards.Card("$complete files downloaded", "Downloads complete", 100, com.example.notifications.NotificationCards.State.DONE)
+                            }
+                            // Posted after the service leaves the foreground: system background.
                             val note = notification(text, false, resume = paused > 0, controlId = pausedEntries.singleOrNull()?.id,
-                                retryId = retryable?.id).build()
+                                retryId = retryable?.id, card = card, colorized = false).build()
                             idleStop = true
                             releaseCpu()
                             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -108,8 +120,28 @@ class BrowserDownloadService : Service() {
                             running.size == 1 -> running.first().fileName
                             else -> "${running.size} downloading • $queued queued"
                         }
-                        val builder = notification(text, true, controlId = running.singleOrNull()?.id).setSubText("${formatSpeed(bytes)}/s • HiBrowser engine")
                         val single = running.singleOrNull()
+                        val percent = when {
+                            finalizing.size == 1 -> 100
+                            single != null && single.totalBytes > 0 ->
+                                ((single.downloadedBytes.toDouble() / single.totalBytes) * 100).toInt().coerceIn(0, 100)
+                            else -> null
+                        }
+                        val card = when {
+                            finalizing.isNotEmpty() -> com.example.notifications.NotificationCards.Card(finalizing.singleOrNull()?.fileName ?: "${finalizing.size} files",
+                                "Saving to your device…", percent, com.example.notifications.NotificationCards.State.ACTIVE)
+                            single != null -> com.example.notifications.NotificationCards.Card(single.fileName, listOfNotNull(
+                                percent?.let { "$it%" },
+                                if (single.totalBytes > 0) "${formatSize(single.downloadedBytes)} of ${formatSize(single.totalBytes)}"
+                                else formatSize(single.downloadedBytes),
+                                "${formatSpeed(bytes)}/s",
+                            ).joinToString(" · "), percent, com.example.notifications.NotificationCards.State.ACTIVE,
+                                extra = if (queued > 0) "$queued more in the queue" else null)
+                            else -> com.example.notifications.NotificationCards.Card("${running.size} downloads", "${formatSpeed(bytes)}/s", null, com.example.notifications.NotificationCards.State.ACTIVE,
+                                extra = listOfNotNull(running.take(2).joinToString { it.fileName },
+                                    if (queued > 0) "$queued queued" else null).joinToString(" · "))
+                        }
+                        val builder = notification(text, true, controlId = single?.id, card = card).setSubText("${formatSpeed(bytes)}/s • HiBrowser engine")
                         if (finalizing.size == 1) {
                             builder.setProgress(100, 100, false)
                         } else if (single != null && single.totalBytes > 0) {
@@ -125,7 +157,8 @@ class BrowserDownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(text: String, ongoing: Boolean, resume: Boolean = false, controlId: Long? = null, retryId: Long? = null): NotificationCompat.Builder {
+    private fun notification(text: String, ongoing: Boolean, resume: Boolean = false, controlId: Long? = null, retryId: Long? = null,
+                             card: com.example.notifications.NotificationCards.Card? = null, colorized: Boolean = true): NotificationCompat.Builder {
         val launch = Intent(this, MainActivity::class.java).setAction("com.example.OPEN_BROWSER_DOWNLOADS").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val content = PendingIntent.getActivity(this, 701, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, CHANNEL)
@@ -184,6 +217,9 @@ class BrowserDownloadService : Service() {
             }
             builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancel)
         }
+        // Themed card; the standard title/text/progress above stay for accessibility
+        // and for launchers or watches that show the plain notification.
+        card?.let { com.example.notifications.NotificationCards.apply(this, builder, it, colorized) }
         return builder
     }
 
@@ -205,6 +241,12 @@ class BrowserDownloadService : Service() {
         private const val CHANNEL = "hi_browser_native_downloads"
         private const val NOTIFICATION_ID = 4601
         private const val COMPLETION_NOTIFICATION_ID = 4602
+        private fun formatSize(bytes: Long) = when {
+            bytes >= 1024L * 1024 * 1024 -> "%.2f GB".format(bytes / 1073741824.0)
+            bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1048576.0)
+            bytes >= 1024 -> "%.0f KB".format(bytes / 1024.0)
+            else -> "$bytes B"
+        }
         private fun formatSpeed(bytes: Long) = when {
             bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1048576.0)
             bytes >= 1024 -> "%.0f KB".format(bytes / 1024.0)

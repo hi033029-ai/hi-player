@@ -128,15 +128,11 @@ class GeckoBrowserCoordinatorTest {
         assertEquals(child, coordinator.activeId)
         assertTrue(coordinator.desktopMode())
         assertTrue(coordinator.canGoBack)
+        // A tab with no earlier page closes on Back and returns to its opener.
         coordinator.back()
         assertEquals(opener, coordinator.activeId)
-        assertEquals(2, coordinator.tabs.size)
-        assertFalse(popup.closed)
-        assertTrue(coordinator.canGoForward)
-        coordinator.forward()
-        assertEquals(child, coordinator.activeId)
-        coordinator.back()
-        coordinator.closeTab(child)
+        assertEquals(1, coordinator.tabs.size)
+        assertTrue(popup.closed)
         assertFalse(coordinator.canGoForward)
         coordinator.close()
     }

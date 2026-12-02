@@ -49,7 +49,14 @@ internal class GeckoTransferForegroundService : Service() {
             ).build())
             .addAction(Notification.Action.Builder(
                 android.R.drawable.ic_menu_close_clear_cancel, "Cancel", command(CANCEL, ID),
-            ).build()).build()
+            ).build())
+            .also { builder ->
+                // Same themed card as regular downloads (no file name: private tab).
+                com.example.notifications.NotificationCards.apply(this, builder, com.example.notifications.NotificationCards.Card(
+                    "Private download", if (paused) "Paused · tap Resume to continue" else "Downloading · progress unknown",
+                    null, if (paused) com.example.notifications.NotificationCards.State.PAUSED
+                    else com.example.notifications.NotificationCards.State.ACTIVE), colorized = true)
+            }.build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else startForeground(ID, notification)
         return START_NOT_STICKY

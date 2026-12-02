@@ -111,6 +111,11 @@ fun HiPlayerTheme(
         getPaletteForTheme(themeMode, systemDarkOverride ?: isSystemInDarkTheme())
     }
     val palette = animatedThemePalette(targetPalette)
+    // Notifications follow the app theme; services read this saved copy.
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    androidx.compose.runtime.LaunchedEffect(targetPalette) {
+        com.example.notifications.NotificationTheme.save(appContext, targetPalette)
+    }
     val colorScheme = remember(palette) { createColorScheme(palette) }
     val baseDensity = LocalUnscaledDensity.current ?: LocalDensity.current
     val scaledDensity = Density(

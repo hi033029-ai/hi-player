@@ -128,7 +128,11 @@ internal fun GeckoBrowserShell(
     }
     BackHandler(enabled = find?.visible == true) { find?.dismiss() }
     BackHandler(enabled = find?.visible != true && secureUrl != null) { secureRouting?.leaveTab(activeId) }
-    BackHandler(enabled = find?.visible != true && secureUrl == null && !home && (snapshot.fullscreen || coordinator.canGoBack || (snapshot.videoPlaying && onVideoBack != null))) {
+    // Back: page history first, otherwise close this tab and return to the one that
+    // opened it. Only the last tab leaves the browser.
+    BackHandler(enabled = find?.visible != true && secureUrl == null &&
+        ((!home && (snapshot.fullscreen || coordinator.canGoBack || (snapshot.videoPlaying && onVideoBack != null))) ||
+            coordinator.tabs.size > 1)) {
         if (snapshot.videoPlaying && onVideoBack?.invoke() == true) return@BackHandler
         if (snapshot.fullscreen) coordinator.exitFullScreen()
         else if (coordinator.canGoBack) coordinator.back() else coordinator.home()
@@ -261,7 +265,10 @@ internal fun GeckoBrowserShell(
             onSelect = { coordinator.select(it); showTabs = false },
             onClose = { coordinator.closeTab(it) },
             onNewTab = { isPrivate -> if (coordinator.open(isPrivate)) showTabs = false },
-            onCloseAll = { isPrivate -> coordinator.tabs.filter { it.privateTab == isPrivate }.map { it.id }.forEach { coordinator.closeTab(it) } },
+            onCloseAll = { isPrivate ->
+                coordinator.tabs.filter { it.privateTab == isPrivate }.map { it.id }.forEach { coordinator.closeTab(it) }
+                showTabs = false
+            },
             onDismiss = { showTabs = false },
         )
     }

@@ -704,16 +704,19 @@ fun PlayerScreen(
         // files stay native even while Matroska track metadata arrives incrementally.
         val sourceWidth = if (usingVlc) vlcVideoSize.first else videoWidth
         val sourceHeight = if (usingVlc) vlcVideoSize.second else videoHeight
-        fun geometry(mode: AspectRatioMode) = computeVideoRatioScale(containerSize, sourceWidth,
-            sourceHeight, mode, if (usingVlc) 1f else videoPixelWidthHeightRatio,
-            if (usingVlc) 0 else videoRotationDegrees)
-        val ratioScale = geometry(aspectRatioMode)
-        val displaySize = containerSize.takeIf { it.width > 0 && it.height > 0 }?.let {
-            IntSize((it.width * ratioScale.first * videoScale).roundToInt().coerceAtLeast(1),
-                (it.height * ratioScale.second * videoScale).roundToInt().coerceAtLeast(1))
-        }
-        // A GL output buffer has one source aspect. Resize its native view on screen
-        // without renegotiating decoder buffers for each tap, including while paused.
+        // One geometry for every backend: the picture keeps the video's shape (except
+        // Stretch); frame-shape modes crop to that frame and cover the rest black.
+        val videoGeometry = com.example.player.VideoGeometryCalculator.compute(
+            screenWidth = containerSize.width,
+            screenHeight = containerSize.height,
+            videoWidth = sourceWidth,
+            videoHeight = sourceHeight,
+            mode = aspectRatioMode,
+            pixelWidthHeightRatio = if (usingVlc) 1f else videoPixelWidthHeightRatio,
+            rotationDegrees = if (usingVlc) 0 else videoRotationDegrees,
+            zoom = videoScale,
+        )
+        val displaySize = videoGeometry?.let { IntSize(it.pictureWidth, it.pictureHeight) }
         val grade = pictureGrade
         val color = videoColor
         if (usingVlc) {
@@ -747,7 +750,23 @@ fun PlayerScreen(
                 displaySize = displaySize)
         }
         // Brightness above 100% is drawn into the video by the picture pipeline;
-        // no layer is laid over the picture.
+        // no layer is laid over the picture. Only frame-shape modes add black mattes.
+        videoGeometry?.takeIf { it.needsMattes(containerSize.width, containerSize.height) }?.let { frame ->
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val top = ((size.height - frame.windowHeight) / 2f).coerceAtLeast(0f)
+                val bottom = (top + frame.windowHeight).coerceAtMost(size.height)
+                val left = ((size.width - frame.windowWidth) / 2f).coerceAtLeast(0f)
+                val right = (left + frame.windowWidth).coerceAtMost(size.width)
+                val black = Color.Black
+                if (top > 0f) drawRect(black, size = androidx.compose.ui.geometry.Size(size.width, top))
+                if (bottom < size.height) drawRect(black, topLeft = androidx.compose.ui.geometry.Offset(0f, bottom),
+                    size = androidx.compose.ui.geometry.Size(size.width, size.height - bottom))
+                if (left > 0f) drawRect(black, topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+                    size = androidx.compose.ui.geometry.Size(left, bottom - top))
+                if (right < size.width) drawRect(black, topLeft = androidx.compose.ui.geometry.Offset(right, top),
+                    size = androidx.compose.ui.geometry.Size(size.width - right, bottom - top))
+            }
+        }
 
         val surfaceMaskAlpha by animateFloatAsState(
             targetValue = if (firstFrameRendered) 0f else 1f,
@@ -886,18 +905,17 @@ fun PlayerScreen(
         )
 
         if (subtitleCueText.isNotEmpty() && !isScreenLocked) {
-            // Use the same centered transform as the video surface. This keeps
-            // captions at the bottom of the actual video image in FIT, crop,
-            // IMAX, and custom-ratio modes instead of anchoring them to the
-            // physical device window.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = ratioScale.first * videoScale
-                        scaleY = ratioScale.second * videoScale
-                    },
-            ) {
+            // Keep captions at the bottom of the visible video area in every size
+            // mode, at their own size (no stretching of the text).
+            val captionArea = videoGeometry?.let { frame ->
+                with(controlsDensity) {
+                    Modifier.size(
+                        minOf(frame.windowWidth, containerSize.width).toDp(),
+                        minOf(frame.windowHeight, containerSize.height).toDp(),
+                    )
+                }
+            } ?: Modifier.fillMaxSize()
+            Box(modifier = Modifier.align(Alignment.Center).then(captionArea)) {
                 Text(
                     text = subtitleCueText.joinToString("\n"),
                     style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
@@ -1278,53 +1296,6 @@ fun PlayerScreen(
                 )
             }
             else -> {}
-        }
-    }
-}
-
-private fun computeVideoRatioScale(
-    container: androidx.compose.ui.unit.IntSize,
-    videoWidth: Int,
-    videoHeight: Int,
-    mode: AspectRatioMode,
-    pixelWidthHeightRatio: Float = 1f,
-    unappliedRotationDegrees: Int = 0,
-): Pair<Float, Float> {
-    if (container.width <= 0 || container.height <= 0) {
-        return 1f to 1f
-    }
-    val containerRatio = container.width.toFloat() / container.height.toFloat()
-    if ((videoWidth <= 0 || videoHeight <= 0) && mode.targetRatio == null) return 1f to 1f
-    val safePixelRatio = pixelWidthHeightRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
-    val encodedRatio = if (videoWidth > 0 && videoHeight > 0) videoWidth * safePixelRatio / videoHeight else containerRatio
-    val normalizedRotation = ((unappliedRotationDegrees % 360) + 360) % 360
-    val videoRatio = if (normalizedRotation == 90 || normalizedRotation == 270) {
-        1f / encodedRatio
-    } else {
-        encodedRatio
-    }
-    return when (mode) {
-        AspectRatioMode.STRETCH -> 1f to 1f
-        AspectRatioMode.ORIGINAL -> {
-            val rotated = normalizedRotation == 90 || normalizedRotation == 270
-            val width = if (rotated) videoHeight.toFloat() else videoWidth * safePixelRatio
-            val height = if (rotated) videoWidth * safePixelRatio else videoHeight.toFloat()
-            val scale = minOf(1f, container.width / width, container.height / height)
-            (width * scale / container.width) to (height * scale / container.height)
-        }
-        AspectRatioMode.FIT -> if (videoRatio > containerRatio) {
-            1f to (containerRatio / videoRatio)
-        } else {
-            (videoRatio / containerRatio) to 1f
-        }
-        AspectRatioMode.FILL_CROP -> if (videoRatio > containerRatio) {
-            (videoRatio / containerRatio) to 1f
-        } else {
-            1f to (containerRatio / videoRatio)
-        }
-        AspectRatioMode.IMAX_DIGITAL, AspectRatioMode.IMAX_ORIGINAL, AspectRatioMode.CINEMA_21_9 -> {
-            val target = requireNotNull(mode.targetRatio)
-            if (target > containerRatio) 1f to containerRatio / target else target / containerRatio to 1f
         }
     }
 }

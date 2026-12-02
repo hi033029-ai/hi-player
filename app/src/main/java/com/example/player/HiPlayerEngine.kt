@@ -1332,8 +1332,16 @@ class HiPlayerEngine(
         }
         val title = mediaTitle ?: exoPlayer?.currentMediaItem
             ?.takeIf { it.localConfiguration?.uri == uri }?.mediaMetadata?.title?.toString()
+        // Videos carry no cover art: give the background-play card the app-theme
+        // artwork (Android 13+ colors the media card from it). Audio keeps its own art.
+        val metadata = androidx.media3.common.MediaMetadata.Builder().setTitle(title)
+        if (mediaMimeType?.startsWith("audio/") != true) {
+            runCatching { com.example.notifications.MediaArtwork.png(context) }.getOrNull()?.let {
+                metadata.setArtworkData(it, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            }
+        }
         val mediaItemBuilder = MediaItem.Builder().setUri(uri)
-            .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(title).build())
+            .setMediaMetadata(metadata.build())
         if (!mediaMimeType.isNullOrBlank() && mediaMimeType != "video/*" && mediaMimeType != "*/*") {
             // Supplying the known MediaStore MIME type lets Media3 select the
             // right progressive extractor immediately instead of relying only
@@ -2005,13 +2013,17 @@ class HiPlayerEngine(
         val format = outputFormat?.takeIf(::hasKnownVideoColorMetadata) ?: selectedFormat
         // A growing file may briefly publish an empty or incomplete format on retry.
         // New items clear this state in beginVideoItemTransition.
+        val metadataSeenBefore = _isVideoColorMetadataKnown.value
         if (hasKnownVideoColorMetadata(format)) {
             _isHdrContent.value = isHdrVideoFormat(format)
             _isVideoColorMetadataKnown.value = true
         }
         // Files without color tags are SDR; Dolby Vision without an HDR10/HLG base is null.
-        if (format != null && (format.width > 0 || hasKnownVideoColorMetadata(format))) {
-            _videoColor.value = VideoColorSpec.from(format)
+        // A growing download can republish its track without color data on a retry:
+        // keep the colors already known for this item instead of dropping to SDR.
+        if (format != null && (hasKnownVideoColorMetadata(format) || (format.width > 0 && !metadataSeenBefore))) {
+            val spec = VideoColorSpec.from(format)
+            if (spec != _videoColor.value) _videoColor.value = spec
         }
         val geometry = outputFormat?.takeIf { it.width > 0 } ?: selectedFormat
         if (geometry != null && geometry.width > 0) {

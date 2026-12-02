@@ -138,7 +138,9 @@ internal class BrowserMediaControls(private val app: Context, val tab: GeckoSess
         buttons.filter { it.action == 0L }.forEach { playback.addCustomAction(it.command, it.label, it.icon) }
         session.setPlaybackState(playback.build())
         session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "HiBrowser" })
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist).build())
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+            // App-theme artwork: Android 13+ colors the media card from it.
+            .putBitmap(MediaMetadata.METADATA_KEY_ART, com.example.notifications.MediaArtwork.bitmap(app)).build())
         GeckoMediaPlaybackService.instance?.render()
     }
 
@@ -149,6 +151,9 @@ internal class BrowserMediaControls(private val app: Context, val tab: GeckoSess
             .setSmallIcon(R.drawable.hi_player_notification).setContentTitle(title.ifBlank { "HiBrowser" })
             .setContentText(artist).setOnlyAlertOnce(true).setOngoing(playing)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setLargeIcon(com.example.notifications.MediaArtwork.bitmap(service))
+            // Media notifications with a session may be colorized: use the app theme.
+            .setColor(com.example.notifications.NotificationTheme.load(service).surface).setColorized(true)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         builder.setContentIntent(PendingIntent.getActivity(service, 4184, open, flags))

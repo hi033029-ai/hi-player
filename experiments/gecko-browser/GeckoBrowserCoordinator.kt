@@ -240,17 +240,20 @@ internal class GeckoBrowserCoordinator<View : Any>(
     fun stop() { check(!closed); controller.stop() }
     private fun openerOf(id: Int): Int? = tabs.firstOrNull { it.id == id }?.openerId
     private fun popupOpener(): Int? = openerOf(activeId)
-    val canGoBack get() = activeSnapshot.canGoBack || popupOpener() != null
+    /** Back is available while there is page history or another tab to return to. */
+    val canGoBack get() = activeSnapshot.canGoBack || popupOpener() != null || tabs.size > 1
     val canGoForward get() = activeSnapshot.canGoForward || popupForward.containsKey(activeId)
 
     fun back() {
         check(!closed)
         if (activeSnapshot.canGoBack) {
             controller.back()
+        } else if (tabs.size > 1) {
+            // No earlier page in this tab: close it instead of keeping it in the tab
+            // list. The registry returns to the tab that opened it, else the last used.
+            closeTab(activeId)
         } else {
-            val opener = popupOpener() ?: return
-            val child = activeId
-            if (select(opener)) popupForward[opener] = child
+            home()
         }
     }
 

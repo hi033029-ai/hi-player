@@ -215,7 +215,12 @@ class MainActivity : FragmentActivity() {
                 val currentTab = NavTab.valueOf(tabHistory.last())
                 var showBrowserEntry by remember { mutableStateOf(false) }
                 fun navigateTab(tab: NavTab, animateEntry: Boolean = true) {
-                    showBrowserEntry = animateEntry && tab == NavTab.BROWSER && currentTab != tab
+                    // The browser entry animation plays once per install; afterwards the
+                    // browser opens straight onto the saved tab.
+                    val entryPrefs = getSharedPreferences("launch_intro", MODE_PRIVATE)
+                    val firstBrowserEntry = !entryPrefs.getBoolean("browser_entry_shown", false)
+                    showBrowserEntry = animateEntry && firstBrowserEntry && tab == NavTab.BROWSER && currentTab != tab
+                    if (showBrowserEntry) entryPrefs.edit().putBoolean("browser_entry_shown", true).apply()
                     tabHistory = ArrayList(com.example.ui.navigation.TabHistory.open(tabHistory, tab.name))
                 }
                 fun backToPreviousTab() {

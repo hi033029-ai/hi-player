@@ -546,6 +546,7 @@ internal fun HiBrowserTabSwitcher(
 ) {
     val palette = LocalHiPalette.current
     var privateMode by remember { mutableStateOf(startPrivate) }
+    var confirmCloseAll by remember { mutableStateOf(false) }
     val shown = tabs.filter { it.privateTab == privateMode }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
@@ -613,8 +614,11 @@ internal fun HiBrowserTabSwitcher(
                 modifier = Modifier.fillMaxWidth().background(palette.surface).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { onCloseAll(privateMode) }, enabled = shown.isNotEmpty()) {
-                    Icon(Icons.Default.ClearAll, contentDescription = "Close all tabs", tint = if (shown.isEmpty()) palette.textTertiary else palette.textPrimary)
+                TextButton(onClick = { confirmCloseAll = true }, enabled = shown.isNotEmpty()) {
+                    Icon(Icons.Default.ClearAll, contentDescription = null,
+                        tint = if (shown.isEmpty()) palette.textTertiary else palette.textPrimary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Close all", color = if (shown.isEmpty()) palette.textTertiary else palette.textPrimary)
                 }
                 Spacer(Modifier.weight(1f))
                 Box(
@@ -632,6 +636,19 @@ internal fun HiBrowserTabSwitcher(
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
         }
+    }
+    // Composed after the switcher so it opens above it.
+    if (confirmCloseAll) {
+        val count = shown.size
+        AlertDialog(
+            onDismissRequest = { confirmCloseAll = false },
+            title = { Text(if (privateMode) "Close all private tabs?" else "Close all tabs?") },
+            text = { Text(if (count == 1) "1 tab will be closed." else "$count tabs will be closed.") },
+            confirmButton = {
+                TextButton(onClick = { confirmCloseAll = false; onCloseAll(privateMode) }) { Text("Close all") }
+            },
+            dismissButton = { TextButton(onClick = { confirmCloseAll = false }) { Text("Cancel") } },
+        )
     }
 }
 
