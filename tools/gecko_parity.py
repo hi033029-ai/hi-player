@@ -65,7 +65,10 @@ def augment_parity(result):
                                 com.example.ui.screens.isYoutubeHost(pageHost)))
                             .put("skipSpeed", site?.skipSpeed ?: 30)
                             .put("autoContinue", site?.autoContinue ?: true)
-                            .put("pageSkipper", prefs.pageSkipper && !authPage && !BuildConfig.PLAY_STORE_BUILD)
+                            // Countdown skipping is on in every build; Play builds leave YouTube alone.
+                            .put("pageSkipper", prefs.pageSkipper && !authPage && !(BuildConfig.PLAY_STORE_BUILD &&
+                                com.example.ui.screens.isYoutubeHost(pageHost)))
+                            .put("pageSkipperPref", prefs.pageSkipper)
                     }''', 'per-site helper configuration')
     key = 'main/compatibility/Patched_GeckoBrowserChrome.kt'
     result[key] = replace_once(result[key], 'import androidx.compose.material.icons.Icons', '''import android.content.Intent

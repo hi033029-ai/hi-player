@@ -95,7 +95,7 @@ internal fun GeckoPageToolsSheet(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Compatible page helpers", Modifier.weight(1f))
-                Switch(checked = helper && !BuildConfig.PLAY_STORE_BUILD, enabled = !BuildConfig.PLAY_STORE_BUILD,
+                Switch(checked = helper,
                     onCheckedChange = {
                         settings.changePageSkipper(it)
                         helper = settings.pageSkipper

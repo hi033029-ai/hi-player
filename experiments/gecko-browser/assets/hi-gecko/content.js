@@ -17,7 +17,7 @@
       };
       if (document.documentElement) apply(); else document.addEventListener("DOMContentLoaded",apply,{once:true});
     }
-    browser.runtime.sendMessage({kind:"helpers",adBlock:!mobileVideoSite && !!(settings && settings.adBlock),pageSkipper:!mobileVideoSite && !!(settings && settings.pageSkipper),skipSpeed:settings && settings.skipSpeed,autoContinue:!(settings && settings.autoContinue === false),skipperPref:!!(settings && settings.pageSkipper)})
+    browser.runtime.sendMessage({kind:"helpers",adBlock:!mobileVideoSite && !!(settings && settings.adBlock),pageSkipper:!mobileVideoSite && !!(settings && settings.pageSkipper),skipSpeed:settings && settings.skipSpeed,autoContinue:!(settings && settings.autoContinue === false),skipperPref:!!(settings && (settings.pageSkipperPref ?? settings.pageSkipper))})
       .then(applied => helperResult(applied === true), () => helperResult(false));
   }).catch(() => helperResult(false));
   let refreshModes = () => {};

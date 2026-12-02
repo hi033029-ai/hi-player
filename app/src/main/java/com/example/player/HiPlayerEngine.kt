@@ -342,6 +342,33 @@ class HiPlayerEngine(
         applyVideoGrade()
     }
 
+    /** Device and stream facts that decide how a picture mode reaches the screen. */
+    fun pictureDiagnostics(activity: android.app.Activity?): String {
+        val player = exoPlayer
+        val format = player?.videoFormat
+        fun gl(check: () -> Boolean) = try { check().toString() } catch (error: Exception) { "error " + error.javaClass.simpleName }
+        val display = activity?.let { act ->
+            runCatching {
+                @Suppress("DEPRECATION") val d = act.windowManager.defaultDisplay
+                val types = d.hdrCapabilities?.supportedHdrTypes?.joinToString(",") ?: "none"
+                val mode = if (android.os.Build.VERSION.SDK_INT >= 26) act.window.colorMode.toString() else "n/a"
+                "hdrTypes=$types windowColorMode=$mode wideGamut=${if (android.os.Build.VERSION.SDK_INT >= 26) d.isWideColorGamut else false}"
+            }.getOrDefault("unavailable")
+        } ?: "no activity"
+        return buildString {
+            appendLine("HiOne picture info ${com.example.BuildConfig.VERSION_NAME}")
+            appendLine("device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} sdk=${android.os.Build.VERSION.SDK_INT}")
+            appendLine("media3=${androidx.media3.common.MediaLibraryInfo.VERSION} backend=${if (_usesVlc.value) "vlc" else "media3"}")
+            appendLine("display: $display")
+            appendLine("glPq=${gl { androidx.media3.common.util.GlUtil.isBt2020PqExtensionSupported() }} glHlg=${gl { androidx.media3.common.util.GlUtil.isBt2020HlgExtensionSupported() }}")
+            appendLine("mime=${format?.sampleMimeType} codecs=${format?.codecs} size=${format?.width}x${format?.height}")
+            appendLine("colorInfo=${format?.colorInfo} dataSpaceValid=${format?.colorInfo?.isDataSpaceValid}")
+            appendLine("hdrContent=${_isHdrContent.value} preset=${_hdrColorPreset.value.name} enhance=${_hdrEnhanceActive.value} effects=$videoEffectsInitialized")
+            appendLine("codecOutput=$lastCodecOutputColor")
+            append("playerError=${_playerError.value != null}")
+        }
+    }
+
     private fun applyVideoGrade(allowRebuild: Boolean = true) {
         val preset = _hdrColorPreset.value.takeIf { shouldApplyColorPreset(it, _hdrEnhanceActive.value) }
         if (preset != null && _usesVlc.value) {

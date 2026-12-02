@@ -76,6 +76,9 @@ object MediaScanner {
                     val id = cursor.getLong(idCol)
                     val dataPath = if (dataCol != -1) cursor.getString(dataCol) ?: "" else ""
                     val rawDisplayName = cursor.getString(nameCol).orEmpty()
+                    // Files another app moved to the trash keep a MediaStore row on some
+                    // phones; they are deleted media, not library items.
+                    if (PendingDownloadFormat.isTrashed(rawDisplayName) || PendingDownloadFormat.isTrashed(dataPath)) continue
                     val name = PendingDownloadFormat.displayName(rawDisplayName, dataPath)
                     val duration = cursor.getLong(durationCol)
                     val size = cursor.getLong(sizeCol)
@@ -244,6 +247,7 @@ object MediaScanner {
         return candidates.asSequence()
             .flatMap { directory -> directory.walkTopDown().maxDepth(4) }
             .filter(File::isFile)
+            .filterNot { PendingDownloadFormat.isTrashed(it.name) }
             .filter { file -> file.extension.lowercase(Locale.ROOT) in PendingDownloadFormat.videoExtensions }
             .filterNot { file -> PendingDownloadFormat.isPending(file.name) || file.absolutePath in indexedPaths }
             .map(::toMessengerVideoItem)
@@ -320,6 +324,7 @@ object MediaScanner {
             candidates.asSequence()
                 .flatMap { it.walkTopDown().maxDepth(3) }
                 .filter(File::isFile)
+                .filterNot { PendingDownloadFormat.isTrashed(it.name) }
                 .mapNotNull { file ->
                     if (!PendingDownloadFormat.isPending(file.name)) return@mapNotNull null
                     val originalName = PendingDownloadFormat.originalName(file.name)
@@ -380,6 +385,7 @@ object MediaScanner {
             candidates.asSequence()
                 .flatMap { it.walkTopDown().maxDepth(3) }
                 .filter(File::isFile)
+                .filterNot { PendingDownloadFormat.isTrashed(it.name) }
                 .mapNotNull { file ->
                     if (PendingDownloadFormat.isPending(file.name)) return@mapNotNull null
                     // A MediaStore row is already watching this path above. Do

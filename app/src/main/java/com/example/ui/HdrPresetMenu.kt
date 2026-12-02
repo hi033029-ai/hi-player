@@ -76,6 +76,7 @@ fun HdrPresetMenu(
     modifier: Modifier = Modifier,
     onUserInteraction: () -> Unit = {},
     onAdjustingChange: (Boolean) -> Unit = {},
+    onCopyDiagnostics: (() -> Unit)? = null,
 ) {
     if (!visible) return
       DisposableEffect(Unit) { onDispose { onAdjustingChange(false) } }
@@ -287,6 +288,14 @@ fun HdrPresetMenu(
                         selected = selected.name == ColorPresets.CUSTOM.name,
                         testTag = "hdr_preset_customize",
                         onClick = { onUserInteraction(); onCustomize() },
+                    )
+                }
+                if (onCopyDiagnostics != null) item(key = "copy_picture_info") {
+                    HdrPresetOption(
+                        title = "Copy info",
+                        selected = false,
+                        testTag = "hdr_copy_picture_info",
+                        onClick = { onUserInteraction(); onCopyDiagnostics() },
                     )
                 }
             }

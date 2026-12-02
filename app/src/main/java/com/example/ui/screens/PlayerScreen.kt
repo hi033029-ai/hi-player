@@ -1038,6 +1038,18 @@ fun PlayerScreen(
             colorSaturations = colourBands.mapValues { it.value?.saturation ?: 1f },
             enhancementActive = applyColorPresetToVideo,
             onToggleEnhancement = { changePicture(!applyColorPresetToVideo, playerViewModel::togglePictureEnhancement) },
+            onCopyDiagnostics = {
+                // Picture/HDR facts only: no file names, paths or account data.
+                val act = activity
+                val text = playerViewModel.engine.pictureDiagnostics(act)
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                val copied = runCatching {
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("HiOne picture info", text)); true
+                }.getOrDefault(false)
+                android.widget.Toast.makeText(context, if (copied) "Picture info copied" else "Could not copy picture info",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            },
             onColorSelected = {
                 selectedHdrColor = it
                 // Selecting a swatch only selects its controls. It must not tint the

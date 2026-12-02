@@ -35,6 +35,8 @@ internal object AudioMediaScanner {
                     val albumId = number(MediaStore.Audio.Media.ALBUM_ID, -1)
                     val path = text(MediaStore.Audio.Media.DATA)
                     val displayName = text(MediaStore.Audio.Media.DISPLAY_NAME, File(path).nameWithoutExtension.ifBlank { "Audio Track $id" })
+                    if (com.example.model.PendingDownloadFormat.isTrashed(displayName) ||
+                        com.example.model.PendingDownloadFormat.isTrashed(path)) continue
                     tracks += AudioItem(
                         id = id, uri = ContentUris.withAppendedId(queryUri, id),
                         title = text(MediaStore.Audio.Media.TITLE, displayName),

@@ -27,6 +27,11 @@ object PendingDownloadFormat {
         return suffixes.firstOrNull(lowerName::endsWith)
     }
 
+    private val trashedMarker = Regex("^\\.trashed-[0-9]+-", RegexOption.IGNORE_CASE)
+
+    /** Android's trash renames a file to ".trashed-<expiry>-name"; it is deleted media. */
+    fun isTrashed(name: String): Boolean = trashedMarker.containsMatchIn(name.substringAfterLast('/'))
+
     fun isPending(name: String): Boolean = suffixFor(name) != null || leadingPendingMarker.containsMatchIn(name)
 
     fun originalName(name: String): String {
