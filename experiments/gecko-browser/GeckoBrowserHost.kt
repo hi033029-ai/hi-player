@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.example.ui.screens.HiBrowserStore
-import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
@@ -40,7 +39,6 @@ internal fun createGeckoBrowserCoordinator(
                   openerPage: String = "", approvedInitialTarget: String? = null): GeckoManagedTab {
         lateinit var owned: GeckoManagedTab
         
-        var initialApproval = approvedInitialTarget
         var selectedOrigin = openerPage
         var promptTicket: Triple<String, String, Long>? = null
         var lastOpenedAt = -2000L
@@ -128,32 +126,28 @@ internal fun createGeckoBrowserCoordinator(
             },
             approveChildNavigation = review@{ target, gesture ->
                 if (target == "about:blank" || target.isEmpty()) return@review null
-                if (openerPage.isEmpty()) return@review if (explicitDocumentBlock(target)) GeckoResult.deny() else null
+                if (openerPage.isEmpty()) {
+                    // A regular tab: block explicit site rules, and stop scripts from
+                    // hijacking the page to a filtered ad host. A tapped link still opens.
+                    val current = coordinator.snapshots[tab.id]?.url.orEmpty()
+                    val hijack = !gesture && store.popupBlock && current.isNotEmpty() && advertising(target, current)
+                    return@review if (explicitDocumentBlock(target) || hijack) GeckoResult.deny() else null
+                }
                 fun closeChild() {
                     Handler(Looper.getMainLooper()).post {
                         if (coordinator.isPopupSession(tab.id, owned)) coordinator.closeTab(tab.id)
                     }
                 }
-                val direct = initialApproval == target
-                initialApproval = null
                 if (advertising(target, selectedOrigin)) {
                     closeChild()
                     return@review GeckoResult.deny()
                 }
-                if (direct || gesture || !store.popupBlock || GeckoPopupPolicy.isChallenge(target) ||
-                    GeckoPopupPolicy.allowsAutomaticHop(selectedOrigin, target)) {
-                    selectedOrigin = target
-                    return@review null
-                }
-                val reviewer = coordinator.pendingPopupOpener(tab.id) ?: tab.id
-                val result = GeckoResult<AllowOrDeny>()
-                requestPopupReview(reviewer, target, "Review cross-site redirect") { approved ->
-                    val current = coordinator.isPopupSession(tab.id, owned)
-                    if (approved && current) selectedOrigin = target
-                    result.complete(if (approved && current) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
-                    if (!approved && current) closeChild()
-                }
-                result
+                // This tab already passed the tap/popup gate, and every hop above is
+                // checked against the ad filters. Download hosts (HubCloud, HubDrive and
+                // similar) chain several cross-site script redirects; asking about each
+                // hop showed a notice and closed the tab when it timed out.
+                selectedOrigin = target
+                null
             },
             onCloseRequested = {
                 if (coordinator.isPopup(tab.id)) coordinator.closeTab(tab.id) else onCloseRequested(tab.id)

@@ -51,4 +51,10 @@ class GeckoPopupPolicyTest {
         org.junit.Assert.assertFalse(GeckoPopupPolicy.allowsAutomaticHop(file, "https://drive.google.com.example/ad"))
         org.junit.Assert.assertFalse(GeckoPopupPolicy.allowsAutomaticHop(file, "https://other.example/offer"))
     }
+    @Test fun cloudflareChallengeAddressesAreNeverFiltered() {
+        assertTrue(GeckoPopupPolicy.isChallenge("https://site.example/page?__cf_chl_rt_tk=abc"))
+        assertTrue(GeckoPopupPolicy.isChallenge("https://site.example/cdn-cgi/challenge-platform/h/b"))
+        assertTrue(GeckoPopupPolicy.isChallenge("https://challenges.cloudflare.com/turnstile/v0/api.js"))
+        assertFalse(GeckoPopupPolicy.isChallenge("https://ads.example/pop?id=1"))
+    }
 }

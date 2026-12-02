@@ -222,9 +222,13 @@ fun PlayerScreen(
     DisposableEffect(hdrColorModeManager) {
         onDispose { hdrColorModeManager?.release() }
     }
-    LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled) {
+    val gradedOutputHdr by playerViewModel.engine.gradedOutputHdr.collectAsState()
+    LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled,
+        applyColorPresetToVideo, gradedOutputHdr) {
         hdrColorModeManager?.update(
-            hdr = !usingVlc && isHdrContent,
+            // A preset on a device that cannot output graded HDR gets SDR frames from
+            // Media3. Keeping the window in HDR mode then dims them below Original.
+            hdr = !usingVlc && isHdrContent && (!applyColorPresetToVideo || gradedOutputHdr),
             wideGamut = !usingVlc && colorMetadataKnown && wideColorGamutEnabled,
         )
     }

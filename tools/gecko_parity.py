@@ -59,7 +59,10 @@ def augment_parity(result):
                         val protectionEnabled = enabled && !authPage && !BrowserAdvancedRules.paused(pageHost)
                         val css = HiBrowserFilterEngine.cosmeticCss(pageHost, protectionEnabled)
                         JSONObject().put("css", css.takeIf { it.length <= 300_000 } ?: "")
-                            .put("adBlock", protectionEnabled && !BuildConfig.PLAY_STORE_BUILD)
+                            // The ad shield removes invisible click-hijack links that open ad tabs.
+                            // Play builds skip only YouTube, matching the existing YouTube guard.
+                            .put("adBlock", protectionEnabled && !(BuildConfig.PLAY_STORE_BUILD &&
+                                com.example.ui.screens.isYoutubeHost(pageHost)))
                             .put("skipSpeed", site?.skipSpeed ?: 30)
                             .put("autoContinue", site?.autoContinue ?: true)
                             .put("pageSkipper", prefs.pageSkipper && !authPage && !BuildConfig.PLAY_STORE_BUILD)

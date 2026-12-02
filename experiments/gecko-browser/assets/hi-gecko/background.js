@@ -10,7 +10,8 @@ const requestPage = details => {
 function isChallengeUrl(value) {
   try {
     const url = new URL(value);
-    return url.hostname === "challenges.cloudflare.com" || url.hostname.includes("turnstile") || url.pathname.includes("/cdn-cgi/");
+    return url.hostname === "challenges.cloudflare.com" || url.hostname.includes("turnstile") ||
+      url.pathname.includes("/cdn-cgi/") || url.search.includes("__cf_chl_");
   } catch (_) { return false; }
 }
 let pendingFilters = 0;
@@ -34,8 +35,31 @@ function filterRequest(details) {
 }
 browser.webRequest.onHeadersReceived.addListener(filterRequest,
   {urls:["http://*/*","https://*/*"]},["blocking"]);
+// The countdown timer hook replaces window.setTimeout before page scripts run.
+// Cloudflare's check treats that as tampering, so only install it while the
+// page skipper is on. The choice is kept so the first page after a restart matches.
+const EARLY_TIMERS = "hi-early-timers";
+let earlyTimersWanted = null;
+async function syncEarlyTimers(wanted) {
+  if (earlyTimersWanted === wanted) return;
+  earlyTimersWanted = wanted;
+  try {
+    const registered = (await browser.scripting.getRegisteredContentScripts({ids:[EARLY_TIMERS]})).length > 0;
+    if (wanted && !registered) await browser.scripting.registerContentScripts([{id:EARLY_TIMERS,
+      matches:["http://*/*","https://*/*"], excludeMatches:["*://*.tiktok.com/*"], js:["early-timers.js"],
+      allFrames:false, runAt:"document_start", world:"MAIN", persistAcrossSessions:false}]);
+    if (!wanted && registered) await browser.scripting.unregisterContentScripts({ids:[EARLY_TIMERS]});
+    await browser.storage.local.set({pageSkipper:wanted});
+  } catch (error) {
+    earlyTimersWanted = null;
+    console.warn("Hi Browser: page skipper timer hook update failed", error && error.name);
+  }
+}
+browser.storage.local.get("pageSkipper").then(saved => syncEarlyTimers(saved.pageSkipper === true),
+  () => syncEarlyTimers(false));
 browser.runtime.onMessage.addListener(async (message, sender) => {
   if (sender.id !== browser.runtime.id || !sender.tab || message.kind !== "helpers") return false;
+  if (typeof message.skipperPref === "boolean") syncEarlyTimers(message.skipperPref);
   const files = [];
   if (message.adBlock === true) files.push("hibrowser_adblock.js");
   if (message.pageSkipper === true) files.push("hibrowser_page_skipper.js");

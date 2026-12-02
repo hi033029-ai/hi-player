@@ -16,11 +16,13 @@ import androidx.media3.effect.GlShaderProgram
  * Never feed this shader a PQ-coded external OES texture or enable an SDR VLC filter.
  */
 @UnstableApi
-class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f) : GlEffect {
+class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappedHdr: Boolean = false) : GlEffect {
     // The UI publishes immutable settings; each GL frame sees a single complete grade.
-    private data class Grade(val preset: ColorPreset, val gain: Float)
-    @Volatile private var current = Grade(initial, initialGain)
-    internal fun update(preset: ColorPreset, gain: Float = 1f) { current = Grade(preset, gain) }
+    private data class Grade(val preset: ColorPreset, val gain: Float, val toneMappedHdr: Boolean)
+    @Volatile private var current = Grade(initial, initialGain, toneMappedHdr)
+    internal fun update(preset: ColorPreset, gain: Float = 1f, toneMappedHdr: Boolean = false) {
+        current = Grade(preset, gain, toneMappedHdr)
+    }
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Shader(useHdr) { current }
 
@@ -45,7 +47,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f) : GlEffec
                 program.use()
                 program.setSamplerTexIdUniform("uTexture", inputTexId, 0)
                 if (grade !== lastGrade) {
-                    applyPreset(grade.preset)
+                    applyPreset(grade.preset, grade.toneMappedHdr)
                     program.setFloatUniform("uSoftwareGain", grade.gain)
                     lastGrade = grade
                 }
@@ -55,7 +57,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f) : GlEffec
             } catch (error: GlUtil.GlException) { throw VideoFrameProcessingException(error) }
         }
 
-        private fun applyPreset(preset: ColorPreset) {
+        private fun applyPreset(preset: ColorPreset, toneMappedHdr: Boolean) {
             program.setFloatsUniform("uGain", floatArrayOf(preset.red, preset.green, preset.blue))
             program.setFloatUniform("uBrightness", preset.brightness)
             program.setFloatUniform("uContrast", preset.contrast)
@@ -65,7 +67,9 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f) : GlEffec
                 "uHdrMidtoneLift",
                 when {
                     preset.isIdentityTransform() -> 1f
-                    hdr -> GRADED_HDR_MIDTONE_LIFT
+                    // An HDR stream that Media3 tone-mapped to SDR comes in darker
+                    // than native HDR output; give it the same lift as HDR output.
+                    hdr || toneMappedHdr -> GRADED_HDR_MIDTONE_LIFT
                     preset in ColorPresets.ALL -> GRADED_SDR_MIDTONE_LIFT
                     else -> 1f
                 },

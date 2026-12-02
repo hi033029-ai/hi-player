@@ -139,7 +139,7 @@ internal class GeckoTabEngine(
                             WindowGesture(snapshot.url, request.uri.ifEmpty { "about:blank" }, android.os.SystemClock.elapsedRealtime())
                         else null
                     }
-                    return if (newWindow) GeckoResult.allow() else approveChildNavigation(request.uri, !request.isRedirect && request.hasUserGesture) ?: GeckoResult.allow()
+                    return if (newWindow) GeckoResult.allow() else approveChildNavigation(request.uri, request.isDirectNavigation || (!request.isRedirect && request.hasUserGesture)) ?: GeckoResult.allow()
                 }
                 if (!newWindow) {
                     userRequestedStop = true

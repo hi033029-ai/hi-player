@@ -309,6 +309,10 @@ class HiPlayerEngine(
     private val _isVideoColorMetadataKnown = MutableStateFlow(false)
     val isVideoColorMetadataKnown = _isVideoColorMetadataKnown.asStateFlow()
 
+    /** True when a picture preset on this HDR stream still reaches the display as HDR. */
+    private val _gradedOutputHdr = MutableStateFlow(false)
+    val gradedOutputHdr = _gradedOutputHdr.asStateFlow()
+
     /** True when the selected video stream is UHD 4K or larger. */
     private val _is4kContent = MutableStateFlow(false)
     val is4kContent = _is4kContent.asStateFlow()
@@ -334,6 +338,7 @@ class HiPlayerEngine(
     fun beginVideoItemTransition() {
         _isHdrContent.value = false
         _isVideoColorMetadataKnown.value = false
+        _gradedOutputHdr.value = false
         _is4kContent.value = false
     }
 
@@ -342,7 +347,7 @@ class HiPlayerEngine(
         applyVideoGrade()
     }
 
-    private fun applyVideoGrade(allowRebuild: Boolean = true) {
+    private fun applyVideoGrade(allowRebuild: Boolean = true, force: Boolean = false) {
         val preset = _hdrColorPreset.value.takeIf { shouldApplyColorPreset(it, _hdrEnhanceActive.value) }
         if (preset != null && _usesVlc.value) {
             val uri = vlcActiveUri ?: return
@@ -400,7 +405,7 @@ class HiPlayerEngine(
             } finally { rebuildingGradePipeline = false }
             return
         }
-        if (preset != null && appliedPreset != preset) {
+        if (preset != null && (force || appliedPreset != preset)) {
             // Configure the renderer that will actually receive the effect. Disabling
             // tunneling on the outgoing player can restart its decoder during release.
             trackSelector?.takeIf { it.parameters.tunnelingEnabled }?.let { selector ->
@@ -408,9 +413,9 @@ class HiPlayerEngine(
             }
             val effect = liveGrade
             if (effect == null) {
-                liveGrade = ColorPresetEffect(preset).also { player.setVideoEffects(listOf(it)) }
+                liveGrade = ColorPresetEffect(preset, toneMappedHdr = toneMappedHdrSource()).also { player.setVideoEffects(listOf(it)) }
             } else {
-                effect.update(preset)
+                effect.update(preset, toneMappedHdr = toneMappedHdrSource())
             }
             if (!player.playWhenReady && !redrawScheduled) {
                 redrawScheduled = true
@@ -421,6 +426,9 @@ class HiPlayerEngine(
         }
         // Do not call setVideoEffects(emptyList()) on a direct-output renderer.
     }
+
+    /** An HDR source that Media3 converts to SDR before the preset shader runs. */
+    private fun toneMappedHdrSource(): Boolean = _isHdrContent.value && !_gradedOutputHdr.value
 
     fun setAudioDelay(ms: Long) {
         // NOTE: this updates the reported delay value so the slider/UI is no
@@ -1234,6 +1242,7 @@ class HiPlayerEngine(
                 _availableSubtitleTracks.value = emptyList()
                 _isHdrContent.value = false
                 _isVideoColorMetadataKnown.value = false
+                _gradedOutputHdr.value = false
                 try {
                     backend.setSpeed(_playbackSpeed.value)
                     backend.setMuted(rememberedMuted, _volumeBoostPercent.value)
@@ -1983,6 +1992,12 @@ class HiPlayerEngine(
         if (hasKnownVideoColorMetadata(format)) {
             _isHdrContent.value = isHdrVideoFormat(format)
             _isVideoColorMetadataKnown.value = true
+            val keepsHdr = _isHdrContent.value && gradedOutputKeepsHdr(format)
+            if (_gradedOutputHdr.value != keepsHdr) {
+                _gradedOutputHdr.value = keepsHdr
+                // Media3 tone-maps this stream when graded; refresh the lift for it.
+                if (appliedPreset != null && liveGrade != null && !_usesVlc.value) applyVideoGrade(allowRebuild = false, force = true)
+            }
         }
         val geometry = outputFormat?.takeIf { it.width > 0 } ?: selectedFormat
         if (geometry != null && geometry.width > 0) {

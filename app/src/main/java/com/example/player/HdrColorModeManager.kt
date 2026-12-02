@@ -10,8 +10,11 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.util.Log
+import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
+import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.UnstableApi
 
 internal fun isDolbyVisionFormat(format: Format?): Boolean {
@@ -26,6 +29,36 @@ internal fun isDolbyVisionFormat(format: Format?): Boolean {
 
 internal fun isHdrVideoFormat(format: Format?): Boolean =
     format != null && (ColorInfo.isTransferHdr(format.colorInfo) || isDolbyVisionFormat(format))
+
+private val gradedHdrOutputSupport = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+
+/**
+ * Whether Media3 keeps an HDR signal after a picture preset (video effect) is installed.
+ * It tone-maps to SDR when the stream has no valid color data or the device's GL driver
+ * cannot write this transfer (BT.2020 PQ/HLG EGL extensions). This mirrors Media3's own
+ * output choice so the window is not left in HDR mode for SDR frames, which the display
+ * dims and which made every preset look darker than Original.
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal fun gradedOutputKeepsHdr(format: Format?): Boolean {
+    val color = format?.colorInfo ?: return false
+    if (!color.isDataSpaceValid || !ColorInfo.isTransferHdr(color)) return false
+    val hlgAsPq = color.colorTransfer == C.COLOR_TRANSFER_HLG && Build.VERSION.SDK_INT < 34
+    val key = if (hlgAsPq) -color.colorTransfer else color.colorTransfer
+    return gradedHdrOutputSupport.getOrPut(key) {
+        try {
+            when (color.colorTransfer) {
+                C.COLOR_TRANSFER_ST2084 -> GlUtil.isBt2020PqExtensionSupported()
+                C.COLOR_TRANSFER_HLG -> (hlgAsPq && GlUtil.isBt2020PqExtensionSupported()) ||
+                    GlUtil.isBt2020HlgExtensionSupported()
+                else -> false
+            }
+        } catch (error: Exception) {
+            Log.w("HiPlayerColor", "HDR output check failed: " + error.javaClass.simpleName)
+            false
+        }
+    }
+}
 
 internal fun hasKnownVideoColorMetadata(format: Format?): Boolean =
     format != null && ((format.colorInfo?.colorTransfer ?: Format.NO_VALUE) != Format.NO_VALUE || isDolbyVisionFormat(format))

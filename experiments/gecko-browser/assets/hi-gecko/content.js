@@ -1,6 +1,7 @@
 "use strict";
 (() => {
-  if (location.hostname === "challenges.cloudflare.com" || location.hostname.includes("turnstile") || location.pathname.includes("/cdn-cgi/")) return;
+  if (location.hostname === "challenges.cloudflare.com" || location.hostname.includes("turnstile") ||
+    location.pathname.includes("/cdn-cgi/") || location.search.includes("__cf_chl_")) return;
   if (document.contentType && document.contentType.toLowerCase() !== "text/html") return;
   const send = value => browser.runtime.sendNativeMessage("hi_player", value).then(response =>
     typeof response === "string" ? JSON.parse(response) : response);
@@ -16,7 +17,7 @@
       };
       if (document.documentElement) apply(); else document.addEventListener("DOMContentLoaded",apply,{once:true});
     }
-    browser.runtime.sendMessage({kind:"helpers",adBlock:!mobileVideoSite && !!(settings && settings.adBlock),pageSkipper:!mobileVideoSite && !!(settings && settings.pageSkipper),skipSpeed:settings && settings.skipSpeed,autoContinue:!(settings && settings.autoContinue === false)})
+    browser.runtime.sendMessage({kind:"helpers",adBlock:!mobileVideoSite && !!(settings && settings.adBlock),pageSkipper:!mobileVideoSite && !!(settings && settings.pageSkipper),skipSpeed:settings && settings.skipSpeed,autoContinue:!(settings && settings.autoContinue === false),skipperPref:!!(settings && settings.pageSkipper)})
       .then(applied => helperResult(applied === true), () => helperResult(false));
   }).catch(() => helperResult(false));
   let refreshModes = () => {};

@@ -5,7 +5,8 @@ internal object GeckoPopupPolicy {
     fun isChallenge(value: String): Boolean = runCatching {
         val uri = java.net.URI(value)
         uri.scheme in setOf("http", "https") && (uri.host.equals("challenges.cloudflare.com", true) ||
-            uri.host.orEmpty().contains("turnstile", true) || uri.path.orEmpty().contains("/cdn-cgi/"))
+            uri.host.orEmpty().contains("turnstile", true) || uri.path.orEmpty().contains("/cdn-cgi/") ||
+            uri.rawQuery.orEmpty().contains("__cf_chl_"))
     }.getOrDefault(false)
 
     fun allows(blockPopups: Boolean, hasUserGesture: Boolean, destinationBlockedByProtection: Boolean): Boolean =

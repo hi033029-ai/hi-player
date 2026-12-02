@@ -1,13 +1,41 @@
 {
   "manifest_version": 3,
   "name": "HiBrowser local protection and media bridge",
-  "version": "1.0.141",
-  "browser_specific_settings": {"gecko": {"id": "hi-browser@hi-player.local"}},
-  "permissions": ["webRequest", "webRequestBlocking", "nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "scripting"],
-  "host_permissions": ["http://*/*", "https://*/*"],
-  "background": {"scripts": ["background.js"]},
+  "version": "1.0.142",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "hi-browser@hi-player.local"
+    }
+  },
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
   "content_scripts": [
-    {"matches": ["http://*/*", "https://*/*"], "exclude_matches": ["*://*.tiktok.com/*"], "js": ["early-timers.js"], "all_frames": false, "run_at": "document_start", "world": "MAIN"},
-    {"matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "all_frames": true, "run_at": "document_start"}
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
   ]
 }

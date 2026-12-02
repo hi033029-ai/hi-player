@@ -1,6 +1,7 @@
 "use strict";
 (() => {
-  if (location.hostname === "challenges.cloudflare.com" || location.hostname.includes("turnstile") || location.pathname.includes("/cdn-cgi/")) return;
+  if (location.hostname === "challenges.cloudflare.com" || location.hostname.includes("turnstile") ||
+    location.pathname.includes("/cdn-cgi/") || location.search.includes("__cf_chl_")) return;
   if (window.top !== window || window.__hiEarlyTimers) return;
   const st = window.setTimeout, si = window.setInterval, ct = window.clearTimeout, ci = window.clearInterval;
   const now = Date.now.bind(Date), pending = new Map();
@@ -52,4 +53,15 @@
   };
   Object.defineProperty(window,"__hiEarlyTimers",{value:journal,configurable:true});
   st.call(window, () => { if (!adopted) journal.disable(); },15000);
+  // A Cloudflare check page loads its platform script or options before the
+  // page skipper could adopt the hook. Restore the native timers first.
+  const challenge = node => node.nodeName === "SCRIPT" &&
+    (/\/cdn-cgi\/challenge-platform\//.test(node.src || "") || /_cf_chl_opt/.test(node.textContent || ""));
+  const watcher = new MutationObserver(records => {
+    if (records.some(record => Array.from(record.addedNodes).some(challenge))) {
+      watcher.disconnect(); adopted = false; journal.disable();
+    }
+  });
+  watcher.observe(document, {childList:true, subtree:true});
+  st.call(window, () => watcher.disconnect(), 15000);
 })();
