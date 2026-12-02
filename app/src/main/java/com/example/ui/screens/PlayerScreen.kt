@@ -222,9 +222,28 @@ fun PlayerScreen(
     DisposableEffect(hdrColorModeManager) {
         onDispose { hdrColorModeManager?.release() }
     }
-    LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled) {
+    // Picture modes and brightness boost run on HiOne's own GL pipeline.
+    val pictureGrade by playerViewModel.engine.pictureGrade.collectAsState()
+    val videoColor by playerViewModel.engine.videoColor.collectAsState()
+    val gradedPipeline = !usingVlc && pictureGrade != null && videoColor != null
+    val pipelineWantsHdr = remember(activity, videoColor?.isHdr) {
+        videoColor?.isHdr == true && com.example.player.HdrOutputSupport.canOutputHdr(activity)
+    }
+    var pipelineOutputHdr by remember(currentVideo?.uri) { mutableStateOf(false) }
+    LaunchedEffect(currentVideo?.uri, pictureGrade != null, videoColor == null, colorMetadataKnown, usingVlc) {
+        // Dolby Vision without an HDR10/HLG base needs the phone's own processing.
+        if (!usingVlc && pictureGrade != null && colorMetadataKnown && videoColor == null && isHdrContent) {
+            android.widget.Toast.makeText(context, "This Dolby Vision video keeps its original picture",
+                android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled,
+        gradedPipeline, pipelineOutputHdr) {
         hdrColorModeManager?.update(
-            hdr = !usingVlc && isHdrContent,
+            // The pipeline's SDR output must not sit in an HDR window: the screen
+            // would dim it. Its PQ output keeps the HDR window like direct output.
+            hdr = !usingVlc && isHdrContent && (!gradedPipeline || pipelineOutputHdr),
             wideGamut = !usingVlc && colorMetadataKnown && wideColorGamutEnabled,
         )
     }
@@ -695,31 +714,40 @@ fun PlayerScreen(
         }
         // A GL output buffer has one source aspect. Resize its native view on screen
         // without renegotiating decoder buffers for each tap, including while paused.
-        val buffer = if (applyColorPresetToVideo && !usingVlc && sourceWidth > 0 && sourceHeight > 0 &&
-            containerSize.width > 0 && containerSize.height > 0) {
-            val fit = geometry(AspectRatioMode.FIT)
-            IntSize((containerSize.width * fit.first).roundToInt().coerceAtLeast(1),
-                (containerSize.height * fit.second).roundToInt().coerceAtLeast(1))
-        } else null
+        val grade = pictureGrade
+        val color = videoColor
         if (usingVlc) {
             if (displaySize != null) {
                 val sourceSize = if (sourceWidth > 0 && sourceHeight > 0) IntSize(sourceWidth, sourceHeight) else null
                 VlcHdrVideoSurface(playerViewModel.engine.vlcSurfaceEngine, Modifier.fillMaxSize(),
                     displaySize, sourceSize)
             }
+        } else if (gradedPipeline && grade != null && color != null && displaySize != null) {
+            // Only the decoder's output surface changes here; playback keeps running.
+            key(activePlayer, pipelineWantsHdr) {
+                com.example.ui.GradedVideoSurface(
+                    player = activePlayer,
+                    grade = grade,
+                    color = color,
+                    videoSize = IntSize(sourceWidth, sourceHeight),
+                    displaySize = displaySize,
+                    wantHdr = pipelineWantsHdr,
+                    onOutputHdr = { pipelineOutputHdr = it },
+                    onAttached = { playerViewModel.engine.refreshPausedFrame() },
+                    onFailed = {
+                        playerViewModel.engine.onPicturePipelineFailed()
+                        android.widget.Toast.makeText(context, "Picture modes aren't available on this phone",
+                            android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         } else {
-            NativeHdrPlayerSurface(activePlayer, Modifier.fillMaxSize(), bufferSize = buffer,
+            NativeHdrPlayerSurface(activePlayer, Modifier.fillMaxSize(), bufferSize = null,
                 displaySize = displaySize)
         }
-
-        // Keep the same display-space lift over the video when the grading path changes.
-        // Multiplying a dark pixel in the shader cannot reproduce this shadow lift.
-        val lift = ((rememberedPlayerBrightness ?: 1f) - 1f).coerceIn(0f, 1f)
-        if (lift > 0f && displaySize != null) {
-            Box(Modifier.size(with(controlsDensity) { displaySize.width.toDp() },
-                with(controlsDensity) { displaySize.height.toDp() })
-                .background(Color.White.copy(alpha = 0.18f * lift)))
-        }
+        // Brightness above 100% is drawn into the video by the picture pipeline;
+        // no layer is laid over the picture.
 
         val surfaceMaskAlpha by animateFloatAsState(
             targetValue = if (firstFrameRendered) 0f else 1f,

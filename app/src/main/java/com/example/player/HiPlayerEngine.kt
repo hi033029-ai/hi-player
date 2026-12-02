@@ -139,6 +139,15 @@ class HiPlayerEngine(
     private var activeMimeType: String? = null
 
     private var appliedPreset: ColorPreset? = null
+    /** Brightness above the panel's 100%, applied by the picture pipeline (1..2). */
+    private var softwareGain = 1f
+    private var picturePipelineFailed = false
+    private val _pictureGrade = MutableStateFlow<PictureGrade?>(null)
+    /** Non-null while the app's own picture pipeline should draw this video. */
+    val pictureGrade = _pictureGrade.asStateFlow()
+    private val _videoColor = MutableStateFlow<VideoColorSpec?>(null)
+    /** Color meaning of the selected track; null when unknown or Dolby Vision only. */
+    val videoColor = _videoColor.asStateFlow()
     private var liveGrade: ColorPresetEffect? = null
     private var redrawScheduled = false
     private val flushGradeRedraw = Runnable {
@@ -334,6 +343,7 @@ class HiPlayerEngine(
     fun beginVideoItemTransition() {
         _isHdrContent.value = false
         _isVideoColorMetadataKnown.value = false
+        _videoColor.value = null
         _is4kContent.value = false
     }
 
@@ -365,88 +375,74 @@ class HiPlayerEngine(
             appendLine("colorInfo=${format?.colorInfo} dataSpaceValid=${format?.colorInfo?.isDataSpaceValid}")
             appendLine("hdrContent=${_isHdrContent.value} preset=${_hdrColorPreset.value.name} enhance=${_hdrEnhanceActive.value} effects=$videoEffectsInitialized")
             appendLine("codecOutput=$lastCodecOutputColor")
+            val caps = HdrOutputSupport.caps()
+            appendLine("pipeline: es3=${caps.es3} tenBit=${caps.tenBit} pqSurface=${caps.pqSurface} hdrOut=${HdrOutputSupport.canOutputHdr(activity)} grade=${_pictureGrade.value?.preset?.name} boost=${_pictureGrade.value?.boost} color=${_videoColor.value} failed=$picturePipelineFailed")
             append("playerError=${_playerError.value != null}")
         }
     }
 
+    /**
+     * Brightness above 100% (1..2). [commit] is false while a finger is still dragging:
+     * an active picture pipeline follows live, but switching onto it waits for release.
+     */
+    fun setSoftwareBrightnessGain(gain: Float, commit: Boolean) {
+        if (!gain.isFinite()) return
+        softwareGain = gain.coerceIn(1f, 2f)
+        val current = _pictureGrade.value
+        if (commit) applyVideoGrade()
+        else if (current != null) _pictureGrade.value = current.copy(boost = softwareGain)
+    }
+
+    /** Redraw the current frame on a newly attached surface without resuming. */
+    fun refreshPausedFrame() {
+        val player = exoPlayer ?: return
+        if (_usesVlc.value || player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        VideoEffectRedraw.request(player)
+        requestPausedVideoFrame(player)
+    }
+
+    /** The app's GL pipeline couldn't start on this phone: keep the direct picture. */
+    fun onPicturePipelineFailed() {
+        picturePipelineFailed = true
+        _pictureGrade.value = null
+    }
+
+    /**
+     * Publishes the picture mode and boost for the app's own GL pipeline
+     * (HdrVideoRenderer). Media3's video effects are not used: they needed a
+     * decoder rebuild to switch and tone-mapped HDR dark on many phones.
+     */
+    @Suppress("UNUSED_PARAMETER")
     private fun applyVideoGrade(allowRebuild: Boolean = true) {
         val preset = _hdrColorPreset.value.takeIf { shouldApplyColorPreset(it, _hdrEnhanceActive.value) }
         if (preset != null && _usesVlc.value) {
+            // Picture modes run on Media3 output; move this item from VLC once.
             val uri = vlcActiveUri ?: return
             vlcExoFallbackUri = uri
             gradeRebuildRecoveryPending = true
             prepareMedia(uri, _currentPositionMs.value, desiredAutoPlay, mediaMimeType = activeMimeType)
             return
         }
-        val player = exoPlayer ?: return
-        if (!_usesVlc.value && allowRebuild && !rebuildingGradePipeline &&
-            player.currentMediaItem != null && videoEffectsInitialized != (preset != null)) {
-            // In Media3 1.11 even setVideoEffects(emptyList()) permanently enables
-            // the GL video sink for this renderer. Original must have NO sink.
-            // Cross this boundary once per explicit user mode change, retaining
-            // the media item/track overrides and last decoded position. Changing
-            // one grade to another does not recreate the player.
-            val item = player.currentMediaItem ?: return
-            val uri = item.localConfiguration?.uri ?: return
-            val params = trackSelector?.parameters
-            val position = if (player.playbackState == Player.STATE_READY && pendingDecodedSeekRevision == null) {
-                player.currentPosition.coerceAtLeast(0L)
-            } else _currentPositionMs.value
-            val autoPlay = player.playWhenReady
-            rebuildingGradePipeline = true
-            _playerError.value = null
-            gradeRebuildRecoveryPending = true
-            val subtitle = activeExternalSubtitleUri
-            val subtitleMime = activeExternalSubtitleMime
-            fun rebuild(graded: Boolean) {
-                initializePlayer(configuredHwDecoding ?: true, configuredRemuxUltraBuffer ?: false,
-                    configuredTunneling ?: false)
-                params?.let {
-                    trackSelector?.parameters = it.buildUpon()
-                        .setTunnelingEnabled(configuredTunneling == true && !graded)
-                        .build()
-                }
-                prepareMedia(uri, position, autoPlay, subtitle, subtitleMime,
-                    item.localConfiguration?.mimeType, mediaTitle = item.mediaMetadata.title?.toString())
-            }
-            try {
-                rebuild(preset != null)
-            } catch (error: RuntimeException) {
-                Log.w("HiPlayerColor", "Picture transition failed: " + error.javaClass.simpleName)
-                gradeRebuildRecoveryPending = false
-
-                _hdrEnhanceActive.value = false
-                _hdrColorPreset.value = ColorPresets.HDR_DISABLED
-                if (preset == null) _playerError.value = "Could not restore video playback."
-                else try {
-                    rebuild(false)
-                } catch (fallback: RuntimeException) {
-                    Log.w("HiPlayerColor", "Direct output failed: " + fallback.javaClass.simpleName)
-                    _playerError.value = "Could not restore video playback."
-                }
-            } finally { rebuildingGradePipeline = false }
+        if (_usesVlc.value) {
+            _pictureGrade.value = null
             return
         }
-        if (preset != null && appliedPreset != preset) {
-            // Configure the renderer that will actually receive the effect. Disabling
-            // tunneling on the outgoing player can restart its decoder during release.
-            trackSelector?.takeIf { it.parameters.tunnelingEnabled }?.let { selector ->
-                selector.parameters = selector.buildUponParameters().setTunnelingEnabled(false).build()
-            }
-            val effect = liveGrade
-            if (effect == null) {
-                liveGrade = ColorPresetEffect(preset).also { player.setVideoEffects(listOf(it)) }
-            } else {
-                effect.update(preset)
-            }
-            if (!player.playWhenReady && !redrawScheduled) {
-                redrawScheduled = true
-                mainHandler.postDelayed(flushGradeRedraw, 40)
-            }
-            appliedPreset = preset
-            videoEffectsInitialized = true
+        val grade = when {
+            picturePipelineFailed -> null
+            preset != null -> PictureGrade(preset, softwareGain)
+            softwareGain > 1f -> PictureGrade(ColorPresets.NEUTRAL, softwareGain)
+            else -> null
         }
-        // Do not call setVideoEffects(emptyList()) on a direct-output renderer.
+        val switched = (_pictureGrade.value == null) != (grade == null)
+        _pictureGrade.value = grade
+        if (switched) {
+            // A paused decoder doesn't send its frame again to the new surface.
+            mainHandler.postDelayed({ refreshPausedFrame() }, 250)
+        }
+        // A SurfaceTexture output can't take tunneled frames.
+        if (grade != null) trackSelector?.takeIf { it.parameters.tunnelingEnabled }?.let { selector ->
+            selector.parameters = selector.buildUponParameters().setTunnelingEnabled(false).build()
+        }
     }
 
     fun setAudioDelay(ms: Long) {
@@ -1261,6 +1257,8 @@ class HiPlayerEngine(
                 _availableSubtitleTracks.value = emptyList()
                 _isHdrContent.value = false
                 _isVideoColorMetadataKnown.value = false
+                _videoColor.value = null
+                _pictureGrade.value = null
                 try {
                     backend.setSpeed(_playbackSpeed.value)
                     backend.setMuted(rememberedMuted, _volumeBoostPercent.value)
@@ -2010,6 +2008,10 @@ class HiPlayerEngine(
         if (hasKnownVideoColorMetadata(format)) {
             _isHdrContent.value = isHdrVideoFormat(format)
             _isVideoColorMetadataKnown.value = true
+        }
+        // Files without color tags are SDR; Dolby Vision without an HDR10/HLG base is null.
+        if (format != null && (format.width > 0 || hasKnownVideoColorMetadata(format))) {
+            _videoColor.value = VideoColorSpec.from(format)
         }
         val geometry = outputFormat?.takeIf { it.width > 0 } ?: selectedFormat
         if (geometry != null && geometry.width > 0) {

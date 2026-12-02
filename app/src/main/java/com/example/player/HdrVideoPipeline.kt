@@ -1,0 +1,632 @@
+package com.example.player
+
+import android.app.Activity
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.opengl.Matrix
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.Log
+import android.view.Surface
+import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
+import androidx.media3.common.Format
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+
+/*
+ * HiOne's own picture pipeline.
+ *
+ * Original playback stays on the decoder's direct path (best quality, the
+ * phone's own HDR / Dolby Vision handling). When a picture mode or a brightness
+ * boost is active, the decoder renders into a SurfaceTexture instead and this
+ * renderer draws every frame itself:
+ *
+ *   decoded frame -> linear light (nits) -> grade in a perceptual space
+ *   -> boost -> HDR (PQ) output when the phone and screen support it,
+ *      otherwise a BT.2390 tone map to SDR with SDR white = HDR reference white.
+ *
+ * It does not depend on Media3's effect pipeline, which tone-mapped HDR to a
+ * dark SDR picture on phones without the BT.2020 PQ GL extension and had to
+ * rebuild the decoder to switch on or off. Switching here is a plain surface
+ * change, so the decoder keeps running.
+ */
+
+/** What the selected video track's pixels mean. */
+data class VideoColorSpec(
+    /** C.COLOR_TRANSFER_SDR, C.COLOR_TRANSFER_ST2084 or C.COLOR_TRANSFER_HLG. */
+    val transfer: Int,
+    val bt2020: Boolean,
+    val fullRange: Boolean,
+    /** Content peak in nits (MaxCLL, else mastering peak, else 1000). */
+    val peakNits: Float,
+) {
+    val isHdr: Boolean get() = transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG
+
+    companion object {
+        /**
+         * Null when this renderer can't reproduce the colors faithfully: Dolby
+         * Vision without an HDR10/HLG base layer needs the phone's own Dolby
+         * Vision processing, so it stays on the direct path.
+         */
+        fun from(format: Format?): VideoColorSpec? {
+            if (format == null) return null
+            val color = format.colorInfo
+            val transfer = color?.colorTransfer ?: Format.NO_VALUE
+            if (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG) {
+                return VideoColorSpec(
+                    transfer = transfer,
+                    bt2020 = color?.colorSpace != C.COLOR_SPACE_BT709 && color?.colorSpace != C.COLOR_SPACE_BT601,
+                    fullRange = color?.colorRange == C.COLOR_RANGE_FULL,
+                    peakNits = peakNits(color),
+                )
+            }
+            if (isDolbyVisionFormat(format)) return null
+            return VideoColorSpec(C.COLOR_TRANSFER_SDR, color?.colorSpace == C.COLOR_SPACE_BT2020,
+                color?.colorRange == C.COLOR_RANGE_FULL, 100f)
+        }
+
+        private fun peakNits(color: ColorInfo?): Float {
+            // Media3 layout: type, 3 primaries + white point (8 shorts), max/min
+            // mastering luminance, MaxCLL, MaxFALL; little endian.
+            val info = color?.hdrStaticInfo ?: return 1000f
+            if (info.size < 25) return 1000f
+            val bytes = ByteBuffer.wrap(info).order(ByteOrder.LITTLE_ENDIAN)
+            val mastering = bytes.getShort(17).toInt() and 0xFFFF
+            val maxCll = bytes.getShort(21).toInt() and 0xFFFF
+            val peak = if (maxCll > 0) maxCll else mastering
+            return if (peak > 0) peak.toFloat() else 1000f
+        }
+    }
+}
+
+/** A picture mode plus brightness above 100% (1..2). */
+data class PictureGrade(val preset: ColorPreset, val boost: Float)
+
+/** What this phone's GL stack can do for the renderer. Probed once. */
+object HdrOutputSupport {
+    data class Caps(val es3: Boolean, val tenBit: Boolean, val pqSurface: Boolean)
+
+    @Volatile private var cached: Caps? = null
+
+    fun caps(): Caps = cached ?: probe().also { cached = it }
+
+    /** True when graded HDR can reach this screen as real HDR (PQ). */
+    fun canOutputHdr(activity: Activity?): Boolean {
+        val caps = caps()
+        if (!caps.pqSurface || !caps.tenBit) return false
+        return runCatching {
+            @Suppress("DEPRECATION")
+            activity?.windowManager?.defaultDisplay?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
+        }.getOrDefault(false)
+    }
+
+    private fun probe(): Caps = try {
+        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val version = IntArray(2)
+        if (display == EGL14.EGL_NO_DISPLAY || !EGL14.eglInitialize(display, version, 0, version, 1)) {
+            Caps(es3 = false, tenBit = false, pqSurface = false)
+        } else {
+            // The default display is shared with Media3 and Gecko: never eglTerminate it.
+            val es3 = chooseConfig(display, tenBit = false, es3 = true) != null
+            val tenBit = es3 && chooseConfig(display, tenBit = true, es3 = true) != null
+            val extensions = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty()
+            // Below Android 13 the system can't show PQ from GL correctly.
+            val pq = Build.VERSION.SDK_INT >= 33 && "EGL_EXT_gl_colorspace_bt2020_pq" in extensions
+            Caps(es3, tenBit, pq)
+        }
+    } catch (error: RuntimeException) {
+        Log.w(TAG, "GL capability probe failed: " + error.javaClass.simpleName)
+        Caps(es3 = false, tenBit = false, pqSurface = false)
+    }
+
+    internal fun chooseConfig(display: EGLDisplay, tenBit: Boolean, es3: Boolean): EGLConfig? {
+        val size = if (tenBit) 10 else 8
+        val attributes = intArrayOf(
+            EGL14.EGL_RED_SIZE, size, EGL14.EGL_GREEN_SIZE, size, EGL14.EGL_BLUE_SIZE, size,
+            EGL14.EGL_ALPHA_SIZE, if (tenBit) 2 else 8,
+            EGL14.EGL_RENDERABLE_TYPE, if (es3) EGL_OPENGL_ES3_BIT_KHR else EGL14.EGL_OPENGL_ES2_BIT,
+            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
+            EGL14.EGL_NONE,
+        )
+        val configs = arrayOfNulls<EGLConfig>(16)
+        val count = IntArray(1)
+        if (!EGL14.eglChooseConfig(display, attributes, 0, configs, 0, configs.size, count, 0)) return null
+        // eglChooseConfig also returns deeper configs; take an exact match.
+        val value = IntArray(1)
+        for (index in 0 until count[0]) {
+            val config = configs[index] ?: continue
+            if (EGL14.eglGetConfigAttrib(display, config, EGL14.EGL_RED_SIZE, value, 0) && value[0] == size) return config
+        }
+        return null
+    }
+
+    private const val TAG = "HiOnePicture"
+    private const val EGL_OPENGL_ES3_BIT_KHR = 0x40
+}
+
+/**
+ * Draws decoded frames with the current [PictureGrade] onto an output Surface.
+ * Public methods are called on the main thread; GL work runs on its own thread.
+ */
+class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
+    private data class Settings(val grade: PictureGrade, val color: VideoColorSpec, val videoWidth: Int, val videoHeight: Int)
+
+    private val thread = HandlerThread("HiOneVideoGL").also { it.start() }
+    private val gl = Handler(thread.looper)
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var settings: Settings? = null
+    @Volatile private var generation = 0
+    private var quit = false
+
+    // GL thread state.
+    private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var context: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var window: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var es3 = false
+    private var yuvTarget = false
+    private var outputPq = false
+    private var tenBitOutput = false
+    private var texture = 0
+    private var input: SurfaceTexture? = null
+    private var inputSurface: Surface? = null
+    private var hasFrame = false
+    private val texMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+    private val programs = HashMap<Boolean, Program>()
+    private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+        put(floatArrayOf(-1f, -1f, 0f, 0f, 1f, -1f, 1f, 0f, -1f, 1f, 0f, 1f, 1f, 1f, 1f, 1f)); position(0)
+    }
+
+    fun update(grade: PictureGrade, color: VideoColorSpec, videoWidth: Int, videoHeight: Int) {
+        val next = Settings(grade, color, videoWidth, videoHeight)
+        if (next == settings) return
+        settings = next
+        // Redraw the last frame so a paused picture follows the controls.
+        gl.post { draw(updateFrame = false) }
+    }
+
+    /**
+     * Connects to [output]. [onInput] receives the decoder's surface and whether the
+     * picture leaves as HDR; [onFailed] runs when this phone can't run the renderer.
+     */
+    fun start(output: Surface, wantHdr: Boolean, onInput: (Surface, Boolean) -> Unit, onFailed: () -> Unit) {
+        val token = ++generation
+        gl.post {
+            try {
+                val decoderSurface = connect(output, wantHdr)
+                val hdr = outputPq
+                main.post { if (token == generation && !quit) onInput(decoderSurface, hdr) }
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "Picture pipeline unavailable: " + error.javaClass.simpleName)
+                disconnect()
+                main.post { if (token == generation && !quit) onFailed() }
+            }
+        }
+    }
+
+    fun redraw() { gl.post { draw(updateFrame = false) } }
+
+    /** The output surface is going away; the decoder must already be detached. */
+    fun stop() {
+        generation++
+        gl.post { disconnect() }
+    }
+
+    fun release() {
+        if (quit) return
+        quit = true
+        generation++
+        gl.post { disconnect() }
+        thread.quitSafely()
+    }
+
+    private fun connect(output: Surface, wantHdr: Boolean): Surface {
+        disconnect()
+        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        check(display != EGL14.EGL_NO_DISPLAY) { "display" }
+        val version = IntArray(2)
+        check(EGL14.eglInitialize(display, version, 0, version, 1)) { "initialize" }
+        val deep = if (caps.es3 && caps.tenBit) HdrOutputSupport.chooseConfig(display, tenBit = true, es3 = true) else null
+        val es3Config = if (deep == null && caps.es3) HdrOutputSupport.chooseConfig(display, tenBit = false, es3 = true) else null
+        val config = deep ?: es3Config
+            ?: HdrOutputSupport.chooseConfig(display, tenBit = false, es3 = false)
+            ?: error("config")
+        es3 = deep != null || es3Config != null
+        tenBitOutput = deep != null
+        context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
+            intArrayOf(EGL_CONTEXT_CLIENT_VERSION, if (es3) 3 else 2, EGL14.EGL_NONE), 0)
+        check(context != EGL14.EGL_NO_CONTEXT) { "context" }
+        outputPq = false
+        if (wantHdr && caps.pqSurface && tenBitOutput) {
+            window = EGL14.eglCreateWindowSurface(display, config, output,
+                intArrayOf(EGL_GL_COLORSPACE_KHR, EGL_GL_COLORSPACE_BT2020_PQ_EXT, EGL14.EGL_NONE), 0)
+            outputPq = window != EGL14.EGL_NO_SURFACE
+        }
+        if (!outputPq) window = EGL14.eglCreateWindowSurface(display, config, output, intArrayOf(EGL14.EGL_NONE), 0)
+        check(window != EGL14.EGL_NO_SURFACE) { "window" }
+        check(EGL14.eglMakeCurrent(display, window, window, context)) { "current" }
+        yuvTarget = es3 && GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty().contains("GL_EXT_YUV_target")
+
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        texture = ids[0]
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        val surfaceTexture = SurfaceTexture(texture)
+        surfaceTexture.setOnFrameAvailableListener({ draw(updateFrame = true) }, gl)
+        input = surfaceTexture
+        hasFrame = false
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        EGL14.eglSwapBuffers(display, window)
+        return Surface(surfaceTexture).also { inputSurface = it }
+    }
+
+    private fun disconnect() {
+        inputSurface?.release(); inputSurface = null
+        input?.setOnFrameAvailableListener(null)
+        input?.release(); input = null
+        hasFrame = false
+        if (display != EGL14.EGL_NO_DISPLAY && context != EGL14.EGL_NO_CONTEXT && window != EGL14.EGL_NO_SURFACE) {
+            EGL14.eglMakeCurrent(display, window, window, context)
+            programs.values.forEach { GLES20.glDeleteProgram(it.id) }
+            if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
+        }
+        programs.clear()
+        texture = 0
+        if (display != EGL14.EGL_NO_DISPLAY) {
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, window)
+            if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
+            EGL14.eglReleaseThread()
+        }
+        window = EGL14.EGL_NO_SURFACE
+        context = EGL14.EGL_NO_CONTEXT
+        display = EGL14.EGL_NO_DISPLAY
+    }
+
+    private fun draw(updateFrame: Boolean) {
+        val surfaceTexture = input ?: return
+        if (window == EGL14.EGL_NO_SURFACE) return
+        if (updateFrame) {
+            try {
+                surfaceTexture.updateTexImage()
+                surfaceTexture.getTransformMatrix(texMatrix)
+                hasFrame = true
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "Frame update failed: " + error.javaClass.simpleName)
+                return
+            }
+        }
+        val current = settings ?: return
+        if (!hasFrame) return
+        val program = programFor(current.color.isHdr) ?: return
+        val size = IntArray(2)
+        EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, size, 0)
+        EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, size, 1)
+        GLES20.glViewport(0, 0, size[0], size[1])
+        GLES20.glUseProgram(program.id)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
+        program.uniforms(current)
+        quad.position(0)
+        GLES20.glVertexAttribPointer(program.position, 2, GLES20.GL_FLOAT, false, 16, quad)
+        GLES20.glEnableVertexAttribArray(program.position)
+        quad.position(2)
+        GLES20.glVertexAttribPointer(program.texCoord, 2, GLES20.GL_FLOAT, false, 16, quad)
+        GLES20.glEnableVertexAttribArray(program.texCoord)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        EGL14.eglSwapBuffers(display, window)
+    }
+
+    /** HDR sources use raw Y'CbCr sampling when the driver offers it, for an exact BT.2020 matrix. */
+    private fun programFor(hdrSource: Boolean): Program? {
+        programs[hdrSource]?.let { return it }
+        val candidates = buildList {
+            if (hdrSource && yuvTarget) add(VERTEX_300 to FRAGMENT_300_YUV + FRAGMENT_BODY + MAIN_300)
+            if (es3) add(VERTEX_300 to FRAGMENT_300_RGB + FRAGMENT_BODY + MAIN_300)
+            add(VERTEX_100 to FRAGMENT_100_RGB + FRAGMENT_BODY + MAIN_100)
+        }
+        for ((vertex, fragment) in candidates) {
+            val id = link(vertex, fragment)
+            if (id != 0) return Program(id, yuv = fragment.contains("GL_EXT_YUV_target")).also { programs[hdrSource] = it }
+        }
+        Log.w(TAG, "No picture shader compiled")
+        return null
+    }
+
+    private inner class Program(val id: Int, val yuv: Boolean) {
+        val position = GLES20.glGetAttribLocation(id, "aPosition")
+        val texCoord = GLES20.glGetAttribLocation(id, "aTexCoord")
+        private val loc = HashMap<String, Int>()
+        private fun at(name: String) = loc.getOrPut(name) { GLES20.glGetUniformLocation(id, name) }
+
+        fun uniforms(s: Settings) {
+            val preset = s.grade.preset
+            val color = s.color
+            val boost = s.grade.boost.coerceIn(1f, 2f)
+            GLES20.glUniform1i(at("uTex"), 0)
+            GLES20.glUniformMatrix4fv(at("uTexMatrix"), 1, false, texMatrix, 0)
+            GLES20.glUniform2f(at("uTexel"), 1f / s.videoWidth.coerceAtLeast(1), 1f / s.videoHeight.coerceAtLeast(1))
+            GLES20.glUniform1f(at("uTransfer"), when (color.transfer) {
+                C.COLOR_TRANSFER_ST2084 -> 1f; C.COLOR_TRANSFER_HLG -> 2f; else -> 0f })
+            val pq = outputPq && color.isHdr
+            GLES20.glUniform1f(at("uOutputPq"), if (pq) 1f else 0f)
+            // Grade in output primaries: BT.2020 for PQ output, BT.709 for SDR output.
+            GLES20.glUniform1f(at("uToOutput"), when {
+                color.bt2020 && !pq -> 1f   // 2020 -> 709
+                !color.bt2020 && pq -> 2f   // 709 -> 2020
+                else -> 0f
+            })
+            if (pq) GLES20.glUniform3f(at("uLuma"), .2627f, .6780f, .0593f)
+            else GLES20.glUniform3f(at("uLuma"), .2126f, .7152f, .0722f)
+            if (yuv) {
+                GLES20.glUniformMatrix3fv(at("uYuvToRgb"), 1, false,
+                    if (color.fullRange) BT2020_FULL else BT2020_LIMITED, 0)
+                GLES20.glUniform1f(at("uFullRange"), if (color.fullRange) 1f else 0f)
+            }
+            // Tone map: SDR output keeps SDR white at the HDR reference white (203 nits);
+            // HDR output only compresses what a boost pushes past the content peak.
+            val peak = if (color.isHdr) color.peakNits.coerceIn(600f, 1500f) else REF_WHITE
+            val sourceMax = peak * boost
+            val targetMax = if (pq) peak else REF_WHITE
+            val toneMap = sourceMax > targetMax + 0.5f
+            GLES20.glUniform1f(at("uTmEnabled"), if (toneMap) 1f else 0f)
+            val sourcePq = pqEncode(sourceMax)
+            GLES20.glUniform1f(at("uTmSourcePq"), sourcePq)
+            GLES20.glUniform1f(at("uTmMaxLum"), pqEncode(targetMax) / sourcePq)
+            GLES20.glUniform1f(at("uBoost"), boost)
+            GLES20.glUniform3f(at("uGain"), preset.red, preset.green, preset.blue)
+            GLES20.glUniform1f(at("uBrightness"), preset.brightness)
+            GLES20.glUniform1f(at("uContrast"), preset.contrast.coerceAtLeast(0.01f))
+            GLES20.glUniform1f(at("uSaturation"), preset.saturation * preset.vibrance)
+            GLES20.glUniform1f(at("uSharpness"), preset.sharpness)
+            val targets = preset.targetAdjustments.take(8).toMutableList()
+            if (targets.isEmpty() && preset.targetHue >= 0) {
+                targets.add(ColorTargetAdjustment(preset.targetHue, preset.red, preset.green, preset.blue))
+            }
+            GLES20.glUniform1f(at("uTargetCount"), targets.size.toFloat())
+            val packed = FloatArray(32)
+            val sats = FloatArray(8) { 1f }
+            for (i in 0 until 8) {
+                val t = targets.getOrNull(i)
+                packed[i * 4] = t?.hue ?: -1f
+                packed[i * 4 + 1] = t?.red ?: 1f
+                packed[i * 4 + 2] = t?.green ?: 1f
+                packed[i * 4 + 3] = t?.blue ?: 1f
+                sats[i] = t?.saturation ?: 1f
+            }
+            GLES20.glUniform4fv(at("uTargets"), 8, packed, 0)
+            GLES20.glUniform1fv(at("uTargetSats"), 8, sats, 0)
+            GLES20.glUniform1f(at("uDither"), if (pq || tenBitOutput) 1f / 1023f else 1f / 255f)
+        }
+    }
+
+    private fun link(vertexSource: String, fragmentSource: String): Int {
+        val vertex = compile(GLES20.GL_VERTEX_SHADER, vertexSource)
+        val fragment = compile(GLES20.GL_FRAGMENT_SHADER, fragmentSource)
+        if (vertex == 0 || fragment == 0) {
+            if (vertex != 0) GLES20.glDeleteShader(vertex)
+            if (fragment != 0) GLES20.glDeleteShader(fragment)
+            return 0
+        }
+        val program = GLES20.glCreateProgram()
+        GLES20.glAttachShader(program, vertex)
+        GLES20.glAttachShader(program, fragment)
+        GLES20.glLinkProgram(program)
+        GLES20.glDeleteShader(vertex)
+        GLES20.glDeleteShader(fragment)
+        val status = IntArray(1)
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.w(TAG, "Picture shader link failed")
+            GLES20.glDeleteProgram(program)
+            return 0
+        }
+        return program
+    }
+
+    private fun compile(type: Int, source: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, source)
+        GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.w(TAG, "Picture shader variant not supported here")
+            GLES20.glDeleteShader(shader)
+            return 0
+        }
+        return shader
+    }
+
+    private companion object {
+        const val TAG = "HiOnePicture"
+        const val REF_WHITE = 203f
+        const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
+        const val EGL_GL_COLORSPACE_KHR = 0x309D
+        const val EGL_GL_COLORSPACE_BT2020_PQ_EXT = 0x3340
+
+        // Column-major Y'CbCr -> R'G'B' (BT.2020), as Media3 uses.
+        val BT2020_LIMITED = floatArrayOf(1.1689f, 1.1689f, 1.1689f, 0f, -0.1881f, 2.1502f, 1.6853f, -0.6530f, 0f)
+        val BT2020_FULL = floatArrayOf(1f, 1f, 1f, 0f, -0.1646f, 1.8814f, 1.4746f, -0.5714f, 0f)
+
+        fun pqEncode(nits: Float): Float {
+            val y = Math.pow((nits / 10000f).coerceIn(0f, 1f).toDouble(), 0.1593017578125)
+            return Math.pow((0.8359375 + 18.8515625 * y) / (1 + 18.6875 * y), 78.84375).toFloat()
+        }
+
+        const val VERTEX_100 = """
+attribute vec4 aPosition;
+attribute vec4 aTexCoord;
+uniform mat4 uTexMatrix;
+varying vec2 vTex;
+void main() { gl_Position = aPosition; vTex = (uTexMatrix * aTexCoord).xy; }
+"""
+        const val VERTEX_300 = """#version 300 es
+in vec4 aPosition;
+in vec4 aTexCoord;
+uniform mat4 uTexMatrix;
+out vec2 vTex;
+void main() { gl_Position = aPosition; vTex = (uTexMatrix * aTexCoord).xy; }
+"""
+        const val FRAGMENT_100_RGB = """#extension GL_OES_EGL_image_external : require
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform samplerExternalOES uTex;
+varying vec2 vTex;
+vec3 source(vec2 uv) { return texture2D(uTex, uv).rgb; }
+"""
+        const val FRAGMENT_300_RGB = """#version 300 es
+#extension GL_OES_EGL_image_external_essl3 : require
+precision highp float;
+uniform samplerExternalOES uTex;
+in vec2 vTex;
+out vec4 outColor;
+vec3 source(vec2 uv) { return texture(uTex, uv).rgb; }
+"""
+        const val FRAGMENT_300_YUV = """#version 300 es
+#extension GL_EXT_YUV_target : require
+precision highp float;
+uniform __samplerExternal2DY2YEXT uTex;
+uniform mat3 uYuvToRgb;
+uniform float uFullRange;
+in vec2 vTex;
+out vec4 outColor;
+vec3 source(vec2 uv) {
+    vec3 yuv = texture(uTex, uv).xyz;
+    vec3 offset = vec3(yuv.x - mix(0.0625, 0.0, uFullRange), yuv.y - 0.5, yuv.z - 0.5);
+    return clamp(uYuvToRgb * offset, 0.0, 1.0);
+}
+"""
+        // Shared by every variant. Grading happens on (nits / 203)^(1/2.2) so a preset
+        // looks the same on SDR and HDR sources; black stays at zero throughout.
+        const val FRAGMENT_BODY = """
+uniform vec2 uTexel;
+uniform float uTransfer;
+uniform float uOutputPq;
+uniform float uToOutput;
+uniform vec3 uLuma;
+uniform float uTmEnabled;
+uniform float uTmSourcePq;
+uniform float uTmMaxLum;
+uniform float uBoost;
+uniform vec3 uGain;
+uniform float uBrightness;
+uniform float uContrast;
+uniform float uSaturation;
+uniform float uSharpness;
+uniform float uTargetCount;
+uniform vec4 uTargets[8];
+uniform float uTargetSats[8];
+uniform float uDither;
+
+const float REF_WHITE = 203.0;
+
+float pqEncode(float nits) {
+    float y = pow(clamp(nits / 10000.0, 0.0, 1.0), 0.1593017578125);
+    return pow((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y), 78.84375);
+}
+float pqDecode(float e) {
+    float p = pow(clamp(e, 0.0, 1.0), 1.0 / 78.84375);
+    return 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
+}
+float hlgInverse(float e) {
+    return e <= 0.5 ? e * e / 3.0 : (exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12.0;
+}
+vec3 toNits(vec3 e) {
+    if (uTransfer > 1.5) {
+        vec3 s = vec3(hlgInverse(e.r), hlgInverse(e.g), hlgInverse(e.b));
+        float ys = max(dot(s, vec3(0.2627, 0.6780, 0.0593)), 0.000001);
+        return 1000.0 * pow(ys, 0.2) * s;
+    }
+    if (uTransfer > 0.5) return vec3(pqDecode(e.r), pqDecode(e.g), pqDecode(e.b));
+    return pow(max(e, vec3(0.0)), vec3(2.2)) * REF_WHITE;
+}
+vec3 toOutputPrimaries(vec3 c) {
+    if (uToOutput > 1.5) return mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956) * c;
+    if (uToOutput > 0.5) return max(mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * c, vec3(0.0));
+    return c;
+}
+// BT.2390 EETF on the brightest channel, so hue and saturation are kept.
+vec3 toneMap(vec3 nits) {
+    if (uTmEnabled < 0.5) return nits;
+    float m = max(max(nits.r, nits.g), nits.b);
+    if (m <= 0.0) return nits;
+    float e1 = min(pqEncode(m) / uTmSourcePq, 1.0);
+    float ks = max(1.5 * uTmMaxLum - 0.5, 0.0);
+    float e2 = e1;
+    if (e1 >= ks) {
+        float t = (e1 - ks) / max(1.0 - ks, 0.0001);
+        float t2 = t * t;
+        float t3 = t2 * t;
+        e2 = (2.0 * t3 - 3.0 * t2 + 1.0) * ks + (t3 - 2.0 * t2 + t) * (1.0 - ks) + (-2.0 * t3 + 3.0 * t2) * uTmMaxLum;
+    }
+    return nits * (pqDecode(e2 * uTmSourcePq) / m);
+}
+vec3 target(vec3 c, vec4 t, float targetSat) {
+    float hi = max(c.r, max(c.g, c.b));
+    float lo = min(c.r, min(c.g, c.b));
+    float d = hi - lo;
+    if (d < 0.00001 || hi < 0.00001) return c;
+    float h = hi == c.r ? mod((c.g - c.b) / d, 6.0) : (hi == c.g ? (c.b - c.r) / d + 2.0 : (c.r - c.g) / d + 4.0);
+    h = fract(h / 6.0 + 1.0);
+    float distance = abs(h - t.x);
+    distance = min(distance, 1.0 - distance);
+    float w = (1.0 - smoothstep(0.025, 0.075, distance)) * smoothstep(0.14, 0.32, d / hi) * smoothstep(0.03, 0.10, hi);
+    vec3 adj = c * mix(vec3(1.0), t.yzw, w);
+    float l = dot(adj, uLuma);
+    return max(vec3(0.0), mix(vec3(l), adj, mix(1.0, targetSat, w)));
+}
+vec3 graded(vec2 uv) {
+    vec3 e = source(uv);
+    if (uSharpness > 0.0001) {
+        vec3 mean = (source(uv + vec2(uTexel.x, 0.0)) + source(uv - vec2(uTexel.x, 0.0))
+            + source(uv + vec2(0.0, uTexel.y)) + source(uv - vec2(0.0, uTexel.y))) * 0.25;
+        e = clamp(e + (e - mean) * uSharpness, 0.0, 1.0);
+    }
+    vec3 nits = toOutputPrimaries(toNits(e));
+    vec3 c = pow(nits / REF_WHITE, vec3(1.0 / 2.2));
+    for (int i = 0; i < 8; i++) {
+        if (float(i) >= uTargetCount) break;
+        c = target(c, uTargets[i], uTargetSats[i]);
+    }
+    if (uTargetCount < 0.5) c *= uGain;
+    c *= uBrightness;
+    float l = max(dot(c, uLuma), 0.00001);
+    c *= (0.46 * pow(l / 0.46, uContrast)) / l;
+    c = max(mix(vec3(dot(c, uLuma)), c, uSaturation), vec3(0.0));
+    nits = toneMap(pow(c, vec3(2.2)) * REF_WHITE * uBoost);
+    vec3 outRgb;
+    if (uOutputPq > 0.5) {
+        outRgb = vec3(pqEncode(nits.r), pqEncode(nits.g), pqEncode(nits.b));
+    } else {
+        outRgb = pow(clamp(nits / REF_WHITE, 0.0, 1.0), vec3(1.0 / 2.2));
+    }
+    float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    return clamp(outRgb + noise * uDither, 0.0, 1.0);
+}
+"""
+        const val MAIN_100 = """
+void main() { gl_FragColor = vec4(graded(vTex), 1.0); }
+"""
+        const val MAIN_300 = """
+void main() { outColor = vec4(graded(vTex), 1.0); }
+"""
+    }
+}
