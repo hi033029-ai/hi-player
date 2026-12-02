@@ -38,6 +38,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             program.setFloatsUniform("uTexel", floatArrayOf(1f / inputWidth, 1f / inputHeight))
             program.setFloatsUniform("uLuma", if (hdr) floatArrayOf(.2627f, .6780f, .0593f) else floatArrayOf(.2126f, .7152f, .0722f))
+            program.setFloatUniform("uHdrOutput", if (hdr) 1f else 0f)
             return Size(inputWidth, inputHeight)
         }
 
@@ -101,7 +102,7 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
             precision highp float;
             uniform highp sampler2D uTexture;
             uniform vec3 uGain, uLuma;
-            uniform float uBrightness, uContrast, uSaturation, uSharpness, uHdrMidtoneLift, uSoftwareGain;
+            uniform float uBrightness, uContrast, uSaturation, uSharpness, uHdrMidtoneLift, uSoftwareGain, uHdrOutput;
             uniform vec2 uTexel;
             uniform int uTargetCount;
             uniform vec4 uTarget0, uTarget1, uTarget2, uTarget3, uTarget4, uTarget5, uTarget6, uTarget7;
@@ -154,7 +155,15 @@ class ColorPresetEffect(initial: ColorPreset, initialGain: Float = 1f, toneMappe
                 if (k >= 1.0) contrastGain = max(1.0, contrastGain);
                 c *= contrastGain;
                 c=mix(vec3(dot(c,uLuma)),c,uSaturation);
-                gl_FragColor=vec4(max(c,vec3(0.0))*uSoftwareGain,pixel.a);
+                vec3 o = max(c,vec3(0.0));
+                if (uSoftwareGain > 1.0001) {
+                    // Boost above 100%: lift shadows and midtones while black stays black
+                    // and white stays white, so no haze and no clipped highlights.
+                    // Linear HDR gets a plain exposure step instead.
+                    if (uHdrOutput > 0.5) o *= uSoftwareGain;
+                    else { float a = (uSoftwareGain - 1.0) * 1.5; o = o * (1.0 + a) / (1.0 + a * o); }
+                }
+                gl_FragColor=vec4(o,pixel.a);
             }
         """
     }

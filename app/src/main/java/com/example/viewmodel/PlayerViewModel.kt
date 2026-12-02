@@ -685,6 +685,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun onBrightnessGestureEnd() {
         brightnessGestureActive = false
         _playerBrightness.value?.let(::persistPlayerBrightness)
+        // Switching the decoder output for a boost happens once, on release.
+        engine.setSoftwareBrightnessGain((_playerBrightness.value ?: 1f).coerceAtLeast(1f), commit = true)
         scheduleHudDismiss()
     }
 
@@ -703,6 +705,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val target = level.coerceIn(0.01f, 2f)
         _brightnessLevel.value = target
         if (brightnessGestureActive) _playerBrightness.value = target else persistPlayerBrightness(target)
+        engine.setSoftwareBrightnessGain(target.coerceAtLeast(1f), commit = !brightnessGestureActive)
         scheduleHudDismiss()
         return target.coerceAtMost(1f)
     }
@@ -874,6 +877,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (!brightnessGestureActive) {
             val level = remembered.takeIf { it >= 1 }?.div(100f)
             _playerBrightness.value = level
+            engine.setSoftwareBrightnessGain(level?.coerceAtLeast(1f) ?: 1f, commit = true)
         }
     }
 
