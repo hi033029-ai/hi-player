@@ -1,0 +1,215 @@
+{
+ "browser": [
+  {
+   "site": "https://uhdmovies.ceo/",
+   "scenario": "b",
+   "tap": 1,
+   "kind": "poster",
+   "x": 285,
+   "y": 671,
+   "label": "486x1062"
+  },
+  {
+   "site": "https://uhdmovies.ceo/",
+   "scenario": "b",
+   "tap": 2,
+   "kind": "poster",
+   "x": 795,
+   "y": 671,
+   "label": "486x1062"
+  },
+  {
+   "site": "https://4khdhub.one/",
+   "scenario": "b",
+   "tap": 1,
+   "kind": "poster",
+   "x": 273,
+   "y": 874,
+   "label": "498x870"
+  },
+  {
+   "site": "https://4khdhub.one/",
+   "scenario": "b",
+   "tap": 2,
+   "kind": "poster",
+   "x": 810,
+   "y": 830,
+   "label": "504x744"
+  },
+  {
+   "site": "https://uhdmovies.ceo/",
+   "scenario": "u",
+   "tap": 1,
+   "kind": "poster",
+   "x": 285,
+   "y": 671,
+   "label": "486x1062"
+  },
+  {
+   "site": "https://uhdmovies.ceo/",
+   "scenario": "u",
+   "tap": 2,
+   "kind": "poster",
+   "x": 795,
+   "y": 671,
+   "label": "486x1062"
+  },
+  {
+   "site": "https://4khdhub.one/",
+   "scenario": "u",
+   "tap": 1,
+   "kind": "poster",
+   "x": 273,
+   "y": 874,
+   "label": "498x870"
+  },
+  {
+   "site": "https://4khdhub.one/",
+   "scenario": "u",
+   "tap": 2,
+   "kind": "poster",
+   "x": 810,
+   "y": 830,
+   "label": "504x744"
+  },
+  {
+   "site": "http://10.0.2.2:8999/touch.html",
+   "scenario": "u",
+   "tap": 1,
+   "kind": "poster",
+   "x": 282,
+   "y": 595,
+   "label": "504x912"
+  },
+  {
+   "site": "http://10.0.2.2:8999/touch.html",
+   "scenario": "u",
+   "tap": 2,
+   "kind": "poster",
+   "x": 804,
+   "y": 595,
+   "label": "504x912"
+  },
+  {
+   "site": "http://10.0.2.2:8999/click.html",
+   "scenario": "u",
+   "tap": 1,
+   "kind": "poster",
+   "x": 282,
+   "y": 591,
+   "label": "504x918"
+  },
+  {
+   "site": "http://10.0.2.2:8999/click.html",
+   "scenario": "u",
+   "tap": 2,
+   "kind": "poster",
+   "x": 804,
+   "y": 595,
+   "label": "504x912"
+  }
+ ],
+ "picture": [
+  {
+   "clip": "ramp_sdr.mp4",
+   "direct": [
+    2.0,
+    26.7,
+    41.3,
+    65.7,
+    90.3,
+    115.0,
+    139.0,
+    162.3,
+    184.7,
+    208.3,
+    232.0,
+    253.7
+   ],
+   "boost": [
+    5.3,
+    47.9,
+    69.7,
+    103.5,
+    135.6,
+    163.0,
+    186.3,
+    205.7,
+    220.6,
+    234.4,
+    245.4,
+    253.8
+   ],
+   "preset": [
+    6.0,
+    46.0,
+    67.6,
+    101.0,
+    133.5,
+    161.2,
+    183.3,
+    202.4,
+    216.4,
+    229.6,
+    239.6,
+    244.0
+   ]
+  },
+  {
+   "clip": "ramp_hdr10.mp4",
+   "direct": [
+    0.0,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    0.0
+   ],
+   "boost": [
+    0.0,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    0.0
+   ],
+   "preset": [
+    0.0,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    0.0
+   ]
+  }
+ ],
+ "notes": [
+  "https://4khdhub.one/: no orange download button on screen at https://4khdhub.one/empress-of-flames-series-8738/"
+ ],
+ "abilist": "x86_64,arm64-v8a",
+ "sdk": "34",
+ "install": "Performing Streamed Install\nSuccess",
+ "package": "com.hiOne.og",
+ "adblock": [
+  "run-as: package not debuggable: com.hiOne.og",
+  "run-as: package not debuggable: com.hiOne.og"
+ ]
+}

@@ -1,0 +1,65 @@
+09:31:04 sdk 34 abis x86_64,arm64-v8a
+09:31:33 install: Performing Streamed Install
+Success
+09:31:33 package com.hiOne.og
+09:31:34 am start: Starting: Intent { cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 1722 WaitTime: 1726 Complete
+09:31:45 tapped '^Skip setup$': 'Skip setup' at 540,2074
+09:32:00 mark open https://uhdmovies.ceo/
+09:32:01 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://uhdmovies.ceo/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 883 WaitTime: 903 Complete
+09:32:33 https://uhdmovies.ceo/: tap targets [('poster', 285, 671, '486x1062'), ('poster', 795, 671, '486x1062')]
+09:32:33 mark b0_uhdmovies_ceo_tap1 poster 285,671 486x1062
+09:32:52 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://uhdmovies.ceo/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 718 WaitTime: 722 Complete
+09:33:22 mark b0_uhdmovies_ceo_tap2 poster 795,671 486x1062
+09:33:42 mark open https://4khdhub.one/
+09:33:43 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://4khdhub.one/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 740 WaitTime: 743 Complete
+09:34:14 https://4khdhub.one/: tap targets [('poster', 273, 874, '498x870'), ('poster', 810, 830, '504x744')]
+09:34:14 mark b1_4khdhub_one_tap1 poster 273,874 498x870
+09:34:34 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://4khdhub.one/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 559 WaitTime: 584 Complete
+09:35:04 mark b1_4khdhub_one_tap2 poster 810,830 504x744
+09:35:22 mark movie https://4khdhub.one/empress-of-flames-series-8738/
+09:35:22 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://4khdhub.one/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 618 WaitTime: 623 Complete
+09:35:58 adblock set to false: run-as: package not debuggable: com.hiOne.og
+09:36:00 mark open https://uhdmovies.ceo/
+09:36:01 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://uhdmovies.ceo/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 565 WaitTime: 567 Complete
+09:36:33 https://uhdmovies.ceo/: tap targets [('poster', 285, 671, '486x1062'), ('poster', 795, 671, '486x1062')]
+09:36:33 mark u0_uhdmovies_ceo_tap1 poster 285,671 486x1062
+09:36:51 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://uhdmovies.ceo/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 664 WaitTime: 666 Complete
+09:37:21 mark u0_uhdmovies_ceo_tap2 poster 795,671 486x1062
+09:37:39 mark open https://4khdhub.one/
+09:37:40 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://4khdhub.one/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 630 WaitTime: 643 Complete
+09:38:11 https://4khdhub.one/: tap targets [('poster', 273, 874, '498x870'), ('poster', 810, 830, '504x744')]
+09:38:11 mark u1_4khdhub_one_tap1 poster 273,874 498x870
+09:38:30 am start: Starting: Intent { act=android.intent.action.VIEW dat=https://4khdhub.one/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 573 WaitTime: 576 Complete
+09:39:00 mark u1_4khdhub_one_tap2 poster 810,830 504x744
+09:39:19 mark open http://10.0.2.2:8999/touch.html
+09:39:19 am start: Starting: Intent { act=android.intent.action.VIEW dat=http://10.0.2.2:8999/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 656 WaitTime: 663 Complete
+09:39:21 page served: GET /touch.html HTTP/1.1
+09:39:50 http://10.0.2.2:8999/touch.html: tap targets [('poster', 282, 595, '504x912'), ('poster', 804, 595, '504x912')]
+09:39:50 mark u2_10_0_2_2_8999_touch_html_tap1 poster 282,595 504x912
+09:39:51 page served: GET /movie1.html HTTP/1.1
+09:40:07 am start: Starting: Intent { act=android.intent.action.VIEW dat=http://10.0.2.2:8999/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 536 WaitTime: 538 Complete
+09:40:37 mark u2_10_0_2_2_8999_touch_html_tap2 poster 804,595 504x912
+09:40:38 page served: GET /movie2.html HTTP/1.1
+09:40:55 mark open http://10.0.2.2:8999/click.html
+09:40:55 am start: Starting: Intent { act=android.intent.action.VIEW dat=http://10.0.2.2:8999/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 608 WaitTime: 610 Complete
+09:40:58 page served: GET /click.html HTTP/1.1
+09:41:26 http://10.0.2.2:8999/click.html: tap targets [('poster', 282, 591, '504x918'), ('poster', 804, 595, '504x912')]
+09:41:26 mark u3_10_0_2_2_8999_click_html_tap1 poster 282,591 504x918
+09:41:27 page served: GET /movie1.html HTTP/1.1
+09:41:44 am start: Starting: Intent { act=android.intent.action.VIEW dat=http://10.0.2.2:8999/... cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 584 WaitTime: 586 Complete
+09:42:14 mark u3_10_0_2_2_8999_click_html_tap2 poster 804,595 504x912
+09:42:15 page served: GET /movie2.html HTTP/1.1
+09:42:30 adblock set to true: run-as: package not debuggable: com.hiOne.og
+09:42:35 mark play ramp_sdr.mp4
+09:42:36 am start: Starting: Intent { act=android.intent.action.VIEW dat=file:///... typ=video/mp4 cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 603 WaitTime: 606 Complete
+09:42:43 tapped '^Skip guide$|^Got it$|^Done$': 'Skip guide' at 746,352
+09:42:49 not found: '^Skip guide$|^Got it$|^Done$'
+09:43:22 tapped 'HDR enhancement|^HDR$': 'HDR enhancement' at 457,1810
+09:43:45 not found: '^Vivid$'
+09:43:45 ramp_sdr.mp4: {"clip": "ramp_sdr.mp4", "direct": [2.0, 26.7, 41.3, 65.7, 90.3, 115.0, 139.0, 162.3, 184.7, 208.3, 232.0, 253.7], "boost": [5.3, 47.9, 69.7, 103.5, 135.6, 163.0, 186.3, 205.7, 220.6, 234.4, 245.4, 253.8], "preset": [6.0, 46.0, 67.6, 101.0, 133.5, 161.2, 183.3, 202.4, 216.4, 229.6, 239.6, 244.0]}
+09:43:49 mark play ramp_hdr10.mp4
+09:43:49 am start: Starting: Intent { act=android.intent.action.VIEW dat=file:///... typ=video/mp4 cmp=com.hiOne.og/com.example.MainActivity } Status: ok LaunchState: COLD Activity: com.hiOne.og/com.example.MainActivity TotalTime: 680 WaitTime: 683 Complete
+09:44:02 not found: '^Skip guide$|^Got it$|^Done$'
+09:44:28 tapped 'HDR enhancement|^HDR$': 'HDR enhancement' at 457,1810
+09:44:50 not found: '^Vivid$'
+09:44:50 ramp_hdr10.mp4: {"clip": "ramp_hdr10.mp4", "direct": [0.0, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 0.0], "boost": [0.0, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 0.0], "preset": [0.0, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 43.3, 0.0]}
