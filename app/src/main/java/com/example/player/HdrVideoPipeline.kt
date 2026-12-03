@@ -226,6 +226,55 @@ internal object FrameDataSpace {
 }
 
 /**
+ * Whether an HDR stream's frames reach the pipeline as SDR versions, from the labels the decoder
+ * attaches to them (Android 13+). A frame labelled SDR is one. Once SDR labels show up mixed with
+ * HDR or missing ones, every later frame of the stream counts as SDR. Deciding frame by frame left
+ * a MediaTek phone's picture flickering between a dark and a bright decode, which fits a decoder
+ * labelling only some of its SDR versions so. SDR labels that only open a stream, before it
+ * settles on HDR labels, decide nothing beyond their own frames.
+ */
+internal class StreamLabels {
+    /** The SDR label that decided the stream; 0 while undecided. */
+    var sdrLabel = 0
+        private set
+    private var sdrFrames = 0
+    private var sawOther = false
+
+    fun reset() {
+        sdrLabel = 0
+        sdrFrames = 0
+        sawOther = false
+    }
+
+    /** Notes one decoded frame's label. True when this frame decided the stream. */
+    fun note(dataSpace: Int): Boolean {
+        if (sdrLabel != 0) return false
+        if (FrameDataSpace.isSdr(dataSpace) != true) {
+            sawOther = true
+            return false
+        }
+        if (!sawOther && ++sdrFrames < STEADY_FRAMES) return false
+        sdrLabel = dataSpace
+        return true
+    }
+
+    /** True when the frame labelled [dataSpace] is an SDR version. */
+    fun sdr(dataSpace: Int): Boolean = sdrLabel != 0 || FrameDataSpace.isSdr(dataSpace) == true
+
+    /** The SDR label describing the frame labelled [dataSpace]; 0 when none does. */
+    fun labelFor(dataSpace: Int): Int = when {
+        sdrLabel != 0 -> sdrLabel
+        FrameDataSpace.isSdr(dataSpace) == true -> dataSpace
+        else -> 0
+    }
+
+    private companion object {
+        /** Steady SDR labels also decide the stream, so later frames stay SDR whatever they carry. */
+        const val STEADY_FRAMES = 30
+    }
+}
+
+/**
  * Draws decoded frames with the current [PictureGrade] onto an output Surface.
  * Public methods are called on the main thread; GL work runs on its own thread.
  */
@@ -255,6 +304,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private var hasFrame = false
     /** Dataspace of the latest decoded frame; 0 when unknown (before Android 13). */
     private var frameDataSpace = 0
+    private val labels = StreamLabels()
     private var frameCount = 0
     private var probeHits = 0
     private var probeFbo = 0
@@ -344,16 +394,13 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         check(EGL14.eglMakeCurrent(display, window, window, context)) { "current" }
         yuvTarget = es3 && GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty().contains("GL_EXT_YUV_target")
         frameDataSpace = 0
+        labels.reset()
         frameCount = 0
         probeHits = 0
         probeUnavailable = false
         // Compile before the decoder is attached: the first frame then draws at once instead of
         // after a shader build, which showed as a dark flash when the picture pipeline started.
-        // An HDR source also gets the SDR-frame program: some decoders convert (see draw()).
-        settings?.let {
-            programFor(it.color.isHdr)
-            if (it.color.isHdr) programFor(false)
-        }
+        settings?.let { programFor(it.color.isHdr) }
 
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
@@ -421,9 +468,16 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         }
         val current = settings ?: return
         if (!hasFrame) return
+        if (updateFrame && current.color.isHdr && labels.note(frameDataSpace)) {
+            Log.i(TAG, "HDR frames reach the pipeline labelled SDR on this phone")
+            HdrOutputSupport.noteHdrFramesConverted()
+        }
         if (updateFrame && !convertedInput(current.color)) probe(current.color)
         val converted = convertedInput(current.color)
-        val program = programFor(current.color.isHdr && !converted) ?: return
+        // An HDR source's SDR versions are sampled the same way as its HDR frames: that sampling
+        // matched the direct picture once decoded as SDR, and one program for the whole stream
+        // can't flicker between two ways of reading the same frames.
+        val program = programFor(current.color.isHdr) ?: return
         val size = IntArray(2)
         EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, size, 0)
         EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, size, 1)
@@ -431,8 +485,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         GLES20.glUseProgram(program.id)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
-        program.uniforms(current, converted,
-            convertedBt2020 = FrameDataSpace.isSdr(frameDataSpace) == true && FrameDataSpace.isBt2020(frameDataSpace))
+        program.uniforms(current, converted, convertedBt2020 = FrameDataSpace.isBt2020(labels.labelFor(frameDataSpace)))
         quad.position(0)
         GLES20.glVertexAttribPointer(program.position, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(program.position)
@@ -496,15 +549,13 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
      * True when an HDR source reaches this pipeline as an SDR picture. Some phones' decoders keep
      * HDR for the screen's own video path but hand a GPU surface like this one an SDR version
      * (seen on a MediaTek phone: decoding that version as PQ made the picture dark and too
-     * saturated). The frame's own label says so on Android 13+; when the label is missing or
-     * still says HDR, probe() looks for pixels a PQ picture with this source's info can't have.
+     * saturated). The frames' labels say so on Android 13+ (see [StreamLabels]); when no label
+     * does, probe() looks for pixels a PQ picture with this source's info can't have.
      */
     private fun convertedInput(color: VideoColorSpec): Boolean {
         if (!color.isHdr) return false
-        return when (FrameDataSpace.isSdr(frameDataSpace)) {
-            true -> true
-            else -> color.transfer == C.COLOR_TRANSFER_ST2084 && HdrOutputSupport.hdrFramesConverted
-        }
+        if (labels.sdr(frameDataSpace)) return true
+        return color.transfer == C.COLOR_TRANSFER_ST2084 && HdrOutputSupport.hdrFramesConverted
     }
 
     /**
