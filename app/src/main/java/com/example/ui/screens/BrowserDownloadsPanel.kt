@@ -65,11 +65,13 @@ internal fun BrowserDownloadsPanel(
                 }
             }
         } else {
+            val needsBackground = downloads.any { it.isActive || (it.status == BrowserDownloadStatus.FAILED && it.resumable) }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (needsBackground) item(key = "background-hint") { BackgroundDownloadsHint() }
                 items(shown, key = { it.id }) { download ->
                     DownloadProgressRow(
                         download = download,
@@ -375,6 +377,70 @@ private fun DownloadRowActions(
         }
     }
 }
+
+/**
+ * Long downloads stop when the phone's battery saving pauses HiOne in the background (Xiaomi's
+ * HyperOS does this unless the app has "No restrictions"). Offers the app's own settings page,
+ * where Battery can be set to Unrestricted; nothing changes without the user doing it there.
+ * Hidden once the app is exempt, after Open settings, and for 3 days after Not now.
+ */
+@Composable
+private fun BackgroundDownloadsHint() {
+    val context = LocalContext.current
+    val palette = LocalHiPalette.current
+    val prefs = remember(context) { context.getSharedPreferences(BACKGROUND_HINT_PREFS, android.content.Context.MODE_PRIVATE) }
+    fun exempt() = context.getSystemService(android.os.PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(context.packageName) == true
+    var unrestricted by remember { mutableStateOf(exempt()) }
+    var hidden by remember {
+        mutableStateOf(prefs.getBoolean(KEY_HINT_OPENED, false) ||
+            System.currentTimeMillis() - prefs.getLong(KEY_HINT_DISMISSED_AT, 0L) < 3L * 24 * 60 * 60 * 1000)
+    }
+    // Coming back from Settings: hide it if the change was made.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { unrestricted = exempt() }
+    if (unrestricted || hidden) return
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.fillMaxWidth().testTag("downloads-background-hint")
+            .background(palette.primary.copy(alpha = .10f), shape)
+            .border(1.dp, palette.surfaceBorder, shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Keep downloads running in the background", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Battery saving can pause HiOne when you leave it, which stops long downloads. " +
+                "In HiOne's settings, set Battery to Unrestricted (\"No restrictions\" on Xiaomi).",
+            color = if (palette.isDark) palette.textSecondary else palette.textPrimary.copy(alpha = .72f),
+            fontSize = 13.sp,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            TextButton(onClick = {
+                prefs.edit().putLong(KEY_HINT_DISMISSED_AT, System.currentTimeMillis()).apply()
+                hidden = true
+            }) { Text("Not now", color = palette.textSecondary) }
+            FilledTonalButton(onClick = {
+                prefs.edit().putBoolean(KEY_HINT_OPENED, true).apply()
+                hidden = true
+                val app = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", context.packageName, null))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(app) }.onFailure {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+            }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.surface, contentColor = palette.primary)) {
+                Text("Open settings", color = palette.primary)
+            }
+        }
+    }
+}
+
+private const val BACKGROUND_HINT_PREFS = "hione_downloads"
+private const val KEY_HINT_OPENED = "background_hint_opened"
+private const val KEY_HINT_DISMISSED_AT = "background_hint_dismissed_at"
 
 @Composable
 private fun DownloadActionButton(

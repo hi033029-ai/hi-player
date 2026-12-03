@@ -60,8 +60,12 @@ internal object GeckoDownloadRuntime {
         // Stopped downloads that can continue, by Downloads row (main thread only, memory only).
         private val resumePoints = HashMap<Long, GeckoDownloadResume>()
         private val resumeControls = HashMap<Long, AutoCloseable>()
-        private val reconnecting = HashSet<Long>()
-        val hasResumable: Boolean get() = resumePoints.isNotEmpty() || reconnecting.isNotEmpty()
+        private val fetching = HashSet<Long>()
+        // Automatic reconnects: tries in a row, bytes at the last stop, the scheduled try.
+        private val autoTries = HashMap<Long, Int>()
+        private val lastStopBytes = HashMap<Long, Long>()
+        private val pendingReconnects = HashMap<Long, Runnable>()
+        val hasResumable: Boolean get() = resumePoints.isNotEmpty() || fetching.isNotEmpty()
         @Volatile var clientCount: Int = 0
             private set
         @Volatile var isReleased: Boolean = false
@@ -134,14 +138,15 @@ internal object GeckoDownloadRuntime {
                 is GeckoDownloadState.Finished -> {
                     activeHistoryId.getAndSet(null)?.let { id ->
                         when {
-                            state.outcome is GeckoDownloadOutcome.Complete && state.recorded == true -> Unit
+                            state.outcome is GeckoDownloadOutcome.Complete && state.recorded == true -> forgetTries(id)
                             state.outcome is GeckoDownloadOutcome.Complete -> BrowserDownloads.finishGeckoTransfer(
                                 id, BrowserDownloadStatus.FAILED, "Saved, but could not be added to download history.",
                             )
-                            state.outcome == GeckoDownloadOutcome.Cancelled -> BrowserDownloads.finishGeckoTransfer(id, BrowserDownloadStatus.CANCELLED)
-                            state.resume != null -> offerResume(id, state.resume,
-                                if (state.resume.partial != null) "Download stopped. Tap Resume to continue."
-                                else "Download failed. Tap Retry to start it again.")
+                            state.outcome == GeckoDownloadOutcome.Cancelled -> {
+                                forgetTries(id)
+                                BrowserDownloads.finishGeckoTransfer(id, BrowserDownloadStatus.CANCELLED)
+                            }
+                            state.resume != null -> stopped(id, state.resume)
                             else -> BrowserDownloads.finishGeckoTransfer(
                                 id, BrowserDownloadStatus.FAILED, "Download failed. Try again from the website.",
                             )
@@ -161,37 +166,85 @@ internal object GeckoDownloadRuntime {
             }
         }
 
+        /**
+         * A recorded download stopped mid-file. Connections drop and sites stall, so it first
+         * reconnects by itself and continues where it stopped (AUTO_DELAYS_MS); only after those
+         * tries fail in a row does it wait for the user's Resume. Progress resets the count.
+         */
+        @MainThread
+        private fun stopped(id: Long, point: GeckoDownloadResume) {
+            val bytes = BrowserDownloads.downloads.value.firstOrNull { it.id == id }?.downloadedBytes ?: 0L
+            lastStopBytes[id]?.let { last -> if (bytes >= last + PROGRESS_RESETS_TRIES) autoTries[id] = 0 }
+            lastStopBytes[id] = bytes
+            val tries = autoTries[id] ?: 0
+            if (point.partial == null || tries >= AUTO_DELAYS_MS.size) {
+                offerResume(id, point, if (point.partial != null) "Download stopped. Tap Resume to continue."
+                    else "Download failed. Tap Retry to start it again.")
+                return
+            }
+            autoTries[id] = tries + 1
+            resumePoints[id] = point
+            pendingReconnects.remove(id)?.let(main::removeCallbacks)
+            BrowserDownloads.reconnectGeckoTransfer(appContext, id, "Connection lost. Reconnecting…", startService = false)
+            control(id, pause = { holdReconnect(id) })
+            val task = Runnable { if (pendingReconnects.remove(id) != null) continueDownload(id, automatic = true) }
+            pendingReconnects[id] = task
+            main.postDelayed(task, AUTO_DELAYS_MS[tries])
+        }
+
         /** Marks the row stopped and gives it a Resume control (Downloads row and notification). */
         @MainThread
         private fun offerResume(id: Long, point: GeckoDownloadResume, message: String) {
-            reconnecting -= id
+            pendingReconnects.remove(id)?.let(main::removeCallbacks)
+            fetching -= id
             resumePoints[id] = point
-            resumeControls.remove(id)?.close()
             // Without a kept part a retry starts over, so the row doesn't claim received bytes.
             BrowserDownloads.finishGeckoTransfer(id, BrowserDownloadStatus.FAILED, message, resumable = true,
                 nothingKept = point.partial == null)
-            // The download service, still running for this row, posts the Resume notification.
+            control(id, pause = {})
+        }
+
+        /** Row controls while no transfer runs: Resume asks again now, Cancel/Remove delete the part. */
+        @MainThread
+        private fun control(id: Long, pause: () -> Unit) {
+            resumeControls.remove(id)?.close()
+            // The download service, still running for this row, shows the change.
             resumeControls[id] = BrowserDownloads.registerExternalTransfer(appContext, id, ExternalBrowserDownloadControl(
-                pause = {},
-                resume = { main.post { continueDownload(id) } },
+                pause = { main.post { pause() } },
+                resume = { main.post { pendingReconnects.remove(id)?.let(main::removeCallbacks); continueDownload(id, automatic = false) } },
                 cancel = { main.post { discard(id) } },
             ), sync = false)
         }
 
+        /** Pause while waiting to reconnect: stop trying until the user taps Resume. */
+        @MainThread
+        private fun holdReconnect(id: Long) {
+            pendingReconnects.remove(id)?.let(main::removeCallbacks) ?: return
+            resumePoints[id]?.let { offerResume(id, it, "Paused. Tap ${verb(it)} to continue.") }
+        }
+
         private fun verb(point: GeckoDownloadResume) = if (point.partial != null) "Resume" else "Retry"
+
+        private fun busyMessage(point: GeckoDownloadResume) = "Another download is running. Tap ${verb(point)} when it finishes."
+
+        private fun noConnection(point: GeckoDownloadResume) =
+            "Couldn't reach the website. Check your connection and tap ${verb(point)}."
+
+        private fun busy() = activeHistoryId.get() != null ||
+            controller.state is GeckoDownloadState.Active || controller.state is GeckoDownloadState.Offer
+
+        private fun forgetTries(id: Long) {
+            autoTries.remove(id)
+            lastStopBytes.remove(id)
+        }
 
         /** Asks the website for the rest of the file (or all of it) through Gecko's own network stack. */
         @MainThread
-        private fun continueDownload(id: Long) {
-            if (isReleased) return
+        private fun continueDownload(id: Long, automatic: Boolean) {
+            if (isReleased || id in fetching) return
             val point = resumePoints[id] ?: return
-            if (activeHistoryId.get() != null || controller.state is GeckoDownloadState.Active || controller.state is GeckoDownloadState.Offer) {
-                offerResume(id, point, "Another download is running. Tap ${verb(point)} when it finishes.")
-                return
-            }
-            resumePoints.remove(id)
-            resumeControls.remove(id)?.close()
-            reconnecting += id
+            if (busy()) { offerResume(id, point, busyMessage(point)); return }
+            fetching += id
             BrowserDownloads.reconnectGeckoTransfer(appContext, id)
             val partial = point.partial
             try {
@@ -200,19 +253,19 @@ internal object GeckoDownloadRuntime {
                     // A part that can't be read back is removed; the file then starts over.
                     if (partial != null && kept <= 0) runCatching { partial.abort() }
                     val usable = if (kept > 0) point else point.withoutPart()
-                    main.post { request(id, usable, kept) }
+                    main.post {
+                        if (resumePoints[id] === point) resumePoints[id] = usable
+                        request(id, usable, kept, automatic)
+                    }
                 }
             } catch (_: Exception) {
                 offerResume(id, point, noConnection(point))
             }
         }
 
-        private fun noConnection(point: GeckoDownloadResume) =
-            "Couldn't reach the website. Check your connection and tap ${verb(point)}."
-
         @MainThread
-        private fun request(id: Long, point: GeckoDownloadResume, kept: Long) {
-            if (isReleased) return
+        private fun request(id: Long, point: GeckoDownloadResume, kept: Long, automatic: Boolean) {
+            if (isReleased || resumePoints[id] == null) { fetching -= id; return }
             val result = runCatching {
                 val request = WebRequest.Builder(point.url).apply {
                     if (kept > 0) {
@@ -222,38 +275,63 @@ internal object GeckoDownloadRuntime {
                 }.build()
                 GeckoWebExecutor(GeckoRuntimeHolder.get(appContext)).fetch(request)
             }.getOrNull()
-            if (result == null) { offerResume(id, point, noConnection(point)); return }
+            if (result == null) { unreachable(id, point, automatic); return }
             result.accept(
-                { response -> main.post { answered(id, point, kept, response) } },
-                { _ -> main.post { if (!isReleased) offerResume(id, point, noConnection(point)) } },
+                { response -> main.post { answered(id, point, kept, automatic, response) } },
+                { _ -> main.post { if (!isReleased && resumePoints[id] != null) unreachable(id, point, automatic) else fetching -= id } },
             )
         }
 
+        /** No answer: an automatic try counts as another stop; a tapped Resume reports it. */
         @MainThread
-        private fun answered(id: Long, point: GeckoDownloadResume, kept: Long, response: WebResponse?) {
-            if (isReleased) { response?.let { runCatching { GeckoDownloadOffer(it).close() } }; return }
-            if (response == null) { offerResume(id, point, noConnection(point)); return }
+        private fun unreachable(id: Long, point: GeckoDownloadResume, automatic: Boolean) {
+            fetching -= id
+            if (automatic) stopped(id, point) else offerResume(id, point, noConnection(point))
+        }
+
+        @MainThread
+        private fun answered(id: Long, point: GeckoDownloadResume, kept: Long, automatic: Boolean, response: WebResponse?) {
+            // Cancelled or removed while asking: nothing to continue.
+            if (isReleased || resumePoints[id] == null) {
+                fetching -= id
+                response?.let { runCatching { GeckoDownloadOffer(it).close() } }
+                return
+            }
+            if (response == null) { unreachable(id, point, automatic); return }
+            fetching -= id
             val source = GeckoDownloadOffer(response)
-            if (activeHistoryId.get() != null) {
+            if (busy()) {
                 runCatching { source.close() }
-                offerResume(id, point, "Another download is running. Tap ${verb(point)} when it finishes.")
+                offerResume(id, point, busyMessage(point))
                 return
             }
             activeHistoryId.set(id)
-            if (controller.resumeTransfer(point, kept, source)) {
-                reconnecting -= id
-            } else {
-                activeHistoryId.compareAndSet(id, null)
-                val busy = controller.state is GeckoDownloadState.Active || controller.state is GeckoDownloadState.Offer
-                offerResume(id, point, if (busy) "Another download is running. Tap ${verb(point)} when it finishes."
-                    else "The website no longer gives this file. Open the website again to download it.")
+            if (controller.resumeTransfer(point, kept, source, allowRestart = !automatic)) {
+                // The transfer registers its own controls; this row's resume state is done.
+                resumePoints.remove(id)
+                resumeControls.remove(id)?.close()
+                return
+            }
+            activeHistoryId.compareAndSet(id, null)
+            val fullFile = source.statusCode == 200 &&
+                com.example.downloads.DownloadFileResolver.normalizeMime(source.mimeType) != "text/html"
+            when {
+                busy() -> offerResume(id, point, busyMessage(point))
+                automatic && fullFile -> {
+                    // The site only sends the whole file: keep nothing, let the user choose to start over.
+                    point.partial?.let { part -> runCatching { worker.execute { runCatching { part.abort() } } } }
+                    offerResume(id, point.withoutPart(), "This website can't continue a stopped download. Tap Retry to start it again.")
+                }
+                else -> offerResume(id, point, "The website no longer gives this file. Open the website again to download it.")
             }
         }
 
         /** Cancel or Remove on a stopped row: delete the kept part. */
         @MainThread
         private fun discard(id: Long) {
-            reconnecting -= id
+            pendingReconnects.remove(id)?.let(main::removeCallbacks)
+            fetching -= id
+            forgetTries(id)
             resumeControls.remove(id)?.close()
             resumePoints.remove(id)?.partial?.let { part ->
                 runCatching { worker.execute { runCatching { part.abort() } } }
@@ -270,6 +348,12 @@ internal object GeckoDownloadRuntime {
             worker.shutdown()
         }
 
+        private companion object {
+            // Waits before each automatic reconnect after a drop, in a row.
+            val AUTO_DELAYS_MS = longArrayOf(3_000, 10_000, 30_000, 60_000, 120_000)
+            // This much received since the previous stop starts the count again.
+            const val PROGRESS_RESETS_TRIES = 8L * 1024 * 1024
+        }
     }
 }
 

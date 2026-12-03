@@ -25,6 +25,16 @@ internal class GeckoDownloadOffer(response: WebResponse) : GeckoDownloadSource {
     override val resumeValidator: String? = response.headers["etag"]?.takeIf { !it.startsWith("W/") }
         ?: response.headers["last-modified"]
 
+    init {
+        // GeckoView ends a body read after 30 s without data, and a busy site or a weak signal
+        // pauses that long mid-file. Wait a minute; a longer stall reconnects (GeckoDownloadRuntime).
+        runCatching { response.setReadTimeoutMillis(STALL_TIMEOUT_MS) }
+    }
+
+    private companion object {
+        const val STALL_TIMEOUT_MS = 60_000L
+    }
+
     @Synchronized override fun takeBody(): InputStream? = body.also { body = null }
     @Synchronized override fun close() {
         val stream = body

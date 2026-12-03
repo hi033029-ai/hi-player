@@ -280,6 +280,9 @@ class GeckoDownloadControllerTest {
         val controller = GeckoDownloadController(Executor { it.run() }, { it() }) { _, _ -> target }
         controller.offer(answer(droppingAfter(byteArrayOf(1, 2)), 200, 5)); controller.approve()
         val point = (controller.state as GeckoDownloadState.Finished).resume!!
+        // An automatic reconnect never starts a file over by itself.
+        assertFalse(controller.resumeTransfer(point, 2, answer(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5)), 200, 5), allowRestart = false))
+        assertFalse(target.aborted)
         assertTrue(controller.resumeTransfer(point, 2, answer(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5)), 200, 5)))
         assertEquals(GeckoDownloadOutcome.Complete(5), (controller.state as GeckoDownloadState.Finished).outcome)
         assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), target.output.toByteArray())

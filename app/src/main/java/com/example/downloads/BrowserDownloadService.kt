@@ -143,12 +143,15 @@ class BrowserDownloadService : Service() {
                         val card = when {
                             finalizing.isNotEmpty() -> com.example.notifications.NotificationCards.Card(finalizing.singleOrNull()?.fileName ?: "${finalizing.size} files",
                                 "Saving to your device…", percent, com.example.notifications.NotificationCards.State.ACTIVE)
-                            single != null -> com.example.notifications.NotificationCards.Card(single.fileName, listOfNotNull(
+                            // A row waiting to reconnect says so instead of showing 0 B/s.
+                            single != null -> com.example.notifications.NotificationCards.Card(single.fileName, (single.error?.let {
+                                listOfNotNull(percent?.let { p -> "$p%" }, it)
+                            } ?: listOfNotNull(
                                 percent?.let { "$it%" },
                                 if (single.totalBytes > 0) "${formatSize(single.downloadedBytes)} of ${formatSize(single.totalBytes)}"
                                 else formatSize(single.downloadedBytes),
                                 "${formatSpeed(bytes)}/s",
-                            ).joinToString(" · "), percent, com.example.notifications.NotificationCards.State.ACTIVE,
+                            )).joinToString(" · "), percent, com.example.notifications.NotificationCards.State.ACTIVE,
                                 extra = if (queued > 0) "$queued more in the queue" else null)
                             else -> com.example.notifications.NotificationCards.Card("${running.size} downloads", "${formatSpeed(bytes)}/s", null, com.example.notifications.NotificationCards.State.ACTIVE,
                                 extra = listOfNotNull(running.take(2).joinToString { it.fileName },

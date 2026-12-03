@@ -103,7 +103,9 @@ internal class GeckoDownloadController(
      * answer that starts where the kept part ends is appended to it; a full (200) answer for
      * the same file starts it over. Returns false, closing [source], for any other answer.
      */
-    @MainThread fun resumeTransfer(point: GeckoDownloadResume, keptBytes: Long, source: GeckoDownloadSource): Boolean {
+    @MainThread fun resumeTransfer(point: GeckoDownloadResume, keptBytes: Long, source: GeckoDownloadSource,
+                                   /** False for automatic reconnects: never start a big file over unasked. */
+                                   allowRestart: Boolean = true): Boolean {
         if (closed || offer != null || cancellation != null) { runCatching { source.close() }; return false }
         val partial = point.partial?.takeIf { keptBytes > 0 }
         val range = contentRange(source.contentRange)
@@ -112,7 +114,7 @@ internal class GeckoDownloadController(
         val page = DownloadFileResolver.normalizeMime(source.mimeType) == "text/html" &&
             DownloadFileResolver.normalizeMime(point.mimeType) != "text/html"
         val append = partial != null && source.statusCode == 206 && range?.first == keptBytes && sameSize(range?.second)
-        val restart = source.statusCode == 200 && sameSize(source.contentLength)
+        val restart = allowRestart && source.statusCode == 200 && sameSize(source.contentLength)
         if (page || (!append && !restart)) { runCatching { source.close() }; return false }
         val input = try { source.takeBody() } catch (_: Exception) { null }
         runCatching { source.close() }

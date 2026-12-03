@@ -258,15 +258,18 @@ internal object BrowserDownloads {
         }
     }
 
-    /** A stopped Gecko row is being asked for again: running, without progress yet. */
-    internal fun reconnectGeckoTransfer(context: Context, id: Long) {
+    /**
+     * A stopped Gecko row is being asked for again (or waits to be): running, without progress
+     * yet, so the download service keeps the app alive meanwhile.
+     */
+    internal fun reconnectGeckoTransfer(context: Context, id: Long, message: String = "Reconnecting…", startService: Boolean = true) {
         synchronized(lock) {
             find(id)?.takeIf { it.ephemeral }?.let { old ->
                 replaceLocked(old.copy(status = BrowserDownloadStatus.RUNNING, speedBytesPerSecond = 0, finalizing = false,
-                    error = "Reconnecting…", resumable = false))
+                    error = message, resumable = false))
             }
         }
-        start(context.applicationContext, Intent(context.applicationContext, BrowserDownloadService::class.java).setAction(ACTION_SYNC))
+        if (startService) start(context.applicationContext, Intent(context.applicationContext, BrowserDownloadService::class.java).setAction(ACTION_SYNC))
     }
 
     internal fun pauseGeckoTransfer(id: Long) {
