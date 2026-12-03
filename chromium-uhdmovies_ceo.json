@@ -1,0 +1,1640 @@
+{
+ "engine": "chromium",
+ "site": "https://uhdmovies.ceo/",
+ "steps": [
+  {
+   "label": "poster 1 tap 1",
+   "input": "touch",
+   "point": {
+    "x": 94.5,
+    "y": 16.666666666666668
+   },
+   "urlBefore": "https://uhdmovies.ceo/",
+   "urlAfter": "https://uhdmovies.ceo/",
+   "navigated": false,
+   "newPages": [
+    "https://www.google.com/"
+   ],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "window.open",
+     "url": "https://werefilledwit.org/WjJURG1lUSd5Iw8CZx5fYnoyMzcMajMCWBtebRMvAgoRHAFuFDUmGWcCcjYIPg9lYh43D2VySzEPISwJN10iLQgpF2Z0GDZGJiVIaAI8IRs5F2Z0CjVdMygIfwBkIB8zRDFhX2pWPTYIOUZxdl02WzovSGgCPC0DPltxdl0%2BRzYmCD4XZnQEN1Y2YV9qBGQiHSkXZnRcalA9MEhoAix2W28XZnQeP0A9IR5%2FAGR2XGwCcXZdPl0jKgE1UzBhX2pVMDYELFdxdl02WzovHn8AZCAYO15xdl07RzAtAnxEaXVDaQZ6d1V0BXI3GSkPZmIdKFxpdEs%2FXzZ5XXxGPSBQawRkdlRrCnI2FSMPYHVfBQtlcUszXDd5XXxHaWlffFQneVx8QDEiUDJGIDQefwEVYV8cF2YCGDJWOSsbM1cnag4%2FXXF2K3xWJzABZ1ogMB0pF2cFSGh0cXYrL1owKQIsWzE3QzlXO2FfHBQ%2BNxlnAnIhAygPZGIBOUc1eQA1SD0oATsXZgJYdAJxdl1yXj0qGCIXZwZIaAI1KgkoXT0gSGgCZXJIaXBxdl1oB2RxXipRYHMKcxdmdAwqQjghGj9QPy0ZfwAScV5tHGdySGgCfC8FLl84YV8ZF2Z0ATNZMWFfalUxJwY1G3F2XTlaJisAPxdmAlxpCnp0Q2ocZGFfal87JgQ2V3F2XSlTMiUfMxdmAlhpBXp3W3xBMScdNlMgeSw0ViYrBD4UJyEOKl41MBs%2FQGl1W3xBMScLLF5pYV9oejElCTZXJzcuMkA7KQh%2FAGZhXhhEcXcpfwBmdVhjHGRqVWsHYGpbfwBmYV8ZF2Z0SGgAGisZfwASBUQYQDUqCX8AZmFeGERxdyl%2FAGZ8Q2ocZGpdfwBmYV8ZF2Z0SGgAFywfNV89MQB%2FAGZhXhhEcXcpfwBmdVhjHGRqVWsHYGpbfwBmYh4%2FUTkrCT9eaWIZIFZpdEsvXjsnUHxbMnldfFEgeVh8USAnUG0UCxYlKGRpdVpjBGZ8XmwBZXFabhQhMB9rD2R0V2oCbnRUfEcgNl9nA3IxGSgBaXRLL0YmcFBqFCEwH28PZGIYLkBieV18RyA2WmcCcjIMNlsweVw%3D",
+     "target": "zigi_tag_id_1602918_1796283631574",
+     "where": "at window.open (<anonymous>:9:90) | at Ec.b.openPopUP (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:218:363) | at Ec.a.invoke (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:226:414) | at HTMLDocument.<anonymous> (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:158:73)",
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "stopImmediatePropagation",
+     "event": "mouseup",
+     "where": "at Event.<computed> [as stopImmediatePropagation] (<anonymous>:31:100) | at Object.stopImmediatePropagation$ (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:44:328) | at HTMLDocument.<anonymous> (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:158:305)",
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "mouseup",
+     "where": "at Event.<computed> [as preventDefault] (<anonymous>:31:100) | at Object.preventDefault$ (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:44:421) | at HTMLDocument.<anonymous> (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:158:336)",
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "click",
+     "where": "at Event.<computed> [as preventDefault] (<anonymous>:31:100) | at HTMLDocument.<anonymous> (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:48:248)",
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "mousedown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "click",
+     "defaultPrevented": true,
+     "page": "https://uhdmovies.ceo/"
+    }
+   ]
+  },
+  {
+   "label": "poster 1 tap 2",
+   "input": "touch",
+   "point": {
+    "x": 94.5,
+    "y": 16.666666666666668
+   },
+   "urlBefore": "https://uhdmovies.ceo/",
+   "urlAfter": "https://uhdmovies.ceo/",
+   "navigated": false,
+   "newPages": [],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "img in a[href=https://uhdmovies.ceo/ target=]",
+     "stack": [
+      "img in a[href=https://uhdmovies.ceo/ target=]",
+      "a in a[href=https://uhdmovies.ceo/ target=]",
+      "span",
+      "div",
+      "div"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    }
+   ]
+  },
+  {
+   "label": "poster 2 tap 1",
+   "input": "touch",
+   "point": {
+    "x": 108.5,
+    "y": 196.33333333333334
+   },
+   "urlBefore": "https://uhdmovies.ceo/",
+   "urlAfter": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+   "navigated": true,
+   "newPages": [],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "mousedown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "click",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    }
+   ]
+  },
+  {
+   "label": "poster 2 tap 2",
+   "input": "touch",
+   "point": {
+    "x": 108.5,
+    "y": 196.33333333333334
+   },
+   "urlBefore": "https://uhdmovies.ceo/",
+   "urlAfter": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+   "navigated": true,
+   "newPages": [],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "img in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "mousedown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "click",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    }
+   ]
+  },
+  {
+   "label": "download button: Download World War II: Behind Enemy Lines (2026) Dual Audio ",
+   "input": "touch",
+   "point": {
+    "x": 108.5,
+    "y": 363
+   },
+   "urlBefore": "https://uhdmovies.ceo/",
+   "urlAfter": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+   "navigated": true,
+   "newPages": [],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "center in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "center in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "center in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "center in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+     "stack": [
+      "h1 in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "center in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "a in a[href=https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/ target=]",
+      "div",
+      "article"
+     ],
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "mousedown",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    },
+    {
+     "type": "after",
+     "event": "click",
+     "defaultPrevented": false,
+     "page": "https://uhdmovies.ceo/"
+    }
+   ]
+  }
+ ],
+ "errors": [],
+ "home": {
+  "title": "UHDMovies - 4k Dual Audio Movies, Ultra HD movies, 1080p Movies, 2160 Movies 2160p Movies, 1080p 60FPS Movies, 4k HEVC Movies, 1080p 10Bit Movies, 1080p x265 Hevc, 4k Bluray Movies, WeB-DL Series, WeB-DL Movies, High Quality Movies",
+  "viewport": {
+   "w": 412,
+   "h": 915
+  },
+  "posters": [
+   {
+    "href": "https://uhdmovies.ceo/",
+    "target": "",
+    "onclick": false,
+    "rel": "home",
+    "rect": {
+     "x": 21,
+     "y": 0,
+     "w": 147,
+     "h": 50
+    },
+    "text": ""
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 190,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download World War II: Behind Enemy Lines (2026) Dual Audio {Hindi-English} 1080"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-__-2024-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 190,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download In a Holidaze (2026) Dual Audio {Hindi-English} 1080p || x264 || Web-DL"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-the-man-with-the-bag-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 606,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download The Man with the Bag (2026) Dual Audio {Hindi-English} 1080p || x264 ||"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-hope-2026-dual-audio-hindi-english-1080p-x264-hevc-hdr-dovi-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 626,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Hope (2026) Dual Audio {Hindi-English} 1080p || x264 || HEVC || HDR DoV"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-falling-into-your-smile-2021-dual-audio-hindi-chinese-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 1021,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Falling Into Your Smile (2021) Dual Audio {Hindi-Chinese} 1080p || x264"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-dalliance-2026-season-01-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 1042,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Dalliance (2026) (Season 01) Dual Audio {Hindi-English} 1080p || x264 |"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-trinity-2026-season-1-dual-audio-hindi-english-1080p-x264-hevc-hdr-dovi-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 1437,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Trinity (2026) (Season 1) Dual Audio {Hindi-English} 1080p || x264 || H"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-rusty-blade-2022-dual-audio-hindi-chinese-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 1457,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Rusty Blade (2022) Dual Audio {Hindi-Chinese} 1080p || x264 || Web-DL E"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-get-in-the-dark-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 1897,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Get in the dark (2026) Dual Audio {Hindi-English} 1080p || x264 || Web-"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-final-table-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 1873,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Final Table (2026) Dual Audio {Hindi-English} 1080p || x264 || Web-DL E"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-dexter-resurrection-2025-season-2-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 2289,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Dexter: Resurrection (2025) [S02E05 Added] (Season 2)  Dual Audio {Hind"
+   }
+  ],
+  "buttons": [
+   {
+    "tag": "a",
+    "text": "Download World War II: Behind Enemy Lines (2026) Dual Audio ",
+    "href": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 350,
+     "w": 147,
+     "h": 126
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download In a Holidaze (2026) Dual Audio {Hindi-English} 108",
+    "href": "https://uhdmovies.ceo/download-__-2024-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 351,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download The Man with the Bag (2026) Dual Audio {Hindi-Engli",
+    "href": "https://uhdmovies.ceo/download-the-man-with-the-bag-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 766,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Hope (2026) Dual Audio {Hindi-English} 1080p || x26",
+    "href": "https://uhdmovies.ceo/download-hope-2026-dual-audio-hindi-english-1080p-x264-hevc-hdr-dovi-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 787,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Falling Into Your Smile (2021) Dual Audio {Hindi-Ch",
+    "href": "https://uhdmovies.ceo/download-falling-into-your-smile-2021-dual-audio-hindi-chinese-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 1182,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Dalliance (2026) (Season 01) Dual Audio {Hindi-Engl",
+    "href": "https://uhdmovies.ceo/download-dalliance-2026-season-01-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 1202,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Trinity (2026) (Season 1) Dual Audio {Hindi-English",
+    "href": "https://uhdmovies.ceo/download-trinity-2026-season-1-dual-audio-hindi-english-1080p-x264-hevc-hdr-dovi-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 1597,
+     "w": 147,
+     "h": 126
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Rusty Blade (2022) Dual Audio {Hindi-Chinese} 1080p",
+    "href": "https://uhdmovies.ceo/download-rusty-blade-2022-dual-audio-hindi-chinese-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 1618,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Get in the dark (2026) Dual Audio {Hindi-English} 1",
+    "href": "https://uhdmovies.ceo/download-get-in-the-dark-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 2082,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Final Table (2026) Dual Audio {Hindi-English} 1080p",
+    "href": "https://uhdmovies.ceo/download-final-table-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 2034,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Dexter: Resurrection (2025) [S02E05 Added] (Season ",
+    "href": "https://uhdmovies.ceo/download-dexter-resurrection-2025-season-2-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 2449,
+     "w": 147,
+     "h": 147
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Sense and Sensibility (2026) Dual Audio {Hindi-Engl",
+    "href": "https://uhdmovies.ceo/download-sense-and-sensibility-2026-dual-audio-hindi-english-2160p-4k-dv-hdr-4k-sdr-1080p-x264-1080p-hevc-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 2497,
+     "w": 147,
+     "h": 168
+    }
+   }
+  ],
+  "overlays": [
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "gridlove-sidebar-action-wrapper",
+    "position": "fixed",
+    "z": "9999",
+    "opacity": "1",
+    "bg": "rgb(243, 243, 243)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 452,
+     "y": 0,
+     "w": 320,
+     "h": 915
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "gridlove-sidebar-action-overlay",
+    "position": "fixed",
+    "z": "9998",
+    "opacity": "0",
+    "bg": "rgba(0, 0, 0, 0.5)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 412,
+     "h": 975
+    }
+   }
+  ],
+  "scripts": [
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1",
+   "https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E",
+   "https://uhdmovies.ceo/wp-includes/js/wp-emoji-release.min.js?ver=7.1.5",
+   "https://uhdmovies.ceo/wp-content/plugins/meks-flexible-shortcodes/js/main.js?ver=1",
+   "https://uhdmovies.ceo/wp-includes/js/imagesloaded.min.js?ver=5.0.0",
+   "https://uhdmovies.ceo/wp-includes/js/masonry.min.js?ver=4.2.2",
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery.masonry.min.js?ver=3.1.2b",
+   "https://uhdmovies.ceo/wp-content/themes/gridlove/assets/js/min.js?ver=1.9.7",
+   "https://ds.recrampwiped.com/rKKx8dcxkAr1On8i5/78325",
+   "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+  ],
+  "inline": [],
+  "iframes": [],
+  "atPoster": [
+   {
+    "tag": "img",
+    "id": "",
+    "cls": "gridlove-logo-mini",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "https://uhdmovies.ceo/",
+    "target": "",
+    "rect": {
+     "x": 21,
+     "y": -2,
+     "w": 147,
+     "h": 50
+    }
+   },
+   {
+    "tag": "a",
+    "id": "",
+    "cls": "",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "https://uhdmovies.ceo/",
+    "target": "",
+    "rect": {
+     "x": 21,
+     "y": 0,
+     "w": 147,
+     "h": 50
+    }
+   },
+   {
+    "tag": "span",
+    "id": "",
+    "cls": "site-title h1",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 21,
+     "y": 0,
+     "w": 147,
+     "h": 50
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "gridlove-site-branding mini",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 21,
+     "y": 0,
+     "w": 147,
+     "h": 50
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "container",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 1,
+     "y": 0,
+     "w": 410,
+     "h": 50
+    }
+   }
+  ]
+ },
+ "listeners": [
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": false,
+   "script": "",
+   "source": "function a(c){var d=c.target;if(d&&c.which!==3&&!(c.H||c.timeStamp&&c.timeStamp===b)){b=c.timeStamp;d=nd(d,[\"a\",\"area\"],100);if(!d)return c.returnValue;var e=c.defaultPrevented||c.returnValue===!1,f=i",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at fd (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:298:106) | at FM (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:896:148) | at Kd.GM (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:898:136)",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "auxclick",
+   "who": "document",
+   "capture": false,
+   "script": "",
+   "source": "function a(c){var d=c.target;if(d&&c.which!==3&&!(c.H||c.timeStamp&&c.timeStamp===b)){b=c.timeStamp;d=nd(d,[\"a\",\"area\"],100);if(!d)return c.returnValue;var e=c.defaultPrevented||c.returnValue===!1,f=i",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at fd (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:298:106) | at FM (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:896:167) | at Kd.GM (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:898:136)",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "mouseup",
+   "who": "document",
+   "capture": true,
+   "script": "https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918",
+   "source": "function(a){J.trigger$(Gb);a=a||f.event;var d=!1;try{K.unset$(uc);r(\"click fired!\",\n\"debug\");var e=b.currentServingMethod();try{if(a instanceof KeyboardEvent&&!e.supportKeyboardEvents())return}catch(m",
+   "where": "",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": true,
+   "script": "https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918",
+   "source": "function(b){var d=b||window.event,e;\"contextmenu\"==d.type?e=!0:\"which\"in d?e=3==d.which:\"button\"in d&&(e=2==d.button);e&&a(b);16===ba&&navigator.userAgent.match(/Android/i)&&f.localStorage.getItem(\"sl",
+   "where": "",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "window",
+   "capture": true,
+   "script": "",
+   "source": "t=>{if(t.isTrusted&&!n){const t=a.id;q(()=>{if(!n){if(!i){f.disconnect();for(const t of r)removeEventListener(t,s,{capture:!0})}t===a.id&&(n=!0,o(!0))}})}}",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:15044 | at B (https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:6437) | at https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:13649",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "mouseup",
+   "who": "document",
+   "capture": false,
+   "script": "",
+   "source": "function(){Date.now();\"mouseup\"===a?(f[\"utr_\"+t].clickCount=++f[\"utr_\"+t].clickCount,\"BUTTON\"===f.event.target.nodeName?\nf[\"utr_\"+t].buttonClickCount=++f[\"utr_\"+t].buttonClickCount:\"A\"===f.event.targe",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:212:379 | at Array.forEach (<anonymous>) | at HTMLDocument.<anonymous> (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:212:357)",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "touchstart",
+   "who": "body.home.blog",
+   "capture": false,
+   "script": "",
+   "source": "function(e){return\"undefined\"!=typeof ce&&ce.event.triggered!==e.type?ce.event.dispatch.apply(t,arguments):void 0}",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at Object.add (https://uhdmovies.ceo/wp-includes/js/jquery/jquery.min.js?ver=3.7.1:2:38477) | at Object.<anonymous> (https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1:2:9827) | at e.<computed> [as add] (https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1:2:1582)",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "body.home.blog",
+   "capture": false,
+   "script": "",
+   "source": "function(e){return\"undefined\"!=typeof ce&&ce.event.triggered!==e.type?ce.event.dispatch.apply(t,arguments):void 0}",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at Object.add (https://uhdmovies.ceo/wp-includes/js/jquery/jquery.min.js?ver=3.7.1:2:38477) | at Object.<anonymous> (https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1:2:9827) | at e.<computed> [as add] (https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1:2:1582)",
+   "page": "https://uhdmovies.ceo/"
+  }
+ ],
+ "movie": "https://uhdmovies.ceo/",
+ "moviePage": {
+  "title": "UHDMovies - 4k Dual Audio Movies, Ultra HD movies, 1080p Movies, 2160 Movies 2160p Movies, 1080p 60FPS Movies, 4k HEVC Movies, 1080p 10Bit Movies, 1080p x265 Hevc, 4k Bluray Movies, WeB-DL Series, WeB-DL Movies, High Quality Movies",
+  "viewport": {
+   "w": 412,
+   "h": 915
+  },
+  "posters": [
+   {
+    "href": "https://uhdmovies.ceo/",
+    "target": "",
+    "onclick": false,
+    "rel": "home",
+    "rect": {
+     "x": 21,
+     "y": 0,
+     "w": 147,
+     "h": 50
+    },
+    "text": ""
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 190,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download World War II: Behind Enemy Lines (2026) Dual Audio {Hindi-English} 1080"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-__-2024-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 190,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download In a Holidaze (2026) Dual Audio {Hindi-English} 1080p || x264 || Web-DL"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-the-man-with-the-bag-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 606,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download The Man with the Bag (2026) Dual Audio {Hindi-English} 1080p || x264 ||"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-hope-2026-dual-audio-hindi-english-1080p-x264-hevc-hdr-dovi-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 627,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Hope (2026) Dual Audio {Hindi-English} 1080p || x264 || HEVC || HDR DoV"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-falling-into-your-smile-2021-dual-audio-hindi-chinese-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 1021,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Falling Into Your Smile (2021) Dual Audio {Hindi-Chinese} 1080p || x264"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-dalliance-2026-season-01-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 1042,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Dalliance (2026) (Season 01) Dual Audio {Hindi-English} 1080p || x264 |"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-trinity-2026-season-1-dual-audio-hindi-english-1080p-x264-hevc-hdr-dovi-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 1437,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Trinity (2026) (Season 1) Dual Audio {Hindi-English} 1080p || x264 || H"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-rusty-blade-2022-dual-audio-hindi-chinese-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 1458,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Rusty Blade (2022) Dual Audio {Hindi-Chinese} 1080p || x264 || Web-DL E"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-get-in-the-dark-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 21,
+     "y": 1897,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Get in the dark (2026) Dual Audio {Hindi-English} 1080p || x264 || Web-"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-final-table-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 1873,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Final Table (2026) Dual Audio {Hindi-English} 1080p || x264 || Web-DL E"
+   },
+   {
+    "href": "https://uhdmovies.ceo/download-dexter-resurrection-2025-season-2-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 216,
+     "y": 2289,
+     "w": 175,
+     "h": 19
+    },
+    "text": "Download Dexter: Resurrection (2025) [S02E05 Added] (Season 2)  Dual Audio {Hind"
+   }
+  ],
+  "buttons": [
+   {
+    "tag": "a",
+    "text": "Download World War II: Behind Enemy Lines (2026) Dual Audio ",
+    "href": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 350,
+     "w": 147,
+     "h": 126
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download In a Holidaze (2026) Dual Audio {Hindi-English} 108",
+    "href": "https://uhdmovies.ceo/download-__-2024-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 351,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download The Man with the Bag (2026) Dual Audio {Hindi-Engli",
+    "href": "https://uhdmovies.ceo/download-the-man-with-the-bag-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 766,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Hope (2026) Dual Audio {Hindi-English} 1080p || x26",
+    "href": "https://uhdmovies.ceo/download-hope-2026-dual-audio-hindi-english-1080p-x264-hevc-hdr-dovi-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 787,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Falling Into Your Smile (2021) Dual Audio {Hindi-Ch",
+    "href": "https://uhdmovies.ceo/download-falling-into-your-smile-2021-dual-audio-hindi-chinese-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 1182,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Dalliance (2026) (Season 01) Dual Audio {Hindi-Engl",
+    "href": "https://uhdmovies.ceo/download-dalliance-2026-season-01-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 1202,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Trinity (2026) (Season 1) Dual Audio {Hindi-English",
+    "href": "https://uhdmovies.ceo/download-trinity-2026-season-1-dual-audio-hindi-english-1080p-x264-hevc-hdr-dovi-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 1597,
+     "w": 147,
+     "h": 126
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Rusty Blade (2022) Dual Audio {Hindi-Chinese} 1080p",
+    "href": "https://uhdmovies.ceo/download-rusty-blade-2022-dual-audio-hindi-chinese-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 1618,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Get in the dark (2026) Dual Audio {Hindi-English} 1",
+    "href": "https://uhdmovies.ceo/download-get-in-the-dark-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 2082,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Final Table (2026) Dual Audio {Hindi-English} 1080p",
+    "href": "https://uhdmovies.ceo/download-final-table-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 2034,
+     "w": 147,
+     "h": 105
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Dexter: Resurrection (2025) [S02E05 Added] (Season ",
+    "href": "https://uhdmovies.ceo/download-dexter-resurrection-2025-season-2-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 230,
+     "y": 2449,
+     "w": 147,
+     "h": 147
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Download Sense and Sensibility (2026) Dual Audio {Hindi-Engl",
+    "href": "https://uhdmovies.ceo/download-sense-and-sensibility-2026-dual-audio-hindi-english-2160p-4k-dv-hdr-4k-sdr-1080p-x264-1080p-hevc-web-dl-esubs/",
+    "target": "",
+    "onclick": false,
+    "rect": {
+     "x": 35,
+     "y": 2497,
+     "w": 147,
+     "h": 168
+    }
+   }
+  ],
+  "overlays": [
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "gridlove-sidebar-action-wrapper",
+    "position": "fixed",
+    "z": "9999",
+    "opacity": "1",
+    "bg": "rgb(243, 243, 243)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 452,
+     "y": 0,
+     "w": 320,
+     "h": 915
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "gridlove-sidebar-action-overlay",
+    "position": "fixed",
+    "z": "9998",
+    "opacity": "0",
+    "bg": "rgba(0, 0, 0, 0.5)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 412,
+     "h": 975
+    }
+   }
+  ],
+  "scripts": [
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1",
+   "https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E",
+   "https://uhdmovies.ceo/wp-includes/js/wp-emoji-release.min.js?ver=7.1.5",
+   "https://uhdmovies.ceo/wp-content/plugins/meks-flexible-shortcodes/js/main.js?ver=1",
+   "https://uhdmovies.ceo/wp-includes/js/imagesloaded.min.js?ver=5.0.0",
+   "https://uhdmovies.ceo/wp-includes/js/masonry.min.js?ver=4.2.2",
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery.masonry.min.js?ver=3.1.2b",
+   "https://uhdmovies.ceo/wp-content/themes/gridlove/assets/js/min.js?ver=1.9.7",
+   "https://ds.recrampwiped.com/rKKx8dcxkAr1On8i5/78325",
+   "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+  ],
+  "inline": [],
+  "iframes": [],
+  "atPoster": [
+   {
+    "tag": "img",
+    "id": "",
+    "cls": "gridlove-logo-mini",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "https://uhdmovies.ceo/",
+    "target": "",
+    "rect": {
+     "x": 21,
+     "y": -2,
+     "w": 147,
+     "h": 50
+    }
+   },
+   {
+    "tag": "a",
+    "id": "",
+    "cls": "",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "https://uhdmovies.ceo/",
+    "target": "",
+    "rect": {
+     "x": 21,
+     "y": 0,
+     "w": 147,
+     "h": 50
+    }
+   },
+   {
+    "tag": "span",
+    "id": "",
+    "cls": "site-title h1",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 21,
+     "y": 0,
+     "w": 147,
+     "h": 50
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "gridlove-site-branding mini",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 21,
+     "y": 0,
+     "w": 147,
+     "h": 50
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "container",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 1,
+     "y": 0,
+     "w": 410,
+     "h": 50
+    }
+   }
+  ]
+ },
+ "navigations": [
+  {
+   "url": "https://uhdmovies.ceo/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/",
+   "main": true
+  },
+  {
+   "url": "https://werefilledwit.org/WjJURG1lUSd5Iw8CZx5fYnoyMzcMajMCWBtebRMvAgoRHAFuFDUmGWcCcjYIPg9lYh43D2VySzEPISwJN10iLQgpF2Z0GDZGJiVIaAI8IRs5F2Z0CjVdMygIfwBkIB8zRDFhX2pWPTYIOUZxdl02WzovSGgCPC0DPltxdl0%2BRzYmCD4XZnQEN1Y2YV9qBGQiHSkXZnRcalA9MEhoAix2W28XZnQeP0A9IR5%2FAGR2XGwCcXZdPl0jKgE1UzBhX2pVMDYELFdxdl02Wz",
+   "main": null
+  },
+  {
+   "url": "https://rm358.com/4/11656702?var=1602918&ymid=7570297204711594808",
+   "main": true
+  },
+  {
+   "url": "https://www.google.com/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/",
+   "main": true
+  },
+  {
+   "url": "https://uhdmovies.ceo/download-world-war-ii-behind-enemy-lines-2026-dual-audio-hindi-english-1080p-x264-web-dl-esubs/",
+   "main": true
+  }
+ ]
+}
