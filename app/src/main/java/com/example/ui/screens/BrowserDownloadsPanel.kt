@@ -71,7 +71,6 @@ internal fun BrowserDownloadsPanel(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (needsBackground) item(key = "background-hint") { BackgroundDownloadsHint() }
                 items(shown, key = { it.id }) { download ->
                     DownloadProgressRow(
                         download = download,
@@ -84,6 +83,8 @@ internal fun BrowserDownloadsPanel(
                     )
                 }
             }
+            // Below the list, so it never pushes the downloads themselves down.
+            if (needsBackground) BackgroundDownloadsHint(Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 
@@ -385,7 +386,7 @@ private fun DownloadRowActions(
  * Hidden once the app is exempt, after Open settings, and for 3 days after Not now.
  */
 @Composable
-private fun BackgroundDownloadsHint() {
+private fun BackgroundDownloadsHint(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
     val prefs = remember(context) { context.getSharedPreferences(BACKGROUND_HINT_PREFS, android.content.Context.MODE_PRIVATE) }
@@ -401,16 +402,16 @@ private fun BackgroundDownloadsHint() {
     if (unrestricted || hidden) return
     val shape = RoundedCornerShape(18.dp)
     Column(
-        Modifier.fillMaxWidth().testTag("downloads-background-hint")
+        modifier.fillMaxWidth().testTag("downloads-background-hint")
             .background(palette.primary.copy(alpha = .10f), shape)
             .border(1.dp, palette.surfaceBorder, shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Keep downloads running in the background", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("Keep downloads running", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Battery saving can pause HiOne when you leave it, which stops long downloads. " +
-                "In HiOne's settings, set Battery to Unrestricted (\"No restrictions\" on Xiaomi).",
+            "Battery saving can stop long downloads when HiOne is in the background. " +
+                "Set Battery to Unrestricted (No restrictions on Xiaomi).",
             color = if (palette.isDark) palette.textSecondary else palette.textPrimary.copy(alpha = .72f),
             fontSize = 13.sp,
         )
