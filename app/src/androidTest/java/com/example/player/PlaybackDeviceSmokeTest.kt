@@ -17,11 +17,15 @@ import androidx.media3.common.PlaybackException
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.data.PlayerPreferencesRepository
+import com.example.data.dataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -233,25 +237,37 @@ class PlaybackDeviceSmokeTest {
     }
 
     @Test(timeout = 100_000) fun sdrPresetChangesRenderedPixelsAndOriginalRestoresThem() {
-        // Pixel comparison proves the SDR effect is connected. It is not an HDR
-        // accuracy test; physical HDR output metadata/reference checks are separate.
         val file = fixture("grading_reference.mp4")
+        val preferences = PlayerPreferencesRepository(context)
+        val saved = runBlocking { context.dataStore.data.first() }
         val engine = AtomicReference<HiPlayerEngine>()
-        val surface = AtomicReference<SurfaceView>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        fun capture(): android.graphics.Bitmap? {
-            val bitmap = android.graphics.Bitmap.createBitmap(480,270,android.graphics.Bitmap.Config.ARGB_8888)
+        fun capture(scenario: ActivityScenario<PlaybackGestureActivity>, graded: Boolean): android.graphics.Bitmap? {
+            if ((engine.get().pictureGrade.value != null) != graded) return null
+            var surface: SurfaceView? = null
+            scenario.onActivity { surface = it.activePlaybackSurface(engine.get()) }
+            val target = surface ?: return null
+            if (target.width <= 0 || target.height <= 0 || !target.holder.surface.isValid) return null
+            val bitmap = android.graphics.Bitmap.createBitmap(target.width, target.height,
+                android.graphics.Bitmap.Config.ARGB_8888)
             val done = CountDownLatch(1)
             val result = java.util.concurrent.atomic.AtomicInteger(-1)
             Handler(Looper.getMainLooper()).post {
-                PixelCopy.request(surface.get(), bitmap, { result.set(it); done.countDown() }, Handler(Looper.getMainLooper()))
+                try {
+                    PixelCopy.request(target, bitmap, { status -> result.set(status); done.countDown() },
+                        Handler(Looper.getMainLooper()))
+                } catch (_: IllegalArgumentException) {
+                    result.set(-2)
+                    done.countDown()
+                }
             }
-            assertTrue("PixelCopy did not complete", done.await(3, TimeUnit.SECONDS))
+            if (!done.await(3, TimeUnit.SECONDS)) {
+                bitmap.recycle()
+                return null
+            }
             val status = result.get()
             if (status != PixelCopy.SUCCESS) {
                 bitmap.recycle()
-                // The replacement output may exist before its first buffer is presented.
-                if (status == PixelCopy.ERROR_SOURCE_NO_DATA) return null
+                if (status == PixelCopy.ERROR_SOURCE_NO_DATA || status == -2) return null
                 throw AssertionError("Could not capture the video surface (PixelCopy $status)")
             }
             return bitmap
@@ -259,8 +275,9 @@ class PlaybackDeviceSmokeTest {
         fun difference(a: android.graphics.Bitmap, b: android.graphics.Bitmap): Double {
             var sum = 0L
             var count = 0
-            for (y in 10 until 260 step 5) for (x in 10 until 470 step 5) {
-                val p = a.getPixel(x,y); val q = b.getPixel(x,y)
+            for (y in 5..95 step 5) for (x in 5..95 step 5) {
+                val p = a.getPixel(a.width * x / 100, a.height * y / 100)
+                val q = b.getPixel(b.width * x / 100, b.height * y / 100)
                 sum += kotlin.math.abs(android.graphics.Color.red(p)-android.graphics.Color.red(q))
                 sum += kotlin.math.abs(android.graphics.Color.green(p)-android.graphics.Color.green(q))
                 sum += kotlin.math.abs(android.graphics.Color.blue(p)-android.graphics.Color.blue(q))
@@ -269,43 +286,40 @@ class PlaybackDeviceSmokeTest {
             return sum.toDouble()/count
         }
         try {
-            launch().use { scenario ->
+            runBlocking { preferences.setPictureMode(ColorPresets.HDR_DISABLED) }
+            ActivityScenario.launch<PlaybackGestureActivity>(Intent(context, PlaybackGestureActivity::class.java)
+                .putExtra("fixture", file.absolutePath)).use { scenario ->
                 scenario.onActivity { activity ->
-                    val playback = HiPlayerEngine(activity, scope)
-                    engine.set(playback)
-                    val view = SurfaceView(activity); surface.set(view)
-                    activity.addContentView(view, FrameLayout.LayoutParams(480,270))
-                    scope.launch {
-                        playback.playerInstance.collect { player ->
-                            player?.setVideoSurfaceView(view)
-                        }
-                    }
-                    playback.prepareMedia(Uri.fromFile(file), autoPlay = false, mediaMimeType = "video/mp4")
+                    engine.set(activity.model.engine)
+                    activity.model.selectPictureMode(ColorPresets.HDR_DISABLED)
                 }
-                await("No paused SDR frame") { engine.get().lastRenderedPresentationMs >= 0 }
-                fun atReferenceFrame(preset: ColorPreset) {
-                    var beforeFrame = engine.get().renderedFrameSequence
-                    scenario.onActivity { engine.get().setHdrEnhanceActive(true); engine.get().setHdrColorPreset(preset); engine.get().seekTo(1_000) }
-                    try {
-                        await("Preset did not decode preroll") { engine.get().renderedFrameSequence > beforeFrame && engine.get().currentPositionMs.value in 1_000..1_100 }
-                    } catch (failure: AssertionError) {
-                        var snapshot = ""
-                        scenario.onActivity {
-                            val p = engine.get().getPlayer()
-                            snapshot = "${preset.name}: rendered=${engine.get().lastRenderedPresentationMs}, position=${p.currentPosition}, state=${p.playbackState}, surface=${p.surfaceSize}, error=${engine.get().playerError.value}"
-                        }
-                        throw AssertionError(snapshot, failure)
-                    }
-                    beforeFrame = engine.get().renderedFrameSequence
-                    scenario.onActivity { engine.get().seekTo(3_000) }
-                    await("Preset did not render the reference frame") {
-                        engine.get().renderedFrameSequence > beforeFrame && engine.get().currentPositionMs.value in 3_000..3_100
+                await("No rendered SDR frame or color metadata") {
+                    engine.get().renderedFrameSequence > 0 && engine.get().videoColor.value != null &&
+                        engine.get().durationMs.value > 3_000
+                }
+                fun waitForSurface(graded: Boolean) {
+                    await("${if (graded) "Graded" else "native"} output surface was not attached") {
+                        var hasSurface = false
+                        scenario.onActivity { hasSurface = it.activePlaybackSurface(engine.get()) != null }
+                        hasSurface && (engine.get().pictureGrade.value != null) == graded &&
+                            engine.get().videoColor.value != null
                     }
                 }
-                fun presentedFrame(message: String, accept: (android.graphics.Bitmap) -> Boolean): android.graphics.Bitmap {
-                    val deadline = SystemClock.elapsedRealtime() + 5_000
+                fun atReferenceFrame(preset: ColorPreset, graded: Boolean) {
+                    scenario.onActivity { it.model.selectPictureMode(preset) }
+                    waitForSurface(graded)
+                    val beforeFrame = engine.get().renderedFrameSequence
+                    scenario.onActivity { engine.get().pause(); engine.get().seekTo(3_000) }
+                    await("${preset.name} did not render the reference frame") {
+                        engine.get().renderedFrameSequence > beforeFrame &&
+                            engine.get().currentPositionMs.value in 3_000..3_100 && !engine.get().isPlaying.value
+                    }
+                }
+                fun presentedFrame(graded: Boolean, message: String,
+                                   accept: (android.graphics.Bitmap) -> Boolean): android.graphics.Bitmap {
+                    val deadline = SystemClock.elapsedRealtime() + 7_000
                     do {
-                        val bitmap = capture()
+                        val bitmap = capture(scenario, graded)
                         if (bitmap != null) {
                             if (accept(bitmap)) return bitmap
                             bitmap.recycle()
@@ -315,28 +329,26 @@ class PlaybackDeviceSmokeTest {
                     throw AssertionError(message)
                 }
                 fun hasDecodedPixels(bitmap: android.graphics.Bitmap): Boolean =
-                    (20 until 250 step 20).any { y -> (20 until 470 step 20).any { x ->
-                        val p = bitmap.getPixel(x,y)
+                    (1..6).any { y -> (1..6).any { x ->
+                        val p = bitmap.getPixel(bitmap.width * x / 7, bitmap.height * y / 7)
                         android.graphics.Color.red(p) + android.graphics.Color.green(p) + android.graphics.Color.blue(p) > 100
                     } }
-                atReferenceFrame(ColorPresets.HDR_DISABLED)
-                val original = presentedFrame("Original never presented decoded SDR pixels", ::hasDecodedPixels)
-                atReferenceFrame(ColorPresets.VIVID_HDR)
-                // Frame metadata precedes GPU processing and Surface presentation.
-                // Wait for actual changed output, retaining the strict pixel threshold.
-                val graded = presentedFrame("Preset did not present changed nonblack SDR pixels") {
+                atReferenceFrame(ColorPresets.HDR_DISABLED, graded = false)
+                val original = presentedFrame(false, "Original never presented decoded SDR pixels", ::hasDecodedPixels)
+                atReferenceFrame(ColorPresets.VIVID_HDR, graded = true)
+                val graded = presentedFrame(true, "Preset did not present changed nonblack SDR pixels") {
                     hasDecodedPixels(it) && difference(original,it) > 2.0
                 }
                 assertTrue("Preset did not change rendered SDR pixels", difference(original,graded) > 2.0)
-                atReferenceFrame(ColorPresets.HDR_DISABLED)
-                val restored = presentedFrame("Original retained a color filter") { difference(original,it) < 2.0 }
+                atReferenceFrame(ColorPresets.HDR_DISABLED, graded = false)
+                val restored = presentedFrame(false, "Original retained a color filter") { difference(original,it) < 2.0 }
                 assertTrue("Original retained a color filter", difference(original,restored) < 2.0)
                 original.recycle(); graded.recycle(); restored.recycle()
                 scenario.onActivity { engine.get().release() }
             }
         } finally {
-            InstrumentationRegistry.getInstrumentation().runOnMainSync { engine.get()?.release() }
-            scope.cancel(); file.delete()
+            runBlocking { context.dataStore.updateData { saved } }
+            file.delete()
         }
     }
 

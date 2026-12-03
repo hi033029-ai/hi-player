@@ -126,11 +126,12 @@ class PlaybackGestureDeviceTest {
                 compose.waitUntil(40_000) { engine.renderedFrameSequence > 0 && engine.currentPositionMs.value > 250 }
                 assertEquals(ColorPresets.VIVID_HDR, engine.hdrColorPreset.value)
                 assertEquals(0, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
-                lateinit var view: SurfaceView
-                scenario.onActivity {
-                    val playerView = (it.window.decorView as ViewGroup).descendants.filterIsInstance<PlayerView>().first()
-                    view = playerView.videoSurfaceView as SurfaceView
+                var activeSurface: SurfaceView? = null
+                compose.waitUntil(12_000) {
+                    scenario.onActivity { activeSurface = it.activePlaybackSurface(engine) }
+                    activeSurface != null
                 }
+                val view = checkNotNull(activeSurface)
                 scenario.onActivity { engine.pause() }
                 compose.checkResizeCycle(scenario, engine)
                 fun selectRatio(mode: AspectRatioMode) {
@@ -140,12 +141,12 @@ class PlaybackGestureDeviceTest {
                         var matches = false
                         scenario.onActivity {
                             val buffer = view.holder.surfaceFrame
-                            val current = (it.window.decorView as ViewGroup).descendants.filterIsInstance<PlayerView>().first()
+                            val active = it.activePlaybackSurface(engine) === view
                             observed = "view=${view.width}x${view.height}, buffer=$buffer, requested=${view.tag}, " +
-                                "active=${current.videoSurfaceView === view}, grade=${engine.hdrColorPreset.value.name}, " +
+                                "active=$active, grade=${engine.hdrColorPreset.value.name}, " +
                                 "mode=${engine.aspectRatioMode.value}"
                             val display = view.pictureBounds()
-                            matches = display.height() > 0 && buffer.height() > 0 &&
+                            matches = active && display.height() > 0 && buffer.height() > 0 &&
                                 kotlin.math.abs(display.width().toFloat() / display.height() - 640f / 360f) < .02f &&
                                 kotlin.math.abs(buffer.width().toFloat() / buffer.height() - 640f / 360f) < .02f
                         }
@@ -224,18 +225,30 @@ class PlaybackGestureDeviceTest {
                         compose.onNodeWithTag("player_gesture_surface").performTouchInput { click(center) }
                     }
                     val hdr = compose.onNodeWithContentDescription("HDR enhancement")
-                    fun assertHandoff(previous: Any?) {
+                    fun assertHandoff(expectedGraded: Boolean, originalPlayer: Any?) {
                         compose.waitUntil(22_000) {
                             val next = engine.playerInstance.value
-                            next != null && next !== previous && engine.presentedPlayer.value === next
+                            var hasPlayerView = false
+                            var hasActiveSurface = false
+                            scenario.onActivity { activity ->
+                                val views = (activity.window.decorView as ViewGroup).descendants
+                                    .filterIsInstance<PlayerView>()
+                                hasPlayerView = views.isNotEmpty()
+                                hasActiveSurface = activity.activePlaybackSurface(engine) != null
+                            }
+                            val gradeReady = if (expectedGraded) {
+                                engine.pictureGrade.value != null && engine.videoColor.value != null
+                            } else engine.pictureGrade.value == null
+                            next != null && next === originalPlayer && engine.presentedPlayer.value === next &&
+                                gradeReady && hasActiveSurface && hasPlayerView == !expectedGraded
                         }
                         assertTrue("Picture mode moved the paused playhead", engine.currentPositionMs.value in 7_950..8_050)
                         assertFalse(engine.isPlaying.value)
                         assertNull(engine.playerError.value)
                     }
-                    val beforeEnable = engine.playerInstance.value
+                    val originalPlayer = checkNotNull(engine.playerInstance.value)
                     hdr.performClick() // A normal tap toggles enhancement.
-                    assertHandoff(beforeEnable)
+                    assertHandoff(expectedGraded = true, originalPlayer = originalPlayer)
                     // A long press opens the presets. The modal animation may still
                     // be finishing after the replacement renderer is presented.
                     compose.waitForIdle()
@@ -243,9 +256,8 @@ class PlaybackGestureDeviceTest {
                     compose.waitUntil(10_000) {
                         compose.onAllNodesWithTag("hdr_preset_menu").fetchSemanticsNodes().isNotEmpty()
                     }
-                    val beforeDisable = engine.playerInstance.value
                     compose.onNodeWithText("Turn off").performClick()
-                    assertHandoff(beforeDisable)
+                    assertHandoff(expectedGraded = false, originalPlayer = originalPlayer)
                     assertTrue("Duration changed during the handoff: $observed",
                         observed.isNotEmpty() && observed.all { it == duration })
                 } finally { job.cancel() }

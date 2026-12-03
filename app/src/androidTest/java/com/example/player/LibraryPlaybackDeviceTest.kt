@@ -89,14 +89,17 @@ internal fun <A : Activity> ComposeTestRule.checkResizeCycle(
         try { waitUntil(5_000) {
             var matches = false
             scenario.onActivity {
-                val view = (it.window.decorView as ViewGroup).descendants.filterIsInstance<SurfaceView>().first()
+                val view = it.activePlaybackSurface(engine) ?: return@onActivity
                 bounds = view.pictureBounds()
                 val w = bounds.width()
                 val h = bounds.height()
                 val expected = VideoGeometryCalculator.compute(
                     viewport.width, viewport.height, 640, 360, mode,
                 )!!
+                val actualRatio = w.toFloat() / h.coerceAtLeast(1)
+                val expectedRatio = expected.pictureWidth.toFloat() / expected.pictureHeight.coerceAtLeast(1)
                 observed = "mode=${engine.aspectRatioMode.value} view=${w}x$h viewport=$viewport " +
+                    "expected=${expected.pictureWidth}x${expected.pictureHeight} ratio=$actualRatio/$expectedRatio " +
                     "buffer=${view.holder.surfaceFrame} vlcSource=${engine.vlcVideoSize.value}"
                 matches = engine.aspectRatioMode.value == mode &&
                     abs(w - expected.pictureWidth) <= 2 && abs(h - expected.pictureHeight) <= 2
@@ -118,6 +121,15 @@ internal fun <A : Activity> ComposeTestRule.checkResizeCycle(
 class LibraryPlaybackDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val automation get() = instrumentation.uiAutomation
+
+    private fun launchLibraryFresh(context: android.content.Context) {
+        // The preceding test can leave a full-screen player Activity on API 30.
+        // Stop the app before starting the next library scenario so a saved player
+        // screen cannot intercept its folder tap.
+        automation.executeShellCommand("am force-stop ${context.packageName}").close()
+        context.startActivity(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
 
     private fun awaitStep(description: String, condition: () -> Boolean) {
         instrumentation.sendStatus(0, Bundle().apply { putString("stream", "\nChecking $description\n") })
@@ -187,8 +199,7 @@ class LibraryPlaybackDeviceTest {
 
     @Test fun libraryTapAutoplaysAndTransportAndResizerRespond() {
         val context = instrumentation.targetContext
-        context.startActivity(Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        launchLibraryFresh(context)
         tapLabel("HiPlayerLaunchCheck")
         awaitStep("indexed folder contents") { bounds("Back to Folders") != null }
         tapLabel("launch-check.mp4")
@@ -289,8 +300,7 @@ class LibraryPlaybackDeviceTest {
             check(cursor.moveToFirst()) { "Missing indexed fixture $name" }
             ContentUris.withAppendedId(collection, cursor.getLong(0))
         } ?: error("Could not query indexed videos")
-        context.startActivity(Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        launchLibraryFresh(context)
         tapLabel("HiPlayerPortraitCheck")
         awaitStep("MKV folder contents") { bounds("Back to Folders") != null }
         val startMs = 338_000L
