@@ -1,0 +1,6 @@
+07:49:13 sdk 33 abis x86_64
+07:49:26 install: Performing Streamed Install
+adb: failed to install /home/runner/work/hi-player/hi-player/hione.apk: Failure [INSTALL_FAILED_NO_MATCHING_ABIS: INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]
+07:49:26 package com.hiOne.og
+07:49:26 stopped: RuntimeError: APK did not install: Install
+adb: failed to install /home/runner/work/hi-player/hi-player/hione.apk: Failure [INSTALL_FAILED_NO_MATCHING_ABIS: INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]

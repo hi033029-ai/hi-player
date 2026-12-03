@@ -1,0 +1,11 @@
+{
+ "browser": [],
+ "picture": [],
+ "notes": [
+  "stopped: APK did not install: Install\nadb: failed to install /home/runner/work/hi-player/hi-player/hione.apk: Failure [INSTALL_FAILED_NO_MATCHING_ABIS: INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]"
+ ],
+ "abilist": "x86_64",
+ "sdk": "33",
+ "install": "Performing Streamed Install\nadb: failed to install /home/runner/work/hi-player/hi-player/hione.apk: Failure [INSTALL_FAILED_NO_MATCHING_ABIS: INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]",
+ "package": "com.hiOne.og"
+}
