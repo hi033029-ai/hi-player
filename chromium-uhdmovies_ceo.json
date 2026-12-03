@@ -1,0 +1,157 @@
+{
+ "engine": "chromium",
+ "site": "https://uhdmovies.ceo/",
+ "steps": [],
+ "errors": [],
+ "home": {
+  "title": "UHDMovies - 4k Dual Audio Movies, Ultra HD movies, 1080p Movies, 2160 Movies 2160p Movies, 1080p 60FPS Movies, 4k HEVC Movies, 1080p 10Bit Movies, 1080p x265 Hevc, 4k Bluray Movies, WeB-DL Series, WeB-DL Movies, High Quality Movies",
+  "viewport": {
+   "w": 412,
+   "h": 915
+  },
+  "posters": [],
+  "buttons": [],
+  "overlays": [
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "gridlove-sidebar-action-wrapper",
+    "position": "fixed",
+    "z": "9999",
+    "opacity": "1",
+    "bg": "rgb(243, 243, 243)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 452,
+     "y": 0,
+     "w": 320,
+     "h": 915
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "gridlove-sidebar-action-overlay",
+    "position": "fixed",
+    "z": "9998",
+    "opacity": "0",
+    "bg": "rgba(0, 0, 0, 0.5)",
+    "pointer": "auto",
+    "href": "",
+    "target": "",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 412,
+     "h": 975
+    }
+   }
+  ],
+  "scripts": [
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1",
+   "https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E",
+   "https://uhdmovies.ceo/wp-includes/js/wp-emoji-release.min.js?ver=7.1.5",
+   "https://uhdmovies.ceo/wp-content/plugins/meks-flexible-shortcodes/js/main.js?ver=1",
+   "https://uhdmovies.ceo/wp-includes/js/imagesloaded.min.js?ver=5.0.0",
+   "https://uhdmovies.ceo/wp-includes/js/masonry.min.js?ver=4.2.2",
+   "https://uhdmovies.ceo/wp-includes/js/jquery/jquery.masonry.min.js?ver=3.1.2b",
+   "https://uhdmovies.ceo/wp-content/themes/gridlove/assets/js/min.js?ver=1.9.7",
+   "https://ds.recrampwiped.com/rKKx8dcxkAr1On8i5/78325",
+   "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+  ],
+  "inline": [],
+  "iframes": [],
+  "atPoster": []
+ },
+ "listeners": [
+  {
+   "type": "listen",
+   "event": "mouseup",
+   "who": "document",
+   "capture": true,
+   "script": "https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918",
+   "source": "function(a){J.trigger$(Gb);a=a||f.event;var d=!1;try{K.unset$(uc);r(\"click fired!\",\n\"debug\");var e=b.currentServingMethod();try{if(a instanceof KeyboardEvent&&!e.supportKeyboardEvents())return}catch(m",
+   "where": "",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": true,
+   "script": "https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918",
+   "source": "function(b){var d=b||window.event,e;\"contextmenu\"==d.type?e=!0:\"which\"in d?e=3==d.which:\"button\"in d&&(e=2==d.button);e&&a(b);16===ba&&navigator.userAgent.match(/Android/i)&&f.localStorage.getItem(\"sl",
+   "where": "",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": false,
+   "script": "",
+   "source": "function a(c){var d=c.target;if(d&&c.which!==3&&!(c.H||c.timeStamp&&c.timeStamp===b)){b=c.timeStamp;d=nd(d,[\"a\",\"area\"],100);if(!d)return c.returnValue;var e=c.defaultPrevented||c.returnValue===!1,f=i",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at fd (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:298:106) | at FM (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:896:148) | at Kd.GM (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:898:136)",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "auxclick",
+   "who": "document",
+   "capture": false,
+   "script": "",
+   "source": "function a(c){var d=c.target;if(d&&c.which!==3&&!(c.H||c.timeStamp&&c.timeStamp===b)){b=c.timeStamp;d=nd(d,[\"a\",\"area\"],100);if(!d)return c.returnValue;var e=c.defaultPrevented||c.returnValue===!1,f=i",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at fd (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:298:106) | at FM (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:896:167) | at Kd.GM (https://www.googletagmanager.com/gtag/js?id=G-L825ES9W7E:898:136)",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "window",
+   "capture": true,
+   "script": "",
+   "source": "t=>{if(t.isTrusted&&!n){const t=a.id;q(()=>{if(!n){if(!i){f.disconnect();for(const t of r)removeEventListener(t,s,{capture:!0})}t===a.id&&(n=!0,o(!0))}})}}",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:15044 | at B (https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:6437) | at https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:13649",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "mouseup",
+   "who": "document",
+   "capture": false,
+   "script": "",
+   "source": "function(){Date.now();\"mouseup\"===a?(f[\"utr_\"+t].clickCount=++f[\"utr_\"+t].clickCount,\"BUTTON\"===f.event.target.nodeName?\nf[\"utr_\"+t].buttonClickCount=++f[\"utr_\"+t].buttonClickCount:\"A\"===f.event.targe",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:212:379 | at Array.forEach (<anonymous>) | at HTMLDocument.<anonymous> (https://d1sq8m76ef4pny.cloudfront.net/?emqsd=1602918:212:357)",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "touchstart",
+   "who": "body.home.blog",
+   "capture": false,
+   "script": "",
+   "source": "function(e){return\"undefined\"!=typeof ce&&ce.event.triggered!==e.type?ce.event.dispatch.apply(t,arguments):void 0}",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at Object.add (https://uhdmovies.ceo/wp-includes/js/jquery/jquery.min.js?ver=3.7.1:2:38477) | at Object.<anonymous> (https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1:2:9827) | at e.<computed> [as add] (https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1:2:1582)",
+   "page": "https://uhdmovies.ceo/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "body.home.blog",
+   "capture": false,
+   "script": "",
+   "source": "function(e){return\"undefined\"!=typeof ce&&ce.event.triggered!==e.type?ce.event.dispatch.apply(t,arguments):void 0}",
+   "where": "at EventTarget.addEventListener (<anonymous>:24:96) | at Object.add (https://uhdmovies.ceo/wp-includes/js/jquery/jquery.min.js?ver=3.7.1:2:38477) | at Object.<anonymous> (https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1:2:9827) | at e.<computed> [as add] (https://uhdmovies.ceo/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1:2:1582)",
+   "page": "https://uhdmovies.ceo/"
+  }
+ ],
+ "navigations": [
+  {
+   "url": "https://uhdmovies.ceo/",
+   "main": true
+  }
+ ]
+}

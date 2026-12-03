@@ -1,0 +1,1520 @@
+{
+ "engine": "firefox",
+ "site": "https://4khdhub.one/",
+ "steps": [
+  {
+   "label": "poster 1 tap 1",
+   "input": "touch",
+   "point": {
+    "x": 103.5,
+    "y": 296.6666666666667
+   },
+   "urlBefore": "https://4khdhub.one/",
+   "urlAfter": "https://4khdhub.one/empress-of-flames-series-8738/",
+   "navigated": true,
+   "newPages": [
+    "https://displayendpointstarring.com/"
+   ],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "click",
+     "where": "e.prototype.mi@https://renamereptiliantrance.com/on.js:1:70733 | e.prototype.Ki@https://renamereptiliantrance.com/on.js:1:71920 | e/s.listener/<@https://renamereptiliantrance.com/on.js:1:70355 | gn@https://renamereptiliantrance.com/on.js:1:15013",
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "window.open",
+     "url": "https://renamereptiliantrance.com/css/a/nypd/2145878?psp=tJNkuWc1MkoalaL-rZ_Y3Dq1QKf6mIRH-J6nnB1GP7Wj7_OFNZ8Z9UDunblmQRH-W5ANqBP_xgWlZJflqiC1cLfWujocSobG1xVAmAtBxwvYUd3aWkK4vVt_78_cMq4S-UuWVy6CqU2ogppB3g-w0I8GzXYZkEST_PvpzNkfsaahvtpd7eQ7KXZqsZzHc8gOJlCcvILpXFbOSxTT3BMotAMdUuvAYGvxAs_DOqt-YolginXpOGKNAEWQWHXwMrCRkKlBUmYZw2v_034URA-7twh_8iHHs1SMMRPDikju-1w4zdY3&eucx=3&nojs=0&bavar=0&febuild=1.1.120-st&t=1&wcks=1&wgl=2&cnvs=1&os=0&tz=UTC&ss=1&ls=1&bb=0&cti=2&fn=3&es=15&ge=2&th=7sdbn9VAm7v0cKmUJd&pcs=2&lang=en-US&pf=Linux x86_64&cd=24&ix=0&x=801&y=801&md=0&psu=yMValcjaHR0cHM6Ly80a2hkaHViLm9uZS8&mx=103&my=296&afid=6028696172101508&eclog=1&snc=0&ssc=18&tp=0&vp=0&pkw=0&pload=194&rlp=%5B0%2C0%2C0%2C0%2C412%2C883%2C571%2C883%2C1%5D&srw=1366&srh=768&im=2&noch=1&cs=5&btna=1&apc=f6f1ed&freq=1&ot=1&ctt=2&ctp=1&adxs=3",
+     "target": "_blank",
+     "where": "yr</this.open@https://renamereptiliantrance.com/on.js:1:47508 | e.prototype.Qi/<@https://renamereptiliantrance.com/on.js:1:77181 | e.prototype[i[61]]@https://renamereptiliantrance.com/on.js:1:77073 | e.prototype.Qi@https://renamereptiliantrance.com/on.js:1:77158",
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "mousedown",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "click",
+     "defaultPrevented": true,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "click",
+     "where": "handleLinkClick/<@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:24306 | runSync@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:10257 | callSync@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:8558 | handleLinkClick@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:24237",
+     "page": "https://4khdhub.one/"
+    }
+   ]
+  },
+  {
+   "label": "poster 1 tap 2",
+   "input": "touch",
+   "point": {
+    "x": 103.5,
+    "y": 296.6666666666667
+   },
+   "urlBefore": "https://4khdhub.one/",
+   "urlAfter": "https://4khdhub.one/empress-of-flames-series-8738/",
+   "navigated": true,
+   "newPages": [
+    "https://displayendpointstarring.com/"
+   ],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "a in a[href=https://4khdhub.one/empress-of-flames-series-8738/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "click",
+     "where": "e.prototype.mi@https://renamereptiliantrance.com/on.js:1:70733 | e.prototype.Ki@https://renamereptiliantrance.com/on.js:1:71920 | e/s.listener/<@https://renamereptiliantrance.com/on.js:1:70355 | gn@https://renamereptiliantrance.com/on.js:1:15013",
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "window.open",
+     "url": "https://renamereptiliantrance.com/css/a/nypd/2145878?psp=YlikD9nYLoDBvfwBzC8BW_qmABAMceqXKoPeBRtlGqvHMHD21Ygkvc9POo_RUPkLgzTYm292682T6Xr-wfgUBFKfd_IbDXAp_OAB9fzVyFr11IZwNix1NvYCg6llFSK7DX9PskO0X3hkL-MtNG8oQDY3Ht2eIhRRgqpTsQAremEyp0AKNbdYj4wrT64UtKrltQ6FlWWRqsrACJTANW1i1lqqqWqH9WE-2runbFPCjEDWK-Jf27UueonVu8KQ0xoU-IE3_KFV7yowLT9Iv8aJAPr4W28rVCuNqh6Jjn19ML4t3pEa&eucx=3&nojs=0&bavar=0&febuild=1.1.120-st&t=1&wcks=1&wgl=2&cnvs=1&os=0&tz=UTC&ss=1&ls=1&bb=0&cti=2&fn=3&es=15&ge=2&th=7sdbn9VAm7v0cKmUJd&pcs=2&lang=en-US&pf=Linux x86_64&cd=24&ix=0&x=801&y=801&md=0&psu=7Hob8yPaHR0cHM6Ly80a2hkaHViLm9uZS8&mx=103&my=296&afid=6028696173016964&ppucnt=1&eclog=1&snc=0&ssc=32&tp=0&tl=CIKhbNJrETXMoWMB&vp=0&pkw=0&pload=172&rlp=%5B0%2C0%2C0%2C0%2C469%2C906%2C605%2C906%2C1%5D&srw=1366&srh=768&im=2&noch=1&cs=5&btna=1&apc=f6f1ed&freq=2&ot=1&ctt=2&ctp=1&adxs=3",
+     "target": "_blank",
+     "where": "yr</this.open@https://renamereptiliantrance.com/on.js:1:47508 | e.prototype.Qi/<@https://renamereptiliantrance.com/on.js:1:77181 | e.prototype[i[61]]@https://renamereptiliantrance.com/on.js:1:77073 | e.prototype.Qi@https://renamereptiliantrance.com/on.js:1:77158",
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "mousedown",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "click",
+     "defaultPrevented": true,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "click",
+     "where": "handleLinkClick/<@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:24306 | runSync@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:10257 | callSync@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:8558 | handleLinkClick@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:24237",
+     "page": "https://4khdhub.one/"
+    }
+   ]
+  },
+  {
+   "label": "poster 2 tap 1",
+   "input": "touch",
+   "point": {
+    "x": 308.5,
+    "y": 296.6666666666667
+   },
+   "urlBefore": "https://4khdhub.one/",
+   "urlAfter": "https://4khdhub.one/secrets-movie-8739/",
+   "navigated": true,
+   "newPages": [
+    "https://displayendpointstarring.com/"
+   ],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "click",
+     "where": "e.prototype.mi@https://renamereptiliantrance.com/on.js:1:70733 | e.prototype.Ki@https://renamereptiliantrance.com/on.js:1:71920 | e/s.listener/<@https://renamereptiliantrance.com/on.js:1:70355 | gn@https://renamereptiliantrance.com/on.js:1:15013",
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "window.open",
+     "url": "https://renamereptiliantrance.com/css/a/nypd/2145878?psp=qUum5Uq3v4GZDk_Jto0CqpJNf5jH1N3YGP0Zn3POjRE8kYaHPEPGqLs4yJWe3KJsFVnCCFhaGRD0ylRH3AQ6BA7GGrYpcA3DXQdaOs8VbAZtrFgnKCHEOYJjTo5OWsZqT7gLRp1IskjfpGFwH9DSaLpTwGQmmGPjsrXhoifUW7AArBuoLBOkd2HQ0epgbo9shk4BlClwwt9JDl4DUwjiUy4usWaykkMzO5_awwuZzuRa-a33ukQqyGBtjiZjYLowb-CGabAG9jZjsWEalkLYXD1l5LJi5pmS2IbghiW7cp_C45l5&eucx=3&nojs=0&bavar=0&febuild=1.1.120-st&t=1&wcks=1&wgl=2&cnvs=1&os=0&tz=UTC&ss=1&ls=1&bb=0&cti=2&fn=3&es=15&ge=2&th=7sdbn9VAm7v0cKmUJd&pcs=2&lang=en-US&pf=Linux x86_64&cd=24&ix=0&x=801&y=801&md=0&psu=57yjKLnaHR0cHM6Ly80a2hkaHViLm9uZS8&mx=308&my=296&afid=2650996453473668&ppucnt=2&eclog=1&snc=0&ssc=47&tp=0&tl=CIKhbNJrETXaoWMC&vp=0&pkw=0&pload=449&rlp=%5B0%2C0%2C0%2C0%2C1659%2C1023%2C708%2C1023%2C1%5D&srw=1366&srh=768&im=2&noch=1&cs=5&btna=1&apc=f6f1ed&freq=3&ot=1&ctt=2&ctp=1&adxs=3",
+     "target": "_blank",
+     "where": "yr</this.open@https://renamereptiliantrance.com/on.js:1:47508 | e.prototype.Qi/<@https://renamereptiliantrance.com/on.js:1:77181 | e.prototype[i[61]]@https://renamereptiliantrance.com/on.js:1:77073 | e.prototype.Qi@https://renamereptiliantrance.com/on.js:1:77158",
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "mousedown",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "click",
+     "defaultPrevented": true,
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "click",
+     "where": "handleLinkClick/<@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:24306 | runSync@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:10257 | callSync@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:8558 | handleLinkClick@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:24237",
+     "page": "https://4khdhub.one/"
+    }
+   ]
+  },
+  {
+   "label": "poster 2 tap 2",
+   "input": "touch",
+   "point": {
+    "x": 308.5,
+    "y": 296.6666666666667
+   },
+   "urlBefore": "https://4khdhub.one/",
+   "urlAfter": "https://4khdhub.one/secrets-movie-8739/",
+   "navigated": true,
+   "newPages": [],
+   "events": [
+    {
+     "type": "event",
+     "event": "pointerdown",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "touchstart",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "touchend",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "mousedown",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "event",
+     "event": "click",
+     "target": "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+     "stack": [
+      "img in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "a in a[href=https://4khdhub.one/secrets-movie-8739/ target=]",
+      "div",
+      "section"
+     ],
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "preventDefault",
+     "event": "click",
+     "where": "handleLinkClick/<@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:24306 | runSync@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:10257 | callSync@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:8558 | handleLinkClick@https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572:1:24237",
+     "page": "https://4khdhub.one/"
+    },
+    {
+     "type": "after",
+     "event": "pointerdown",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/secrets-movie-8739/"
+    },
+    {
+     "type": "after",
+     "event": "touchstart",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/secrets-movie-8739/"
+    },
+    {
+     "type": "after",
+     "event": "touchend",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/secrets-movie-8739/"
+    },
+    {
+     "type": "after",
+     "event": "mousedown",
+     "defaultPrevented": false,
+     "page": "https://4khdhub.one/secrets-movie-8739/"
+    },
+    {
+     "type": "after",
+     "event": "click",
+     "defaultPrevented": true,
+     "page": "https://4khdhub.one/secrets-movie-8739/"
+    }
+   ]
+  }
+ ],
+ "errors": [],
+ "home": {
+  "title": "4KHDHub - High Quality Movies and TV Shows",
+  "viewport": {
+   "w": 412,
+   "h": 915
+  },
+  "posters": [
+   {
+    "href": "https://4khdhub.one/empress-of-flames-series-8738/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 13,
+     "y": 175,
+     "w": 181,
+     "h": 365
+    },
+    "text": "4K\nDV\nHDR\nDrama\nHistory\nRomance\nEnglish\n2160p\n1080p\nAV1\nNetflix\nSeries\n10Bit\nDV "
+   },
+   {
+    "href": "https://4khdhub.one/secrets-movie-8739/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 218,
+     "y": 175,
+     "w": 181,
+     "h": 365
+    },
+    "text": "4K\nDV\nHDR\nDrama\nThriller\nEnglish\n2160p\n1080p\nAV1\nNetflix\nMovies\n10Bit\nDV HDR\nSDR"
+   },
+   {
+    "href": "https://4khdhub.one/pride-and-prejudice-series-8737/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 13,
+     "y": 563,
+     "w": 181,
+     "h": 365
+    },
+    "text": "4K\nDV\nHDR\nDrama\nRomance\nHindi\nEnglish\n2160p\n1080p\nAV1\nNetflix\nTamil\nSeries\n10Bit"
+   },
+   {
+    "href": "https://4khdhub.one/my-crazy-feminist-girlfriend-movie-8736/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 218,
+     "y": 563,
+     "w": 181,
+     "h": 365
+    },
+    "text": "4K\nDV\nHDR\nComedy\nRomance\nHindi\nEnglish\n2160p\n1080p\nAV1\nNetflix\nMovies\n10Bit\nDV H"
+   },
+   {
+    "href": "https://4khdhub.one/dark-series-8713/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 13,
+     "y": 952,
+     "w": 181,
+     "h": 342
+    },
+    "text": "4K\nDrama\nCrime\nMystery\nSci-Fi & Fantasy\nHindi\nEnglish\nDual Language\n2160p\n1080p\n"
+   },
+   {
+    "href": "https://4khdhub.one/1917-movie-1742/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 218,
+     "y": 952,
+     "w": 181,
+     "h": 342
+    },
+    "text": "4K\nHDR\nBD\nDrama\nHistory\nThriller\nWar\nHindi\nEnglish\n2160p\n1080p\nHDR\nHEVC\nBluRay\nM"
+   },
+   {
+    "href": "https://4khdhub.one/in-a-holidaze-movie-8724/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 13,
+     "y": 1318,
+     "w": 181,
+     "h": 365
+    },
+    "text": "4K\nDV\nHDR\nComedy\nScience Fiction\nRomance\nHindi\nEnglish\n2160p\n1080p\nAV1\nNetflix\nT"
+   },
+   {
+    "href": "https://4khdhub.one/the-man-with-the-bag-movie-8722/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 218,
+     "y": 1318,
+     "w": 181,
+     "h": 365
+    },
+    "text": "4K\nDV\nHDR\nFantasy\nAction\nComedy\nFamily\nHindi\nEnglish\n2160p\n1080p\nTamil\nMovies\n10"
+   },
+   {
+    "href": "https://4khdhub.one/world-war-ii-behind-enemy-lines-series-8725/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 13,
+     "y": 1706,
+     "w": 181,
+     "h": 387
+    },
+    "text": "4K\nDV\nHDR\nDocumentary\nWar & Politics\nHindi\nEnglish\n2160p\n1080p\nAV1\nNetflix\nSerie"
+   },
+   {
+    "href": "https://4khdhub.one/hope-movie-8720/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 218,
+     "y": 1706,
+     "w": 181,
+     "h": 387
+    },
+    "text": "4K\nHDR\nAction\nScience Fiction\nMystery\nHindi\nEnglish\n2160p\n1080p\nHDR\nWEB-DL\nTamil"
+   },
+   {
+    "href": "https://4khdhub.one/trinity-series-8711/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 13,
+     "y": 2118,
+     "w": 181,
+     "h": 387
+    },
+    "text": "4K\nDV\nHDR\nDrama\nCrime\nWar & Politics\nHindi\nEnglish\n2160p\n1080p\nNetflix\nTamil\nSer"
+   },
+   {
+    "href": "https://4khdhub.one/wwe-survivor-series-wargames-2026-movie-8702/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 218,
+     "y": 2118,
+     "w": 181,
+     "h": 387
+    },
+    "text": "FHD\nDrama\nAction\nComedy\nReality\nHindi\nEnglish\n1080p\nNetflix\nMovies\n10Bit\n60 FPS\n"
+   }
+  ],
+  "buttons": [],
+  "overlays": [],
+  "scripts": [
+   "https://renamereptiliantrance.com/on.js",
+   "https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47",
+   "https://4khdhub.one/js/main.js?v=0.15.69g27",
+   "https://4khdhub.one/js/site-interactions.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/redisgnv1.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/progress.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/head.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/scripts.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/preload.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/swup-boot.js?v=0.15.69g27.1795633572",
+   "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092",
+   "https://renamereptiliantrance.com/profile.min.js"
+  ],
+  "inline": [],
+  "iframes": [],
+  "atPoster": [
+   {
+    "tag": "span",
+    "id": "",
+    "cls": "movie-card-format",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(241, 199, 199, 0.35)",
+    "pointer": "auto",
+    "href": "https://4khdhub.one/empress-of-flames-series-8738/",
+    "target": "",
+    "rect": {
+     "x": 89,
+     "y": 342,
+     "w": 45,
+     "h": 19
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "movie-card-formats",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "https://4khdhub.one/empress-of-flames-series-8738/",
+    "target": "",
+    "rect": {
+     "x": 29,
+     "y": 319,
+     "w": 149,
+     "h": 111
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "movie-card-overlay",
+    "position": "absolute",
+    "z": "auto",
+    "opacity": "0",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "https://4khdhub.one/empress-of-flames-series-8738/",
+    "target": "",
+    "rect": {
+     "x": 13,
+     "y": 303,
+     "w": 181,
+     "h": 143
+    }
+   },
+   {
+    "tag": "img",
+    "id": "",
+    "cls": "w-full h-full object-cover",
+    "position": "static",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "https://4khdhub.one/empress-of-flames-series-8738/",
+    "target": "",
+    "rect": {
+     "x": 13,
+     "y": 175,
+     "w": 181,
+     "h": 272
+    }
+   },
+   {
+    "tag": "div",
+    "id": "",
+    "cls": "movie-card-image",
+    "position": "relative",
+    "z": "auto",
+    "opacity": "1",
+    "bg": "rgba(0, 0, 0, 0)",
+    "pointer": "auto",
+    "href": "https://4khdhub.one/empress-of-flames-series-8738/",
+    "target": "",
+    "rect": {
+     "x": 13,
+     "y": 175,
+     "w": 181,
+     "h": 272
+    }
+   }
+  ]
+ },
+ "listeners": [
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": false,
+   "script": "https://4khdhub.one/js/site-interactions.js?v=0.15.69g27.1795633572",
+   "source": "function (event) {\n    var target = event.target;\n    if (!target || !target.closest) return;\n\n    var downloadHeader = target.closest('.download-header');\n    if (downloadHeader) {\n      var fileId =",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": false,
+   "script": "https://4khdhub.one/js/site-interactions.js?v=0.15.69g27.1795633572",
+   "source": "function (event) {\n    var t = event.target;\n    if (!t || !t.closest) return;\n    if (t.closest('#watchlist-btn')) {\n      event.preventDefault();\n      toggleCurrent();\n      return;\n    }\n    var r",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": true,
+   "script": "https://4khdhub.one/js/redisgnv1.js?v=0.15.69g27.1795633572",
+   "source": "t=>{const e=t.target.closest(\".series-tab\");if(e){t.preventDefault(),t.stopPropagation(),t.stopImmediatePropagation();const n=e.getAttribute(\"data-tab\");return document.querySelectorAll(\".series-tab\")",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "html.dark",
+   "capture": false,
+   "script": "https://4khdhub.one/js/swup-boot.js?v=0.15.69g27.1795633572",
+   "source": "i=>{const r=function(t,e){let n=t.target;if(n instanceof Text&&(n=n.parentElement),n instanceof Element&&t.currentTarget instanceof Node){const o=n.closest(e);if(o&&t.currentTarget.contains(o))return ",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "touchstart",
+   "who": "html.dark",
+   "capture": true,
+   "script": "https://4khdhub.one/js/swup-boot.js?v=0.15.69g27.1795633572",
+   "source": "i=>{const r=function(t,e){let n=t.target;if(n instanceof Text&&(n=n.parentElement),n instanceof Element&&t.currentTarget instanceof Node){const o=n.closest(e);if(o&&t.currentTarget.contains(o))return ",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "pointerdown",
+   "who": "document",
+   "capture": true,
+   "script": "https://4khdhub.one/js/swup-boot.js?v=0.15.69g27.1795633572",
+   "source": "function (event) {\n      if (event.button !== 0) return;\n      var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;\n      if (!link) return;\n      var href = link.",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "window",
+   "capture": true,
+   "script": "",
+   "source": "t=>{if(t.isTrusted&&!n){const t=a.id;q(()=>{if(!n){if(!i){f.disconnect();for(const t of r)removeEventListener(t,s,{capture:!0})}t===a.id&&(n=!0,o(!0))}})}}",
+   "where": "G/<@https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:15060 | B@https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:6437 | G/<@https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:13650 | G@https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092:1:15264",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "button#theme-toggle.theme-toggle",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    const currentTheme = getTheme()\n    const newTheme = currentTheme === \"dark\" ? \"light\" : \"dark\"\n    applyTheme(newTheme)\n  }",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:84:17 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "button#menu-toggle.menu-toggle.md:hidden",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.add(\"open\")\n    mobileMenuBackdrop.classList.remove(\"hidden\")\n    closeMobileMenuButton.classList.remove(\"hidden\")\n    document.body.style.overflow = \"hidden\" // Prevent ",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:115:16 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "div#mobile-menu-backdrop.fixed.inset-0",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:119:26 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "button#close-mobile-menu.fixed.top-4",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:124:29 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.nav-link",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.dropdown-item",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.nav-link",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.nav-link",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.nav-link",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.nav-link",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n    mainNav.classList.remove(\"open\")\n    mobileMenuBackdrop.classList.add(\"hidden\")\n    closeMobileMenuButton.classList.add(\"hidden\")\n    document.body.style.overflow = \"\" // Restore scrolling",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:130:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:129:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.nav-link.dropdown-toggle",
+   "capture": false,
+   "script": "",
+   "source": "(e) => {\n      e.preventDefault()\n\n      const isMobile = window.innerWidth < 768\n      const dropdown = toggle.closest(\".dropdown\")\n      const dropdownMenu = dropdown.querySelector(\".dropdown-menu\")",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:138:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:137:19 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.nav-link.dropdown-toggle",
+   "capture": false,
+   "script": "",
+   "source": "(e) => {\n      e.preventDefault()\n\n      const isMobile = window.innerWidth < 768\n      const dropdown = toggle.closest(\".dropdown\")\n      const dropdownMenu = dropdown.querySelector(\".dropdown-menu\")",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:138:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:137:19 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "a.nav-link.dropdown-toggle",
+   "capture": false,
+   "script": "",
+   "source": "(e) => {\n      e.preventDefault()\n\n      const isMobile = window.innerWidth < 768\n      const dropdown = toggle.closest(\".dropdown\")\n      const dropdownMenu = dropdown.querySelector(\".dropdown-menu\")",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:138:12 | @https://4khdhub.one/js/main.js?v=0.15.69g27:137:19 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "button.search-submit",
+   "capture": false,
+   "script": "",
+   "source": "(e) => {\n      \n     \n    e.preventDefault();      // ✅ stop the form from submitting instantly\n    e.stopPropagation();     // ✅ stop bubbling to backdrop\n\n  console.log(\"searchSubmitBtn clicked \");\n",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:178:19 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "form.search-form",
+   "capture": false,
+   "script": "",
+   "source": "(e) => {\n    e.stopPropagation();\n  }",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:196:14 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "button#search-toggle.search-toggle",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n      searchOverlay.classList.remove(\"hidden\")\n      // Focus the search input\n      const searchInput = searchOverlay.querySelector('input[type=\"search\"]')\n      if (searchInput) {\n        se",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:202:18 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "button#close-search.absolute.right-4",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n        searchOverlay.classList.add(\"hidden\")\n      }",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:215:19 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "div#search-overlay.fixed.inset-0",
+   "capture": false,
+   "script": "",
+   "source": "(e) => {\n          \n          console.log(\"e.target : \",e.target);\n          \n        if (e.target === searchBackdrop) {\n            searchOverlay.classList.add(\"hidden\");\n        }\n        \n        /",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:222:22 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "button#back-to-top.fixed.bottom-6",
+   "capture": false,
+   "script": "",
+   "source": "() => {\n      window.scrollTo({\n        top: 0,\n        behavior: \"smooth\",\n      })\n    }",
+   "where": "@https://4khdhub.one/js/main.js?v=0.15.69g27:260:21 | EventListener.handleEvent*EventTarget.prototype.addEventListener@debugger eval code:26:16 | @https://4khdhub.one/js/main.js?v=0.15.69g27:1:10 | ",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": false,
+   "script": "",
+   "source": "function a(c){var d=c.target;if(d&&c.which!==3&&!(c.H||c.timeStamp&&c.timeStamp===b)){b=c.timeStamp;d=nd(d,[\"a\",\"area\"],100);if(!d)return c.returnValue;var e=c.defaultPrevented||c.returnValue===!1,f=i",
+   "where": "fd@https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47:352:106 | FM@https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47:950:150 | GM@https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47:952:136 | sh/c<@https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47:448:187",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "auxclick",
+   "who": "document",
+   "capture": false,
+   "script": "",
+   "source": "function a(c){var d=c.target;if(d&&c.which!==3&&!(c.H||c.timeStamp&&c.timeStamp===b)){b=c.timeStamp;d=nd(d,[\"a\",\"area\"],100);if(!d)return c.returnValue;var e=c.defaultPrevented||c.returnValue===!1,f=i",
+   "where": "fd@https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47:352:106 | FM@https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47:950:169 | GM@https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47:952:136 | sh/c<@https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47:448:187",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "window",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/on.js",
+   "source": "function(r){if(r[i[5]]===t[480]&&n.en.length>0){var u=n.en;n.en=[],u.forEach((function(n){An((function(){return n(r)}))}))}null===n.fn?n.rn.forEach((function(n){An((function(){return n(r)}))})):n.vn(r",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "mousedown",
+   "who": "window",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/on.js",
+   "source": "function(r){if(r[i[5]]===t[480]&&n.en.length>0){var u=n.en;n.en=[],u.forEach((function(n){An((function(){return n(r)}))}))}null===n.fn?n.rn.forEach((function(n){An((function(){return n(r)}))})):n.vn(r",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "mouseup",
+   "who": "window",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/on.js",
+   "source": "function(r){if(r[i[5]]===t[480]&&n.en.length>0){var u=n.en;n.en=[],u.forEach((function(n){An((function(){return n(r)}))}))}null===n.fn?n.rn.forEach((function(n){An((function(){return n(r)}))})):n.vn(r",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "touchstart",
+   "who": "window",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/on.js",
+   "source": "function(r){if(r[i[5]]===t[480]&&n.en.length>0){var u=n.en;n.en=[],u.forEach((function(n){An((function(){return n(r)}))}))}null===n.fn?n.rn.forEach((function(n){An((function(){return n(r)}))})):n.vn(r",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "touchend",
+   "who": "window",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/on.js",
+   "source": "function(r){if(r[i[5]]===t[480]&&n.en.length>0){var u=n.en;n.en=[],u.forEach((function(n){An((function(){return n(r)}))}))}null===n.fn?n.rn.forEach((function(n){An((function(){return n(r)}))})):n.vn(r",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "pointerdown",
+   "who": "window",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/on.js",
+   "source": "function(r){if(r[i[5]]===t[480]&&n.en.length>0){var u=n.en;n.en=[],u.forEach((function(n){An((function(){return n(r)}))}))}null===n.fn?n.rn.forEach((function(n){An((function(){return n(r)}))})):n.vn(r",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "pointerup",
+   "who": "window",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/on.js",
+   "source": "function(r){if(r[i[5]]===t[480]&&n.en.length>0){var u=n.en;n.en=[],u.forEach((function(n){An((function(){return n(r)}))}))}null===n.fn?n.rn.forEach((function(n){An((function(){return n(r)}))})):n.vn(r",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "body",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/on.js",
+   "source": "function(r){var u=r[i[17]];if(u instanceof HTMLAnchorElement&&u.href.indexOf(k.host)>-1){var o=Yi(n[i[2]](t[487]))+1;n[i[1]](t[487],o)}}",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  },
+  {
+   "type": "listen",
+   "event": "click",
+   "who": "document",
+   "capture": true,
+   "script": "https://renamereptiliantrance.com/get/2145878?id=2145878&dr=49&cuaa=2&nojs=0&bavar=0&febuild=1.1.120-st&t=1&wcks=1&wgl=2&cnvs=1&os=0&tz=UTC&ss=1&ls=1&bb=0&cti=2&fn=3&es=15&ge=2&th=7sdbn9VAm7v0cKmUJd&pcs=2&lang=en-US&pf=Linux%20x86_64&cd=24&ix=0&x=801&y=801&md=0&psu=ICd4QUiaHR0cHM6Ly80a2hkaHViLm9uZS8&afid=7999021007839108&eclog=0&snc=0&ssc=0&vp=0&pkw=0&pload=424&rlp=%5B0%2C13%2C112%2C78%2C2005%2C2577%2C445%2C2577%2C0%5D&srw=1366&srh=768&cs=5&im=2&noch=1&btna=1&jp=_clpzjntrzrkvbtzywqegdo&uf=0",
+   "source": "function(n){An((function(){var u,o,f=function(n){return r[130]in n?n.changedTouches[0]:t[577]in n?n:void 0}(n),e=r[41]+t[578]in n?n.pointerType:void 0,c=e===t[540],h=void 0!==e&&!c;if(n[i[5]]===r[11]|",
+   "where": "",
+   "page": "https://4khdhub.one/"
+  }
+ ],
+ "movie": "https://4khdhub.one/empress-of-flames-series-8738/",
+ "moviePage": {
+  "title": "Empress of Flames (2026) - 4K-HDHub",
+  "viewport": {
+   "w": 412,
+   "h": 915
+  },
+  "posters": [
+   {
+    "href": "https://4khdhub.one/secrets-movie-8739/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 24,
+     "y": 2792,
+     "w": 166,
+     "h": 319
+    },
+    "text": "Drama\nThriller\nEnglish\n2160p\n1080p\nAV1\nNetflix\nMovies\n10Bit\nDV HDR\nSDR\nIndonesia"
+   },
+   {
+    "href": "https://4khdhub.one/pride-and-prejudice-series-8737/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 206,
+     "y": 2792,
+     "w": 166,
+     "h": 319
+    },
+    "text": "Drama\nRomance\nHindi\nEnglish\n2160p\n1080p\nAV1\nNetflix\nTamil\nSeries\n10Bit\nDV HDR\nTe"
+   },
+   {
+    "href": "https://4khdhub.one/dark-series-8713/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 24,
+     "y": 3127,
+     "w": 166,
+     "h": 319
+    },
+    "text": "Drama\nCrime\nMystery\nSci-Fi & Fantasy\nHindi\nEnglish\nDual Language\n2160p\n1080p\nHEV"
+   },
+   {
+    "href": "https://4khdhub.one/1917-movie-1742/",
+    "target": "",
+    "onclick": false,
+    "rel": "",
+    "rect": {
+     "x": 206,
+     "y": 3127,
+     "w": 166,
+     "h": 319
+    },
+    "text": "Drama\nHistory\nThriller\nWar\nHindi\nEnglish\n2160p\n1080p\nHDR\nHEVC\nBluRay\nMovies\n10Bi"
+   }
+  ],
+  "buttons": [],
+  "overlays": [],
+  "scripts": [
+   "https://renamereptiliantrance.com/on.js",
+   "https://www.googletagmanager.com/gtag/js?id=G-LL0RL7VX47",
+   "https://4khdhub.one/js/series-page.js?v=0.15.69g27",
+   "https://4khdhub.one/js/main.js?v=0.15.69g27",
+   "https://4khdhub.one/js/site-interactions.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/redisgnv1.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/swup.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/progress.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/head.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/scripts.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/vendor/preload.min.js?v=0.15.69g27.1795633572",
+   "https://4khdhub.one/js/swup-boot.js?v=0.15.69g27.1795633572",
+   "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092",
+   "https://renamereptiliantrance.com/profile.min.js"
+  ],
+  "inline": [],
+  "iframes": [],
+  "atPoster": []
+ },
+ "movieButton": null,
+ "navigations": [
+  {
+   "url": "https://4khdhub.one/",
+   "main": true
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  },
+  {
+   "url": "https://4khdhub.one/",
+   "main": true
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  },
+  {
+   "url": "https://renamereptiliantrance.com/css/a/nypd/2145878?psp=tJNkuWc1MkoalaL-rZ_Y3Dq1QKf6mIRH-J6nnB1GP7Wj7_OFNZ8Z9UDunblmQRH-W5ANqBP_xgWlZJflqiC1cLfWujocSobG1xVAmAtBxwvYUd3aWkK4vVt_78_cMq4S-UuWVy6CqU2ogppB3g-w0I8GzXYZkEST_PvpzNkfsaahvtpd7eQ7KXZqsZzHc8gOJlCcvILpXFbOSxTT3BMotAMdUuvAYGvxAs_DOqt-YolginXpOGK",
+   "main": null
+  },
+  {
+   "url": "https://4khdhub.one/empress-of-flames-series-8738/",
+   "main": true
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  },
+  {
+   "url": "https://displayendpointstarring.com/",
+   "main": true
+  },
+  {
+   "url": "https://4khdhub.one/",
+   "main": true
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  },
+  {
+   "url": "https://renamereptiliantrance.com/css/a/nypd/2145878?psp=YlikD9nYLoDBvfwBzC8BW_qmABAMceqXKoPeBRtlGqvHMHD21Ygkvc9POo_RUPkLgzTYm292682T6Xr-wfgUBFKfd_IbDXAp_OAB9fzVyFr11IZwNix1NvYCg6llFSK7DX9PskO0X3hkL-MtNG8oQDY3Ht2eIhRRgqpTsQAremEyp0AKNbdYj4wrT64UtKrltQ6FlWWRqsrACJTANW1i1lqqqWqH9WE-2runbFPCjEDWK-Jf27U",
+   "main": null
+  },
+  {
+   "url": "https://4khdhub.one/empress-of-flames-series-8738/",
+   "main": true
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  },
+  {
+   "url": "https://displayendpointstarring.com/",
+   "main": true
+  },
+  {
+   "url": "https://4khdhub.one/",
+   "main": true
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  },
+  {
+   "url": "https://renamereptiliantrance.com/css/a/nypd/2145878?psp=qUum5Uq3v4GZDk_Jto0CqpJNf5jH1N3YGP0Zn3POjRE8kYaHPEPGqLs4yJWe3KJsFVnCCFhaGRD0ylRH3AQ6BA7GGrYpcA3DXQdaOs8VbAZtrFgnKCHEOYJjTo5OWsZqT7gLRp1IskjfpGFwH9DSaLpTwGQmmGPjsrXhoifUW7AArBuoLBOkd2HQ0epgbo9shk4BlClwwt9JDl4DUwjiUy4usWaykkMzO5_awwuZzuRa-a33ukQ",
+   "main": null
+  },
+  {
+   "url": "https://player.videasy.net/movie/1616675",
+   "main": false
+  },
+  {
+   "url": "https://4khdhub.one/secrets-movie-8739/",
+   "main": true
+  },
+  {
+   "url": "https://player.videasy.net/movie/1616675",
+   "main": false
+  },
+  {
+   "url": "https://player.videasy.to/movie/1616675",
+   "main": false
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  },
+  {
+   "url": "https://displayendpointstarring.com/",
+   "main": true
+  },
+  {
+   "url": "https://player.videasy.net/movie/1616675",
+   "main": false
+  },
+  {
+   "url": "https://player.videasy.to/movie/1616675",
+   "main": false
+  },
+  {
+   "url": "https://4khdhub.one/",
+   "main": true
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  },
+  {
+   "url": "https://player.videasy.net/movie/1616675",
+   "main": false
+  },
+  {
+   "url": "https://player.videasy.to/movie/1616675",
+   "main": false
+  },
+  {
+   "url": "https://4khdhub.one/empress-of-flames-series-8738/",
+   "main": true
+  },
+  {
+   "url": "https://renamereptiliantrance.com/check.html",
+   "main": false
+  }
+ ]
+}
