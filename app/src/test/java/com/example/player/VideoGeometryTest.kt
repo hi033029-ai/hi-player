@@ -28,10 +28,18 @@ class VideoGeometryTest {
         assertFalse(crop.needsMattes(2400, 1080))
     }
 
-    @Test fun cinemaFrameCropsInsteadOfSquashing() {
-        val g = VideoGeometryCalculator.compute(2400, 1080, 3840, 2160, AspectRatioMode.CINEMA_21_9)!!
-        assertEquals(21f / 9f, g.windowWidth.toFloat() / g.windowHeight, 0.01f)
-        assertTrue(g.needsMattes(2400, 1080))
+    @Test fun imaxAndCinemaFramesKeepTheirShapeWithoutSquashingThePicture() {
+        val frames = listOf(
+            AspectRatioMode.IMAX_DIGITAL to 1.90f,
+            AspectRatioMode.IMAX_ORIGINAL to 1.43f,
+            AspectRatioMode.CINEMA_21_9 to (21f / 9f),
+        )
+        for ((mode, frameRatio) in frames) {
+            val g = VideoGeometryCalculator.compute(2400, 1080, 3840, 2160, mode)!!
+            assertEquals("$mode frame", frameRatio, g.windowWidth.toFloat() / g.windowHeight, 0.01f)
+            assertEquals("$mode picture", 16f / 9f, aspect(g), 0.01f)
+            if (mode == AspectRatioMode.CINEMA_21_9) assertTrue(g.needsMattes(2400, 1080))
+        }
     }
 
     @Test fun rotatedAndAnamorphicVideosUseTheirShownShape() {

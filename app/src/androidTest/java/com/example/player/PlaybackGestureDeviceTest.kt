@@ -146,12 +146,12 @@ class PlaybackGestureDeviceTest {
                                 "mode=${engine.aspectRatioMode.value}"
                             val display = view.pictureBounds()
                             matches = display.height() > 0 && buffer.height() > 0 &&
-                                kotlin.math.abs(display.width().toFloat() / display.height() - mode.targetRatio!!) < .02f &&
+                                kotlin.math.abs(display.width().toFloat() / display.height() - 640f / 360f) < .02f &&
                                 kotlin.math.abs(buffer.width().toFloat() / buffer.height() - 640f / 360f) < .02f
                         }
                         matches
                     } } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
-                        throw AssertionError("Expected source-shaped HDR buffer at $mode. Observed $observed", timeout)
+                        throw AssertionError("Expected source-shaped picture and HDR buffer at $mode. Observed $observed", timeout)
                     }
                 }
                 selectRatio(AspectRatioMode.IMAX_ORIGINAL)

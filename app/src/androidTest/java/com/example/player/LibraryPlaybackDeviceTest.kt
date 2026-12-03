@@ -93,17 +93,13 @@ internal fun <A : Activity> ComposeTestRule.checkResizeCycle(
                 bounds = view.pictureBounds()
                 val w = bounds.width()
                 val h = bounds.height()
-                val ratio = if (h > 0) w.toFloat() / h else 0f
+                val expected = VideoGeometryCalculator.compute(
+                    viewport.width, viewport.height, 640, 360, mode,
+                )!!
                 observed = "mode=${engine.aspectRatioMode.value} view=${w}x$h viewport=$viewport " +
                     "buffer=${view.holder.surfaceFrame} vlcSource=${engine.vlcVideoSize.value}"
-                matches = engine.aspectRatioMode.value == mode && when (mode) {
-                    AspectRatioMode.STRETCH -> abs(w - viewport.width) <= 2 && abs(h - viewport.height) <= 2
-                    AspectRatioMode.FILL_CROP -> w >= viewport.width - 1 && h >= viewport.height - 1 &&
-                        abs(ratio - 640f / 360f) < .02f
-                    AspectRatioMode.ORIGINAL -> w <= 641 && h <= 361 && abs(ratio - 640f / 360f) < .02f
-                    else -> (abs(w - viewport.width) <= 2 || abs(h - viewport.height) <= 2) &&
-                        abs(ratio - (mode.targetRatio ?: (640f / 360f))) < .02f
-                }
+                matches = engine.aspectRatioMode.value == mode &&
+                    abs(w - expected.pictureWidth) <= 2 && abs(h - expected.pictureHeight) <= 2
             }
             matches
         }
@@ -228,10 +224,12 @@ class LibraryPlaybackDeviceTest {
                 var matches = false
                 instrumentation.runOnMainSync {
                     val view = (host.window.decorView as ViewGroup).descendants.filterIsInstance<SurfaceView>().first()
-                    val ratio = next.targetRatio
                     val display = view.pictureBounds()
+                    // IMAX/Cinema ratios describe the crop window. The displayed video picture
+                    // remains 640x360 unless Stretch is selected.
+                    val pictureRatio = display.width().toFloat() / display.height().coerceAtLeast(1)
                     matches = engine.aspectRatioMode.value == next && display.height() > 0 &&
-                        (ratio == null || abs(display.width().toFloat() / display.height() - ratio) < .02f)
+                        (next == AspectRatioMode.STRETCH || abs(pictureRatio - 640f / 360f) < .02f)
                 }
                 matches
             }
