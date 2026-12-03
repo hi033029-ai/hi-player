@@ -1,0 +1,88 @@
+name: Live diagnosis on emulator
+# Manual only. Runs an already built APK on a disposable emulator against real sites and
+# generated test clips, and pushes screenshots and logs to a diag/* branch. It builds nothing
+# and publishes no APK.
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: APK to diagnose
+        required: true
+        default: https://github.com/hi033029-ai/hi-player/releases/download/v1.0.167-test/HiOne-1.0.167-test.apk
+permissions:
+  contents: write
+concurrency:
+  group: live-diagnosis-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      targets: ${{ steps.probe.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright with Chromium and Firefox
+        run: |
+          mkdir -p /tmp/probe && cp tools/diag/page_probe.mjs /tmp/probe/
+          cd /tmp/probe && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium firefox
+      - name: Record what the sites do on a tap
+        id: probe
+        continue-on-error: true
+        working-directory: /tmp/probe
+        run: timeout 18m node page_probe.mjs "$GITHUB_WORKSPACE/diag-probe" https://uhdmovies.ceo/ https://4khdhub.one/
+      - name: Publish probe evidence
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/diag/publish_evidence.sh diag-probe "diag/${{ github.run_id }}-probe"
+  device:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 33]
+    env:
+      DIAG_TARGETS: ${{ needs.probe.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools for test clips and screenshots
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow numpy || python3 -m pip install --quiet pillow numpy
+          if ! command -v ffmpeg >/dev/null; then
+            sudo sed -i 's|^URIs:.*|URIs: https://archive.ubuntu.com/ubuntu|' /etc/apt/sources.list.d/ubuntu.sources
+            timeout 240s sudo apt-get -o Acquire::Retries=2 update -qq
+            timeout 600s sudo apt-get -o Acquire::Retries=2 --no-install-recommends install -y ffmpeg
+          fi
+          python3 tools/diag/make_test_media.py diag-media
+      - name: Download the APK under test
+        run: |
+          curl -fsSL --retry 3 -o hione.apk "${{ inputs.apk_url }}"
+          ls -l hione.apk
+          sha256sum hione.apk
+      - name: Enable hardware virtualization
+        run: if [[ -e /dev/kvm ]]; then sudo chmod 666 /dev/kvm; fi
+      - name: Run HiOne on the emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -memory 4096 -partition-size 8192 -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none
+          script: timeout 50m python3 tools/diag/live_diagnosis.py diag-out hione.apk diag-media
+      - name: Publish device evidence
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/diag/publish_evidence.sh diag-out "diag/${{ github.run_id }}-api${{ matrix.api }}"
