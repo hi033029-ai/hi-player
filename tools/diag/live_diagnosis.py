@@ -226,9 +226,9 @@ def page_targets(path, width, height):
     return picks if len(picks) >= 2 else picks + fixed[len(picks):2]
 
 
-def browse_site(site, index):
+def browse_site(site, index, prefix="b"):
     width, height = screen_size()
-    tag = f"b{index}_" + re.sub(r"\W+", "_", site.split("//", 1)[1]).strip("_")
+    tag = f"{prefix}{index}_" + re.sub(r"\W+", "_", site.split("//", 1)[1]).strip("_")
     adb("shell", "am", "force-stop", PKG)
     time.sleep(2)
     mark("open " + site)
@@ -257,7 +257,34 @@ def browse_site(site, index):
         time.sleep(6)
         shot(name + "_11s")
         dump(name + "_11s")
-        SUMMARY["browser"].append({"site": site, "tap": number, "kind": kind, "x": x, "y": y, "label": label})
+        SUMMARY["browser"].append({"site": site, "scenario": prefix, "tap": number, "kind": kind, "x": x, "y": y, "label": label})
+
+
+def set_adblock(enabled):
+    """Turn HiOne's ad and tracker blocking on or off (debug build) to copy a phone where the
+    filter lists don't know the ad script: the popup blocker and tap handling stay on."""
+    adb("shell", "am", "force-stop", PKG)
+    time.sleep(1)
+    value = "true" if enabled else "false"
+    adb("shell", f"run-as {PKG} sed -i 's#<boolean name=\"adblock\" value=\"[a-z]*\" />#"
+                 f"<boolean name=\"adblock\" value=\"{value}\" />#' shared_prefs/hibrowser.xml")
+    state = adb("shell", f"run-as {PKG} grep -o 'name=\"adblock\" value=\"[a-z]*\"' shared_prefs/hibrowser.xml")
+    log(f"adblock set to {value}: {state}")
+    SUMMARY.setdefault("adblock", []).append(state)
+
+
+def serve_pages():
+    """Local copies of the two ad hijacks, for the emulator at 10.0.2.2."""
+    import functools
+    import http.server
+    import threading
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pages")
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            log("page served: " + (args[1] if len(args) > 1 else ""))
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", 8999), functools.partial(Quiet, directory=root))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
 
 
 def browse_movie(site, target, index):
@@ -437,6 +464,15 @@ def main():
                 section("movie " + site, lambda site=site, movie=movie, index=index: browse_movie(site, movie, index))
             adb("shell", "am", "force-stop", PKG)
             time.sleep(2)
+        adb("shell", "am", "force-stop", PKG)
+        time.sleep(2)
+        # The same taps with the ad script let through, as on a phone whose filter lists
+        # don't know it yet, plus local copies of both hijacks.
+        set_adblock(False)
+        serve_pages()
+        for index, site in enumerate(SITES + ["http://10.0.2.2:8999/touch.html", "http://10.0.2.2:8999/click.html"]):
+            section("unblocked " + site, lambda site=site, index=index: browse_site(site, index, prefix="u"))
+        set_adblock(True)
         adb("shell", "am", "force-stop", PKG)
         time.sleep(2)
         picture_tests()

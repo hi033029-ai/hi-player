@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>click hijack test</title><style>
+body{margin:0;font:16px sans-serif;background:#222}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:60px 16px}
+.poster{display:block;height:340px;border-radius:6px;background:repeating-linear-gradient(45deg,#3a6 0 9px,#9e8 9px 18px)}
+.poster:nth-child(2){background:repeating-linear-gradient(-45deg,#a36 0 9px,#e8c 9px 18px)}
+</style></head><body><div class="grid"><a class="poster" href="movie1.html"></a><a class="poster" href="movie2.html"></a></div>
+<script>
+// What the 4khdhub.one ad script does: cancel the click and open its own window to another site.
+document.addEventListener('click', function (e) {
+  e.preventDefault();
+  window.open('https://ads.hione-diag.test/pop', '_blank');
+}, true);
+</script></body></html>

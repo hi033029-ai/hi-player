@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>touch hijack test</title><style>
+body{margin:0;font:16px sans-serif;background:#f3f3f3}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:60px 16px}
+.poster{display:block;height:340px;border-radius:6px;background:repeating-linear-gradient(45deg,#36a 0 9px,#8ce 9px 18px)}
+.poster:nth-child(2){background:repeating-linear-gradient(-45deg,#a63 0 9px,#ec8 9px 18px)}
+</style></head><body><div class="grid"><a class="poster" href="movie1.html"></a><a class="poster" href="movie2.html"></a></div>
+<script>
+// What the uhdmovies.ceo ad script does in Gecko: open its window on touchend, then cancel the
+// touch so the browser never sends the click.
+document.addEventListener('touchend', function (e) {
+  window.open('https://werefilledwit.org/diag-test', 'zigi_test');
+  e.stopImmediatePropagation();
+  e.preventDefault();
+}, true);
+</script></body></html>
