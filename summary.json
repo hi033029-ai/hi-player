@@ -1,0 +1,135 @@
+{
+ "browser": [
+  {
+   "site": "https://uhdmovies.ceo/",
+   "tap": 1,
+   "kind": "poster",
+   "x": 285,
+   "y": 671,
+   "label": "486x1062"
+  },
+  {
+   "site": "https://uhdmovies.ceo/",
+   "tap": 2,
+   "kind": "poster",
+   "x": 795,
+   "y": 671,
+   "label": "486x1062"
+  },
+  {
+   "site": "https://4khdhub.one/",
+   "tap": 1,
+   "kind": "poster",
+   "x": 273,
+   "y": 853,
+   "label": "498x810"
+  },
+  {
+   "site": "https://4khdhub.one/",
+   "tap": 2,
+   "kind": "poster",
+   "x": 813,
+   "y": 882,
+   "label": "498x876"
+  }
+ ],
+ "picture": [
+  {
+   "clip": "ramp_sdr.mp4",
+   "direct": [
+    2.0,
+    26.7,
+    41.3,
+    65.7,
+    90.3,
+    115.0,
+    139.0,
+    162.3,
+    184.7,
+    208.3,
+    232.0,
+    253.7
+   ],
+   "boost": [
+    5.3,
+    47.9,
+    69.7,
+    103.5,
+    135.6,
+    163.0,
+    186.3,
+    205.7,
+    220.6,
+    234.4,
+    245.4,
+    253.8
+   ],
+   "preset": [
+    6.0,
+    46.0,
+    67.6,
+    101.0,
+    133.5,
+    161.2,
+    183.3,
+    202.4,
+    216.4,
+    229.6,
+    239.6,
+    244.0
+   ]
+  },
+  {
+   "clip": "ramp_hdr10.mp4",
+   "direct": [
+    0.0,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    0.0
+   ],
+   "boost": [
+    0.0,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    0.0
+   ],
+   "preset": [
+    0.0,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    0.0
+   ]
+  }
+ ],
+ "notes": [
+  "https://4khdhub.one/: no orange download button on screen at https://4khdhub.one/pride-and-prejudice-series-8737/"
+ ],
+ "abilist": "x86_64,arm64-v8a",
+ "sdk": "34",
+ "install": "Performing Streamed Install\nSuccess",
+ "package": "com.hiOne.og"
+}
