@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "HiBrowser local protection and media bridge",
-  "version": "1.0.142",
+  "version": "1.0.143",
   "browser_specific_settings": {
     "gecko": {
       "id": "hi-browser@hi-player.local"

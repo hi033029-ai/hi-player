@@ -4,6 +4,13 @@ import android.view.SurfaceView
 import androidx.compose.foundation.Image
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.ContentScale
 import android.content.Intent
@@ -200,6 +207,17 @@ fun PlayerScreen(
     val isNetworkStream = currentVideo?.uri?.scheme?.lowercase() in setOf("http", "https")
     // New features state
     val videoScale by playerViewModel.videoScale.collectAsState()
+    // Pinch/drag follow the fingers directly; size-mode changes animate.
+    var pinchActive by remember { mutableStateOf(false) }
+    var pinchToken by remember { mutableStateOf(0) }
+    LaunchedEffect(pinchToken) {
+        if (pinchToken > 0) { delay(250); pinchActive = false }
+    }
+    // Two-finger drag moves a zoomed or cropped picture; limits follow the geometry.
+    var videoPan by remember(currentVideo?.uri) { mutableStateOf(Offset.Zero) }
+    var panLimit by remember { mutableStateOf(Offset.Zero) }
+    fun clampPan(value: Offset, limit: Offset = panLimit) =
+        Offset(value.x.coerceIn(-limit.x, limit.x), value.y.coerceIn(-limit.y, limit.y))
     val subtitleStyle by playerViewModel.subtitleStyle.collectAsState()
     val hdrEnhanceActive by playerViewModel.hdrEnhanceActive.collectAsState()
     val hdrColorPreset by playerViewModel.engine.hdrColorPreset.collectAsState()
@@ -230,6 +248,7 @@ fun PlayerScreen(
         videoColor?.isHdr == true && com.example.player.HdrOutputSupport.canOutputHdr(activity)
     }
     var pipelineOutputHdr by remember(currentVideo?.uri) { mutableStateOf(false) }
+    var pipelineOutputKnown by remember(currentVideo?.uri) { mutableStateOf(false) }
     LaunchedEffect(currentVideo?.uri, pictureGrade != null, videoColor == null, colorMetadataKnown, usingVlc) {
         // Dolby Vision without an HDR10/HLG base needs the phone's own processing.
         if (!usingVlc && pictureGrade != null && colorMetadataKnown && videoColor == null && isHdrContent) {
@@ -510,6 +529,7 @@ fun PlayerScreen(
         // because the playback auto-hide timer fired at the same time.
         areControlsVisible = true
         isRatioTransitioning = true
+        videoPan = Offset.Zero
         delay(360)
         isRatioTransitioning = false
     }
@@ -589,6 +609,7 @@ fun PlayerScreen(
         surface.onHoldSeekEnd = { holdSeekSide = null }
         surface.onLongPressVideo = { showAspectPicker = true }
         surface.onPinchZoom = { zoomFactor ->
+            pinchActive = true; pinchToken++
             playerViewModel.setVideoScale(videoScale * zoomFactor)
             showZoomOverlay = true
         }
@@ -621,10 +642,30 @@ fun PlayerScreen(
     // A remembered player brightness is applied only to the active player
     // window. The DisposableEffect above restores the activity's original
     // value as soon as playback closes.
-    LaunchedEffect(activity, rememberedPlayerBrightness) {
-        val brightness = rememberedPlayerBrightness ?: return@LaunchedEffect
-        activity?.window?.let { window ->
+    // An HDR movie shown through the picture pipeline as tone-mapped SDR loses the
+    // screen's HDR brightness. Run the panel at full brightness then, as the phone's
+    // HDR mode does, until the person sets a brightness themselves.
+    val toneMappingHdr = gradedPipeline && pipelineOutputKnown && videoColor?.isHdr == true && !pipelineOutputHdr
+    var brightnessAtToneMap by remember { mutableStateOf<Float?>(null) }
+    var toneMapLift by remember { mutableStateOf(false) }
+    LaunchedEffect(toneMappingHdr) {
+        brightnessAtToneMap = rememberedPlayerBrightness
+        toneMapLift = toneMappingHdr
+    }
+    LaunchedEffect(activity, rememberedPlayerBrightness, toneMapLift) {
+        val window = activity?.window ?: return@LaunchedEffect
+        if (toneMapLift && rememberedPlayerBrightness == brightnessAtToneMap) {
+            applyWindowBrightness(window, 1f)
+            return@LaunchedEffect
+        }
+        val brightness = rememberedPlayerBrightness
+        if (brightness != null) {
             applyWindowBrightness(window, brightness)
+        } else if (window.attributes.screenBrightness == 1f && !toneMapLift) {
+            // Hand control back to the system brightness after a full-brightness lift.
+            val attributes = window.attributes
+            attributes.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            window.attributes = attributes
         }
     }
 
@@ -716,9 +757,37 @@ fun PlayerScreen(
             rotationDegrees = if (usingVlc) 0 else videoRotationDegrees,
             zoom = videoScale,
         )
-        val displaySize = videoGeometry?.let { IntSize(it.pictureWidth, it.pictureHeight) }
+        val targetPicture = videoGeometry?.let { IntSize(it.pictureWidth, it.pictureHeight) }
+        val targetWindow = videoGeometry?.let { IntSize(it.windowWidth, it.windowHeight) }
+        // Size-mode changes and rotation glide; pinch follows the fingers.
+        val pictureAnim = remember { Animatable(IntSize.Zero, IntSize.VectorConverter) }
+        val windowAnim = remember { Animatable(IntSize.Zero, IntSize.VectorConverter) }
+        LaunchedEffect(targetPicture, targetWindow, pinchActive) {
+            val picture = targetPicture ?: return@LaunchedEffect
+            val frame = targetWindow ?: return@LaunchedEffect
+            if (pictureAnim.value == IntSize.Zero || pinchActive) {
+                pictureAnim.snapTo(picture)
+                windowAnim.snapTo(frame)
+            } else {
+                val spec = tween<IntSize>(durationMillis = 280, easing = FastOutSlowInEasing)
+                launch { windowAnim.animateTo(frame, spec) }
+                pictureAnim.animateTo(picture, spec)
+            }
+        }
+        val displaySize = targetPicture?.let { pictureAnim.value.takeIf { v -> v != IntSize.Zero } ?: it }
+        val shownWindow = targetWindow?.let { windowAnim.value.takeIf { v -> v != IntSize.Zero } ?: it }
+        // How far the picture can move: only where it overflows the visible area.
+        val limit = videoGeometry?.let { frame ->
+            Offset(
+                ((frame.pictureWidth - minOf(frame.windowWidth, containerSize.width)).coerceAtLeast(0) / 2f),
+                ((frame.pictureHeight - minOf(frame.windowHeight, containerSize.height)).coerceAtLeast(0) / 2f),
+            )
+        } ?: Offset.Zero
+        SideEffect { panLimit = limit }
+        val pan = clampPan(videoPan, limit)
         val grade = pictureGrade
         val color = videoColor
+        Box(Modifier.fillMaxSize().offset { IntOffset(pan.x.roundToInt(), pan.y.roundToInt()) }) {
         if (usingVlc) {
             if (displaySize != null) {
                 val sourceSize = if (sourceWidth > 0 && sourceHeight > 0) IntSize(sourceWidth, sourceHeight) else null
@@ -735,7 +804,7 @@ fun PlayerScreen(
                     videoSize = IntSize(sourceWidth, sourceHeight),
                     displaySize = displaySize,
                     wantHdr = pipelineWantsHdr,
-                    onOutputHdr = { pipelineOutputHdr = it },
+                    onOutputHdr = { pipelineOutputHdr = it; pipelineOutputKnown = true },
                     onAttached = { playerViewModel.engine.refreshPausedFrame() },
                     onFailed = {
                         playerViewModel.engine.onPicturePipelineFailed()
@@ -749,9 +818,14 @@ fun PlayerScreen(
             NativeHdrPlayerSurface(activePlayer, Modifier.fillMaxSize(), bufferSize = null,
                 displaySize = displaySize)
         }
+        }
         // Brightness above 100% is drawn into the video by the picture pipeline;
         // no layer is laid over the picture. Only frame-shape modes add black mattes.
-        videoGeometry?.takeIf { it.needsMattes(containerSize.width, containerSize.height) }?.let { frame ->
+        val matteWindow = shownWindow
+        if (videoGeometry != null && matteWindow != null &&
+            videoGeometry.copy(windowWidth = matteWindow.width, windowHeight = matteWindow.height)
+                .needsMattes(containerSize.width, containerSize.height)) {
+            val frame = videoGeometry.copy(windowWidth = matteWindow.width, windowHeight = matteWindow.height)
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val top = ((size.height - frame.windowHeight) / 2f).coerceAtLeast(0f)
                 val bottom = (top + frame.windowHeight).coerceAtMost(size.height)
@@ -832,8 +906,13 @@ fun PlayerScreen(
                 scrubDeltaMs = 0L,
                 doubleTapOffsetMs = smoothSeekController.offsetMs,
                 onPinchZoom = { zoomFactor ->
+                    pinchActive = true; pinchToken++
                     playerViewModel.setVideoScale(videoScale * zoomFactor)
                     showZoomOverlay = true
+                },
+                onPinchPan = { delta ->
+                    pinchActive = true; pinchToken++
+                    videoPan = clampPan(videoPan + delta)
                 },
                 onLongPress = { x, width ->
                     when {

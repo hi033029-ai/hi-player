@@ -217,6 +217,9 @@
   // Leave popup decisions to the browser. Automatic continuation advances the
   // wait step, while the site's download and generation controls need a tap.
   var CONTINUE = /^\s*(continue|click (here )?to continue|go to (the )?link|proceed|skip( ad)?|open link|continue to (the )?(link|destination|website))\s*[»>→]*\s*$/i;
+  // Link-generator pages finish their countdown on a "Get Links" button that leads to
+  // the next site. The browser still blocks script navigation to known ad hosts.
+  var GET_LINKS = /^\s*(get|generate|show) (the |your )?(download )?links?\s*[»>→]*\s*$/i;
 
   function visible(el) {
     var r = el.getBoundingClientRect(), cs = getComputedStyle(el);
@@ -235,8 +238,8 @@
       var el = els[i], txt = (el.innerText || el.value || '').trim();
       var target = el.getAttribute('target');
       if (el.__hibrowserClicked || el.disabled || el.type === 'submit' || el.hasAttribute('download') ||
-          (target && target.toLowerCase() !== '_self') || !CONTINUE.test(txt) ||
-          !sameSiteOrScript(el) || !visible(el)) continue;
+          (target && target.toLowerCase() !== '_self') ||
+          !((CONTINUE.test(txt) && sameSiteOrScript(el)) || GET_LINKS.test(txt)) || !visible(el)) continue;
       el.__hibrowserClicked = true;
       el.click();
     }

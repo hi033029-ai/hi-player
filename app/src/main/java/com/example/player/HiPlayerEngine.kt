@@ -390,7 +390,9 @@ class HiPlayerEngine(
         softwareGain = gain.coerceIn(1f, 2f)
         val current = _pictureGrade.value
         if (commit) applyVideoGrade()
-        else if (current != null) _pictureGrade.value = current.copy(boost = softwareGain)
+        else if (current != null && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))) {
+            _pictureGrade.value = current.copy(boost = softwareGain)
+        }
     }
 
     /** Redraw the current frame on a newly attached surface without resuming. */
@@ -427,10 +429,13 @@ class HiPlayerEngine(
             _pictureGrade.value = null
             return
         }
+        // HDR already plays at the screen's HDR brightness on the direct path. Unless the
+        // pipeline can keep it HDR, a boost would turn it into darker SDR: skip it.
+        val boostable = softwareGain > 1f && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))
         val grade = when {
             picturePipelineFailed -> null
-            preset != null -> PictureGrade(preset, softwareGain)
-            softwareGain > 1f -> PictureGrade(ColorPresets.NEUTRAL, softwareGain)
+            preset != null -> PictureGrade(preset, if (boostable) softwareGain else 1f)
+            boostable -> PictureGrade(ColorPresets.NEUTRAL, softwareGain)
             else -> null
         }
         val switched = (_pictureGrade.value == null) != (grade == null)
@@ -2015,8 +2020,11 @@ class HiPlayerEngine(
         // New items clear this state in beginVideoItemTransition.
         val metadataSeenBefore = _isVideoColorMetadataKnown.value
         if (hasKnownVideoColorMetadata(format)) {
+            val wasHdr = _isHdrContent.value
             _isHdrContent.value = isHdrVideoFormat(format)
             _isVideoColorMetadataKnown.value = true
+            // A boost chosen before the stream said it is HDR must be re-checked.
+            if (wasHdr != _isHdrContent.value && softwareGain > 1f) applyVideoGrade(allowRebuild = false)
         }
         // Files without color tags are SDR; Dolby Vision without an HDR10/HLG base is null.
         // A growing download can republish its track without color data on a retry:

@@ -57,6 +57,7 @@ internal object GeckoFeatureBridge {
     }
     fun unbind(session: GeckoSession) {
         downloadClicks.remove(session)
+        blockedPopups.remove(session)
         ports.remove(session)?.disconnect()
         clients.remove(session)
         waiting.remove(session)
@@ -70,13 +71,19 @@ internal object GeckoFeatureBridge {
     }
     private data class Tap(val page: String, val href: String, val at: Long)
     private val downloadClicks = WeakHashMap<GeckoSession, Tap>()
+    /** When this tab last had a page popup blocked; an ad script's tap hijack. */
+    private val blockedPopups = WeakHashMap<GeckoSession, Long>()
     fun clearDownloadClick(session: GeckoSession) { downloadClicks.remove(session) }
+    fun notePopupBlocked(session: GeckoSession) { blockedPopups[session] = android.os.SystemClock.elapsedRealtime() }
     fun consumeDownloadClick(session: GeckoSession, page: String, target: String, matchLink: Boolean): Boolean {
-        val click = downloadClicks.remove(session) ?: return false
-        return click.page.substringBefore('#') == page.substringBefore('#') &&
+        val click = downloadClicks[session] ?: return false
+        val matched = click.page.substringBefore('#') == page.substringBefore('#') &&
             android.os.SystemClock.elapsedRealtime() - click.at in 0L..1000L &&
             (!matchLink || !validWebUrl(click.href) ||
                 click.href.substringBefore('#') == target.substringBefore('#'))
+        // An ad popup fired by the same tap must not use up the tap meant for the link.
+        if (matched) downloadClicks.remove(session)
+        return matched
     }
     fun mediaCommand(session: GeckoSession, command: String): Boolean {
         val port = ports[session] ?: return false
@@ -182,6 +189,21 @@ internal object GeckoFeatureBridge {
                     val page = client.page()
                     if (sameDocument(sender.url, message.optString("page"), page))
                         downloadClicks[session] = Tap(page, message.optString("target"), android.os.SystemClock.elapsedRealtime())
+                }
+                "rescue-tap" -> {
+                    // The page cancelled a tap on a real link and tried to open a popup,
+                    // which was blocked: the classic ad hijack that makes links "not click".
+                    // Follow the link the person tapped, unless it is itself an ad.
+                    val session = sender.session ?: return null
+                    val page = client.page()
+                    val href = message.optString("href")
+                    val blockedAt = blockedPopups[session] ?: return null
+                    if (!sameDocument(sender.url, message.optString("page"), page) || !validWebUrl(href)) return null
+                    if (android.os.SystemClock.elapsedRealtime() - blockedAt !in 0L..2500L) return null
+                    if (prefs.adBlock && HiBrowserFilterEngine.shouldBlock(Uri.parse(href), true, Uri.parse(page).host, true)) return null
+                    blockedPopups.remove(session)
+                    session.load(GeckoSession.Loader().uri(href).referrer(page))
+                    return reply(JSONObject().put("ok", true))
                 }
                 "clear-download-click" -> {
                     val session = sender.session ?: return null

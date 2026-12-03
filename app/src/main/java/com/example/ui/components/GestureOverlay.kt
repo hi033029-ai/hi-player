@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -86,6 +87,8 @@ fun GestureOverlay(
     scrubTimeMs: Long?,
     scrubDeltaMs: Long,
     onPinchZoom: (Float) -> Unit = {},
+    /** Two-finger drag while pinching, in pixels: moves a zoomed or cropped picture. */
+    onPinchPan: (androidx.compose.ui.geometry.Offset) -> Unit = {},
     onLongPress: (x: Float, width: Float) -> Unit = { _, _ -> },
     onLongPressEnd: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -125,6 +128,7 @@ fun GestureOverlay(
     val currentOnVolumeStart by rememberUpdatedState(onVolumeGestureStart)
     val currentOnVolumeEnd by rememberUpdatedState(onVolumeGestureEnd)
     val currentOnPinchZoom by rememberUpdatedState(onPinchZoom)
+    val currentOnPinchPan by rememberUpdatedState(onPinchPan)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
     val currentOnLongPressEnd by rememberUpdatedState(onLongPressEnd)
 
@@ -179,6 +183,8 @@ fun GestureOverlay(
                                     mode = SwipeMode.PINCH
                                     val zoom = event.calculateZoom()
                                     if (zoom.isFinite() && zoom != 1f) currentOnPinchZoom(zoom)
+                                    val pan = event.calculatePan()
+                                    if (pan.x.isFinite() && pan.y.isFinite() && (pan.x != 0f || pan.y != 0f)) currentOnPinchPan(pan)
                                     event.changes.forEach { it.consume() }
                                 }
                                 val change = event.changes.firstOrNull { it.id == down.id }

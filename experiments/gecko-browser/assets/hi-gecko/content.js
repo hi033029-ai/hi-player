@@ -29,6 +29,28 @@
       bar?.remove(); bar = null; generate = null;
     }
     window.addEventListener("pagehide", endGenerate);
+    // Registered at document_start, so this runs before any page script sees the tap.
+    // If the page cancels a tap on a real link (ad scripts do this to open a popup
+    // first) and stays put, ask the browser to follow the link. The browser only does
+    // so when it also blocked a popup from this page at that moment.
+    window.addEventListener("click", event => {
+      if (!event.isTrusted || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target && event.target.closest ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")) return;
+      if (link.protocol !== "https:" && link.protocol !== "http:") return;
+      const href = link.href, page = location.href;
+      if (href.split("#")[0] === page.split("#")[0]) return;
+      let left = false;
+      const away = () => { left = true; };
+      window.addEventListener("beforeunload", away, {once:true});
+      window.addEventListener("pagehide", away, {once:true});
+      setTimeout(() => {
+        window.removeEventListener("beforeunload", away);
+        window.removeEventListener("pagehide", away);
+        if (left || !event.defaultPrevented || location.href !== page || document.hidden) return;
+        port.postMessage({kind:"rescue-tap", page, href});
+      }, 650);
+    }, true);
     document.addEventListener("visibilitychange", () => { if (document.hidden) endGenerate(); });
     document.addEventListener("click", event => {
       if (!event.isTrusted || event.button !== 0) return;

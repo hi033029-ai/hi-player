@@ -100,13 +100,19 @@ object HdrOutputSupport {
 
     fun caps(): Caps = cached ?: probe().also { cached = it }
 
-    /** True when graded HDR can reach this screen as real HDR (PQ). */
-    fun canOutputHdr(activity: Activity?): Boolean {
+    /**
+     * True when graded HDR can reach this screen as real HDR (PQ). A 10-bit surface is
+     * preferred; 8-bit PQ (dithered) still keeps the screen's HDR brightness.
+     */
+    fun canOutputHdr(activity: Activity?): Boolean = canOutputHdr(activity?.applicationContext)
+
+    fun canOutputHdr(context: android.content.Context?): Boolean {
         val caps = caps()
-        if (!caps.pqSurface || !caps.tenBit) return false
+        if (!caps.pqSurface || !caps.es3 || context == null) return false
         return runCatching {
+            val displays = context.getSystemService(android.hardware.display.DisplayManager::class.java)
             @Suppress("DEPRECATION")
-            activity?.windowManager?.defaultDisplay?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
+            displays?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
         }.getOrDefault(false)
     }
 
@@ -246,7 +252,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             intArrayOf(EGL_CONTEXT_CLIENT_VERSION, if (es3) 3 else 2, EGL14.EGL_NONE), 0)
         check(context != EGL14.EGL_NO_CONTEXT) { "context" }
         outputPq = false
-        if (wantHdr && caps.pqSurface && tenBitOutput) {
+        if (wantHdr && caps.pqSurface && es3) {
             window = EGL14.eglCreateWindowSurface(display, config, output,
                 intArrayOf(EGL_GL_COLORSPACE_KHR, EGL_GL_COLORSPACE_BT2020_PQ_EXT, EGL14.EGL_NONE), 0)
             outputPq = window != EGL14.EGL_NO_SURFACE
