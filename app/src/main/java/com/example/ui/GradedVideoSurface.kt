@@ -78,10 +78,24 @@ fun GradedVideoSurface(
             val link = host.tag as GradedSurfaceLink
             val surfaceView = host.getChildAt(0) as SurfaceView
             surfaceView.setVideoDisplaySize(displaySize, null)
-            // Very large zoom levels don't need more pixels than a 4K frame.
-            val scale = minOf(1f, 3840f / displaySize.width.coerceAtLeast(1), 2160f / displaySize.height.coerceAtLeast(1))
-            val fixed = if (scale < 1f) IntSize((displaySize.width * scale).toInt().coerceAtLeast(1),
-                (displaySize.height * scale).toInt().coerceAtLeast(1)) else null
+            // The drawing buffer keeps the video's own shape, at most the screen's size, and
+            // Android scales it into the view. A resize glide then never rebuilds it, and a
+            // paused picture can't be left at an old size in the corner of the new one.
+            val metrics = host.resources.displayMetrics
+            val longSide = maxOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+            val shortSide = minOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+            val fixed = if (videoSize.width > 0 && videoSize.height > 0) {
+                val landscape = videoSize.width >= videoSize.height
+                val boxW = if (landscape) longSide else shortSide
+                val boxH = if (landscape) shortSide else longSide
+                val fit = minOf(1f, boxW / videoSize.width, boxH / videoSize.height)
+                IntSize((videoSize.width * fit).toInt().coerceAtLeast(1), (videoSize.height * fit).toInt().coerceAtLeast(1))
+            } else {
+                // Size not known yet: follow the layout, capped at a 4K frame.
+                val scale = minOf(1f, 3840f / displaySize.width.coerceAtLeast(1), 2160f / displaySize.height.coerceAtLeast(1))
+                if (scale < 1f) IntSize((displaySize.width * scale).toInt().coerceAtLeast(1),
+                    (displaySize.height * scale).toInt().coerceAtLeast(1)) else null
+            }
             if (surfaceView.tag != fixed) {
                 if (fixed != null) surfaceView.holder.setFixedSize(fixed.width, fixed.height)
                 else surfaceView.holder.setSizeFromLayout()
