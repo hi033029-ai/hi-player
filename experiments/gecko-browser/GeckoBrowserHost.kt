@@ -81,7 +81,7 @@ internal fun createGeckoBrowserCoordinator(
                 val allow = coordinator.activeId == tab.id && !flagged && !hijacked && rule != "block" &&
                     (tapped || rule == "allow" || !store.popupBlock)
                 promptTicket = if (allow) Triple(page, target, android.os.SystemClock.elapsedRealtime()) else null
-                if (!allow) GeckoFeatureBridge.notePopupBlocked(owned.engine.session)
+                GeckoFeatureBridge.notePopupRequest(owned.engine.session, target, allow)
                 finish(allow)
             },
             onPopupRequested = { target ->
@@ -119,7 +119,8 @@ internal fun createGeckoBrowserCoordinator(
                 val activated = owned.engine.consumeWindowGesture(target)
                 val allow = coordinator.activeId == tab.id && !flagged && !hijacked && rule != "block" && now - lastOpenedAt >= 1000L &&
                     (reviewed || tapped || activated || rule == "allow" || !store.popupBlock)
-                if (allow) lastOpenedAt = now else GeckoFeatureBridge.notePopupBlocked(owned.engine.session)
+                if (allow) lastOpenedAt = now
+                GeckoFeatureBridge.notePopupRequest(owned.engine.session, target, allow)
                 finish(allow, target)
                 result
             },

@@ -144,6 +144,10 @@ internal class GeckoTabEngine(
                 if (!newWindow) {
                     userRequestedStop = true
                     update(GeckoLoadingState.cancel(snapshot))
+                } else {
+                    // A window the filters stopped before it was made still counts as a window the
+                    // tap asked for (see GeckoFeatureBridge "rescue-tap").
+                    GeckoFeatureBridge.notePopupRequest(session, request.uri, false)
                 }
                 if (decision != GeckoNavigationDecision.Block && decision != GeckoNavigationDecision.Ignore) onNavigationDecision(decision)
                 return GeckoResult.deny()

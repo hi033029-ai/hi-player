@@ -70,10 +70,13 @@ const STRUCTURE = () => {
       position: s.position, z: s.zIndex, opacity: s.opacity, bg: s.backgroundColor, pointer: s.pointerEvents,
       href: a ? a.href.slice(0, 200) : '', target: a ? a.target : '', rect: rect(el) };
   };
-  const posters = Array.from(document.querySelectorAll('a[href]')).filter(a => a.querySelector('img') && visible(a))
+  // Posters: image links to a page of this site other than its home page (the logo is not one).
+  const posters = Array.from(document.querySelectorAll('a[href]')).filter(a => a.querySelector('img') && visible(a) &&
+      a.hostname === location.hostname && a.pathname.length > 1 && a.getBoundingClientRect().height >= 40)
     .slice(0, 12).map(a => ({ href: a.href, target: a.target, onclick: !!a.getAttribute('onclick'), rel: a.rel, rect: rect(a), text: (a.innerText || a.title || '').trim().slice(0, 80) }));
   const buttons = Array.from(document.querySelectorAll('a,button,[role="button"],input[type="button"],input[type="submit"]'))
-    .filter(el => visible(el) && /hub ?cloud|hub ?drive|download|get links|g-?drive|continue|verify/i.test(el.innerText || el.value || ''))
+    .filter(el => visible(el) && (el.innerText || el.value || '').trim().length <= 40 &&
+      /hub ?cloud|hub ?drive|download|get links|g-?drive|continue|verify/i.test(el.innerText || el.value || ''))
     .slice(0, 16).map(el => ({ tag: el.tagName.toLowerCase(), text: (el.innerText || el.value || '').trim().slice(0, 60), href: el.href || '', target: el.target || '', onclick: !!el.getAttribute('onclick'), rect: rect(el) }));
   const overlays = Array.from(document.querySelectorAll('body *')).filter(el => {
     const s = getComputedStyle(el); if (s.position !== 'fixed' && s.position !== 'absolute') return false;
@@ -158,7 +161,9 @@ async function probe(engineName, type, options, site) {
       await load(movie.href).catch(error => result.errors.push('movie: ' + error.message.slice(0, 200)));
       result.moviePage = await page.evaluate(STRUCTURE);
       await page.screenshot({ path: path.join(outDir, tag + '-movie.png'), fullPage: false });
-      const button = result.moviePage.buttons.find(b => /hub ?cloud|hub ?drive|g-?drive|download/i.test(b.text) && b.rect.y > 0);
+      const button = result.moviePage.buttons.find(b => /hub ?cloud|hub ?drive|g-?drive/i.test(b.text) && b.rect.y > 0) ||
+        result.moviePage.buttons.find(b => /download/i.test(b.text) && b.rect.y > 0);
+      result.movieButton = button || null;
       if (button) {
         await page.evaluate(y => window.scrollTo(0, Math.max(0, y - 300)), button.rect.y);
         await page.waitForTimeout(1500);
@@ -184,7 +189,7 @@ for (const site of sites) {
     const result = await probe(name, type, options, site);
     console.log(`${name} ${site}: title=${result.home?.title ?? '-'} posters=${result.home?.posters?.length ?? 0} ` +
       `steps=${result.steps.length} errors=${result.errors.length}`);
-    if (result.movie && !targets[site]) targets[site] = result.movie;
+    if (result.movie && !targets[site]) targets[site] = { movie: result.movie, button: result.movieButton ? result.movieButton.text : '' };
   }
 }
 fs.writeFileSync(path.join(outDir, 'targets.json'), JSON.stringify(targets));

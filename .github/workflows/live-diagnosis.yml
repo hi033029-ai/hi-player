@@ -1,17 +1,12 @@
 name: Live diagnosis on emulator
-# Manual only: dispatch, or push the commit to diag/run-live (a dispatch needs the file on
-# main). Runs an already built APK on a disposable emulator against real sites and generated
-# test clips, and pushes screenshots and logs to a diag/* branch. It builds nothing and
-# publishes no APK.
+# Manual only: push the commit to diag/run-live (a dispatch needs the file on main). Builds two
+# unpublished x86_64 test APKs, "before" (the 1.0.167 sources) and "after" (this commit), runs
+# each on a disposable emulator against real sites and generated test clips, and pushes
+# screenshots and logs to diag/* branches. Nothing is published and no APK leaves the run.
 on:
   push:
     branches: [ 'diag/run-live' ]
   workflow_dispatch:
-    inputs:
-      apk_url:
-        description: APK to diagnose
-        required: true
-        default: https://github.com/hi033029-ai/hi-player/releases/download/v1.0.167-test/HiOne-1.0.167-test.apk
 permissions:
   contents: write
 concurrency:
@@ -43,15 +38,60 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/diag/publish_evidence.sh diag-probe "diag/${{ github.run_id }}-probe"
+  decoders:
+    uses: ./.github/workflows/gecko-decoders.yml
+  build:
+    needs: decoders
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: before
+            ref: 065f6e4ab1ef41f0f6af9c354cbf578657ee478c
+          - name: after
+            ref: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+          cache-read-only: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gecko-matching-media3-decoders
+          path: build/gecko-decoders
+      - name: Build an unpublished x86_64 test APK
+        run: |
+          python3 tools/prepare_gecko_overlay.py
+          gradle --no-daemon --no-configuration-cache :app:assembleDebug --max-workers=2 \
+            -PHI_PLAYER_GECKO_ENABLED=true -PHI_PLAYER_DRIVE_ENABLED=true \
+            -PHI_PLAYER_GECKOVIEW_ABI=x86_64 -PHI_PLAYER_ABI_FILTERS=x86_64
+          mkdir -p test-apk
+          cp "$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)" test-apk/hione.apk
+          ls -l test-apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-apk-${{ matrix.name }}
+          path: test-apk/hione.apk
+          if-no-files-found: error
+          retention-days: 1
   device:
-    needs: probe
+    needs: [probe, build]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 33]
+        name: [before, after]
     env:
       DIAG_TARGETS: ${{ needs.probe.outputs.targets }}
     steps:
@@ -65,27 +105,26 @@ jobs:
             timeout 600s sudo apt-get -o Acquire::Retries=2 --no-install-recommends install -y ffmpeg
           fi
           python3 tools/diag/make_test_media.py diag-media
-      - name: Download the APK under test
-        run: |
-          curl -fsSL --retry 3 -o hione.apk "${{ inputs.apk_url || 'https://github.com/hi033029-ai/hi-player/releases/download/v1.0.167-test/HiOne-1.0.167-test.apk' }}"
-          ls -l hione.apk
-          sha256sum hione.apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk-${{ matrix.name }}
+          path: test-apk
       - name: Enable hardware virtualization
         run: if [[ -e /dev/kvm ]]; then sudo chmod 666 /dev/kvm; fi
       - name: Run HiOne on the emulator
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          api-level: 34
           arch: x86_64
           target: google_apis
           profile: pixel_6
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -memory 4096 -partition-size 8192 -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none
-          script: timeout 50m python3 tools/diag/live_diagnosis.py diag-out hione.apk diag-media
+          script: timeout 50m python3 tools/diag/live_diagnosis.py diag-out test-apk/hione.apk diag-media
       - name: Publish device evidence
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/diag/publish_evidence.sh diag-out "diag/${{ github.run_id }}-api${{ matrix.api }}"
+        run: bash tools/diag/publish_evidence.sh diag-out "diag/${{ github.run_id }}-${{ matrix.name }}"

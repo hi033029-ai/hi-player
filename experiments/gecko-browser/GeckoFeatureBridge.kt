@@ -58,6 +58,8 @@ internal object GeckoFeatureBridge {
     fun unbind(session: GeckoSession) {
         downloadClicks.remove(session)
         blockedPopups.remove(session)
+        tapStarts.remove(session)
+        popupAsks.remove(session)
         ports.remove(session)?.disconnect()
         clients.remove(session)
         waiting.remove(session)
@@ -70,25 +72,44 @@ internal object GeckoFeatureBridge {
         return sender.scheme == page.scheme && sender.encodedAuthority == page.encodedAuthority
     }
     private data class Tap(val page: String, val href: String, val at: Long)
+    /** What a tap started on (sent at pointerdown, before any page script runs). */
+    private data class TapStart(val page: String, val href: String, val control: Boolean, val at: Long)
+    /** The last new window this tab's page asked for, and whether it was let through. */
+    private data class PopupAsk(val target: String, val allowed: Boolean, val at: Long)
     private val downloadClicks = WeakHashMap<GeckoSession, Tap>()
+    private val tapStarts = WeakHashMap<GeckoSession, TapStart>()
+    private val popupAsks = WeakHashMap<GeckoSession, PopupAsk>()
     /** When this tab last had a page popup blocked; an ad script's tap hijack. */
     private val blockedPopups = WeakHashMap<GeckoSession, Long>()
     fun clearDownloadClick(session: GeckoSession) { downloadClicks.remove(session) }
     fun notePopupBlocked(session: GeckoSession) { blockedPopups[session] = android.os.SystemClock.elapsedRealtime() }
+    /** Every new-window request, allowed or not: a cancelled tap is only rescued after one. */
+    fun notePopupRequest(session: GeckoSession, target: String, allowed: Boolean) {
+        popupAsks[session] = PopupAsk(target, allowed, android.os.SystemClock.elapsedRealtime())
+        if (!allowed) notePopupBlocked(session)
+    }
     /**
-     * A tapped link opens only itself. A window to some third site fired by that same tap is an
-     * ad script hijacking the tap. Reads the fresh tap without using it up, so the link's own
-     * tab still opens.
+     * A new window has to come from something the person tapped that opens windows: a link to
+     * that site, or a button. A window to a third site that opens on a tap of a same-site link,
+     * or of plain page content, is an ad popunder hijacking the tap (seen on uhdmovies.ceo and
+     * 4khdhub.one). Reads the taps without using them up, so the link's own tab still opens.
      */
     fun hijacksTappedLink(session: GeckoSession, target: String, page: String): Boolean {
-        val click = downloadClicks[session] ?: return false
-        if (android.os.SystemClock.elapsedRealtime() - click.at !in 0L..1000L) return false
-        val link = click.href
-        if (!validWebUrl(link) || !validWebUrl(target) ||
-            link.substringBefore('#') == page.substringBefore('#')) return false
+        if (!validWebUrl(target)) return false
         val host = Uri.parse(target).host
-        return !HiBrowserFilterEngine.sameSite(host, Uri.parse(link).host) &&
-            !HiBrowserFilterEngine.sameSite(host, Uri.parse(page).host)
+        if (HiBrowserFilterEngine.sameSite(host, Uri.parse(page).host)) return false
+        val now = android.os.SystemClock.elapsedRealtime()
+        val start = tapStarts[session]?.takeIf {
+            now - it.at in 0L..1500L && it.page.substringBefore('#') == page.substringBefore('#')
+        }
+        val click = downloadClicks[session]?.takeIf { now - it.at in 0L..1000L }
+        val link = start?.href?.takeIf { validWebUrl(it) } ?: click?.href?.takeIf { validWebUrl(it) }
+        if (link != null) {
+            if (link.substringBefore('#') == page.substringBefore('#')) return false
+            return !HiBrowserFilterEngine.sameSite(host, Uri.parse(link).host)
+        }
+        // Not a link: a tap on page content that is not a button either.
+        return start != null && !start.control
     }
     fun consumeDownloadClick(session: GeckoSession, page: String, target: String, matchLink: Boolean): Boolean {
         val click = downloadClicks[session] ?: return false
@@ -205,14 +226,36 @@ internal object GeckoFeatureBridge {
                     if (sameDocument(sender.url, message.optString("page"), page))
                         downloadClicks[session] = Tap(page, message.optString("target"), android.os.SystemClock.elapsedRealtime())
                 }
+                "tap-start" -> {
+                    val session = sender.session ?: return null
+                    val page = client.page()
+                    if (sameDocument(sender.url, message.optString("page"), page))
+                        tapStarts[session] = TapStart(page, message.optString("href"), message.optBoolean("control"),
+                            android.os.SystemClock.elapsedRealtime())
+                }
                 "rescue-tap" -> {
                     // The page cancelled a tap on a real link and tried to open a popup,
                     // which was blocked: the classic ad hijack that makes links "not click".
                     // Follow the link the person tapped, unless it is itself an ad.
                     val session = sender.session ?: return null
                     val page = client.page()
-                    val blockedAt = blockedPopups[session] ?: return null
                     if (!sameDocument(sender.url, message.optString("page"), page)) return null
+                    if (message.optString("reason") == "touch") {
+                        // An ad script cancelled the touch itself, so no click ever came. Only after
+                        // the same tap asked for a window that was not the link's own: without one
+                        // it can be the site's own touch handling (a lightbox, a menu), left alone.
+                        val href = message.optString("href")
+                        val ask = popupAsks[session] ?: return null
+                        if (android.os.SystemClock.elapsedRealtime() - ask.at !in 0L..2500L ||
+                            ask.target.substringBefore('#') == href.substringBefore('#')) return null
+                        if (!validWebUrl(href) || href.substringBefore('#') == page.substringBefore('#') ||
+                            (prefs.adBlock && HiBrowserFilterEngine.shouldBlock(Uri.parse(href), true, Uri.parse(page).host, true))) return null
+                        popupAsks.remove(session)
+                        blockedPopups.remove(session)
+                        session.load(GeckoSession.Loader().uri(href).referrer(page))
+                        return reply(JSONObject().put("ok", true))
+                    }
+                    val blockedAt = blockedPopups[session] ?: return null
                     // When an invisible layer took the tap, the page lists every real link under the
                     // finger, topmost first: follow the first that is not itself an ad. When the page
                     // cancelled a tap on the link itself, only that link is followed. A covered tap

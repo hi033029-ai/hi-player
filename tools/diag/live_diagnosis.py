@@ -170,48 +170,82 @@ def first_launch():
     shot("01_after_setup")
 
 
-def page_targets(root, width, height):
-    """Poster images and title links the browser exposes, else fixed spots of a 2-column grid."""
+def blobs(path, top_frac=0.08, bottom_frac=0.90, min_w=150, min_h=220, mask=None):
+    """Large textured regions (poster images) in a screenshot, top-left first, in screen pixels."""
+    import numpy
+    from PIL import Image
+    image = Image.open(path).convert("RGB")
+    width, height = image.size
+    scale = 6
+    small = image.resize((width // scale, height // scale))
+    if mask is None:
+        gray = numpy.asarray(small.convert("L"), dtype=float)
+        gx = numpy.abs(numpy.diff(gray, axis=1, prepend=gray[:, :1]))
+        gy = numpy.abs(numpy.diff(gray, axis=0, prepend=gray[:1, :]))
+        cells = (gx + gy) > 10
+    else:
+        cells = mask(numpy.asarray(small, dtype=int))
+    grown = cells.copy()
+    grown[1:, :] |= cells[:-1, :]; grown[:-1, :] |= cells[1:, :]
+    grown[:, 1:] |= cells[:, :-1]; grown[:, :-1] |= cells[:, 1:]
+    rows, cols = grown.shape
+    grown[: int(rows * top_frac), :] = False
+    grown[int(rows * bottom_frac):, :] = False
+    seen = numpy.zeros_like(grown)
+    found = []
+    for y in range(rows):
+        for x in range(cols):
+            if not grown[y, x] or seen[y, x]:
+                continue
+            stack, ys, xs = [(y, x)], [], []
+            seen[y, x] = True
+            while stack:
+                cy, cx = stack.pop()
+                ys.append(cy); xs.append(cx)
+                for ny, nx in ((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1)):
+                    if 0 <= ny < rows and 0 <= nx < cols and grown[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+            x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+            box_w, box_h = (x1 - x0 + 1) * scale, (y1 - y0 + 1) * scale
+            if box_w >= min_w and box_h >= min_h and box_w < width * 0.9:
+                found.append((x0 * scale, y0 * scale, box_w, box_h))
+    found.sort(key=lambda b: (round(b[1] / 250), b[0]))
+    return found
+
+
+def page_targets(path, width, height):
+    """Centres of the first two poster images on screen, else fixed spots of a 2-column grid."""
     picks = []
-    seen = set()
-    for (x1, y1, x2, y2), text, desc, cls in nodes(root, r"download .*\(\d{4}\)|\(\d{4}\)"):
-        if y1 < height * 0.08 or y2 > height * 0.92:
-            continue
-        key = (x1 // 40, y1 // 40)
-        if key in seen:
-            continue
-        seen.add(key)
-        picks.append(("title", (x1 + x2) // 2, (y1 + y2) // 2, (text or desc)[:60]))
-    images = []
-    if root is not None:
-        for node in root.iter("node"):
-            cls = node.get("class", "")
-            bounds = [int(n) for n in re.findall(r"-?\d+", node.get("bounds", ""))]
-            if "Image" in cls and len(bounds) == 4 and bounds[3] - bounds[1] > height * 0.12 and bounds[1] > height * 0.06 \
-                    and bounds[3] < height * 0.95:
-                images.append(("image", (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2,
-                               (node.get("content-desc") or node.get("text") or "")[:60]))
+    try:
+        for x, y, w, h in blobs(path)[:2]:
+            picks.append(("poster", int(x + w / 2), int(y + h * 0.35), f"{w}x{h}"))
+    except Exception as error:
+        log("poster search failed: " + str(error))
     fixed = [("fixed-left", int(width * 0.30), int(height * 0.27), ""), ("fixed-right", int(width * 0.70), int(height * 0.27), "")]
-    ordered = images[:2] + picks[:1]
-    return ordered if len(ordered) >= 2 else ordered + fixed[: 3 - len(ordered)]
+    return picks if len(picks) >= 2 else picks + fixed[len(picks):2]
 
 
 def browse_site(site, index):
     width, height = screen_size()
     tag = f"b{index}_" + re.sub(r"\W+", "_", site.split("//", 1)[1]).strip("_")
+    adb("shell", "am", "force-stop", PKG)
+    time.sleep(2)
     mark("open " + site)
     open_url(site)
     time.sleep(15)
     shot(tag + "_load15")
     time.sleep(15)
-    shot(tag + "_load30")
-    root = dump(tag + "_load30")
-    targets = page_targets(root, width, height)
+    loaded = shot(tag + "_load30")
+    targets = page_targets(loaded, width, height)
     log(f"{site}: tap targets {targets}")
-    for number, (kind, x, y, label) in enumerate(targets[:3], 1):
+    for number, (kind, x, y, label) in enumerate(targets[:2], 1):
         if number > 1:
+            # A fresh page load each time: ad scripts act on the first tap of a page.
+            adb("shell", "am", "force-stop", PKG)
+            time.sleep(2)
             open_url(site)
-            time.sleep(20)
+            time.sleep(30)
         name = f"{tag}_tap{number}"
         mark(f"{name} {kind} {x},{y} {label}")
         shot(name + "_before")
@@ -226,36 +260,37 @@ def browse_site(site, index):
         SUMMARY["browser"].append({"site": site, "tap": number, "kind": kind, "x": x, "y": y, "label": label})
 
 
-def browse_movie(site, url, index):
+def browse_movie(site, target, index):
+    url = target.get("movie", "") if isinstance(target, dict) else str(target)
+    button = target.get("button", "") if isinstance(target, dict) else ""
+    if not url:
+        return
     width, height = screen_size()
     tag = f"m{index}_" + re.sub(r"\W+", "_", site.split("//", 1)[1]).strip("_")
-    mark("movie " + url)
-    open_url(url)
-    time.sleep(25)
-    shot(tag + "_load")
-    pattern = r"hub ?cloud|hub ?drive|g-?drive|download"
-    for scroll in range(6):
-        root = dump(f"{tag}_scroll{scroll}")
-        buttons = [n for n in nodes(root, pattern) if height * 0.1 < n[0][1] and n[0][3] < height * 0.9 and
-                   (n[0][2] - n[0][0]) < width * 0.95]
-        if buttons:
-            (x1, y1, x2, y2), text, desc, _ = buttons[0]
-            name = f"{tag}_button"
-            mark(f"{name} {(text or desc)[:40]}")
-            shot(name + "_before")
-            tap((x1 + x2) / 2, (y1 + y2) / 2)
-            time.sleep(1.5)
-            shot(name + "_1s")
-            time.sleep(5)
-            shot(name + "_6s")
-            time.sleep(8)
-            shot(name + "_14s")
-            dump(name + "_14s")
-            SUMMARY["browser"].append({"site": site, "movie": url, "button": (text or desc)[:60]})
-            return
-        adb("shell", "input", "swipe", str(width // 2), str(int(height * 0.75)), str(width // 2), str(int(height * 0.30)), "400")
-        time.sleep(2.5)
-    SUMMARY["notes"].append(f"{site}: no download button found on {url}")
+    adb("shell", "am", "force-stop", PKG)
+    time.sleep(2)
+    # A text fragment scrolls the page to the button, as a person would.
+    fragment = "#:~:text=" + re.sub(r"\s+", "%20", button.strip()) if button else ""
+    mark("movie " + url + fragment)
+    open_url(url + fragment)
+    time.sleep(30)
+    loaded = shot(tag + "_load")
+    orange = lambda rgb: (rgb[..., 0] > 200) & (rgb[..., 1] > 100) & (rgb[..., 1] < 200) & (rgb[..., 2] < 90)
+    found = blobs(loaded, min_w=120, min_h=48, mask=orange)
+    if not found:
+        SUMMARY["notes"].append(f"{site}: no orange download button on screen at {url}")
+        return
+    x, y, w, h = min(found, key=lambda b: abs(b[1] + b[3] / 2 - height / 2))
+    name = f"{tag}_button"
+    mark(f"{name} {button} at {x + w // 2},{y + h // 2}")
+    tap(x + w / 2, y + h / 2)
+    time.sleep(1.5)
+    shot(name + "_1s")
+    time.sleep(5)
+    shot(name + "_6s")
+    time.sleep(8)
+    shot(name + "_14s")
+    SUMMARY["browser"].append({"site": site, "movie": url, "button": button, "x": x + w // 2, "y": y + h // 2})
 
 
 def sample_bars(path, count=12):
@@ -294,7 +329,13 @@ def picture(clip):
     tag = "p_" + clip.split(".")[0]
     mark("play " + clip)
     start("-a", "android.intent.action.VIEW", "-t", "video/mp4", "-d", "file://" + remote, "-n", f"{PKG}/{ACTIVITY}")
-    time.sleep(10)
+    time.sleep(5)
+    # The first-run player guide dims the whole picture; close it like a person would.
+    for _ in range(4):
+        if not tap_label(r"^Skip guide$|^Got it$|^Done$", wait=4):
+            break
+        time.sleep(1.5)
+    time.sleep(6)
     first = shot(tag + "_1_direct")
     sf(tag + "_1_direct")
     result = {"clip": clip, "direct": sample_bars(first)}
@@ -310,7 +351,7 @@ def picture(clip):
         adb("shell", "input", "swipe", str(int(w * 0.22)), str(int(h * 0.80)), str(int(w * 0.22)), str(int(h * 0.20)), "700")
         time.sleep(2.5)
         shot(f"{tag}_2_brightness_swipe{swipe}")
-    time.sleep(4)
+    time.sleep(6)
     boosted = shot(tag + "_3_boost")
     sf(tag + "_3_boost")
     result["boost"] = sample_bars(boosted)
@@ -320,10 +361,12 @@ def picture(clip):
     if tap_label(r"HDR enhancement|^HDR$", wait=12, name=tag + "_4_controls"):
         time.sleep(3)
         shot(tag + "_5_hdr_menu")
-        if tap_label(r"^Vivid$", wait=10, name=tag + "_5_hdr_menu"):
-            time.sleep(4)
-            shot(tag + "_6_vivid_menu")
-            time.sleep(6)
+        time.sleep(8)
+        preset = shot(tag + "_6_preset_on")
+        sf(tag + "_6_preset_on")
+        result["preset"] = sample_bars(preset)
+        if tap_label(r"^Vivid$", wait=8, name=tag + "_6_preset_on"):
+            time.sleep(10)
             vivid = shot(tag + "_7_vivid")
             sf(tag + "_7_vivid")
             result["vivid"] = sample_bars(vivid)
@@ -392,6 +435,8 @@ def main():
             movie = targets.get(site)
             if movie:
                 section("movie " + site, lambda site=site, movie=movie, index=index: browse_movie(site, movie, index))
+            adb("shell", "am", "force-stop", PKG)
+            time.sleep(2)
         adb("shell", "am", "force-stop", PKG)
         time.sleep(2)
         picture_tests()

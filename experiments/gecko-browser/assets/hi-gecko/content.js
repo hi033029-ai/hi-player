@@ -64,6 +64,61 @@
       return anchor instanceof HTMLAnchorElement && (anchor.protocol === "https:" || anchor.protocol === "http:") &&
         !anchor.hasAttribute("download") && !overlayish(anchor) ? anchor.href : "";
     };
+    // Tell the browser what each tap starts on, before any page script runs. A new window that
+    // opens on a tap of a same-site link, or of plain page content, is an ad popunder, not
+    // something the person asked for; a link to that site or a button can open windows.
+    const tapControl = element => {
+      if (!(element instanceof Element) || overlayish(element)) return false;
+      if (element.closest('a,button,[role="button"],[role="link"],input,select,label,summary,[onclick]')) return true;
+      for (let node = element, depth = 0; node && node !== document.body && depth < 4; node = node.parentElement, depth++) {
+        try { if (getComputedStyle(node).cursor === "pointer") return true; } catch (_) { return false; }
+      }
+      return false;
+    };
+    window.addEventListener("pointerdown", event => {
+      if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
+      const target = event.target instanceof Element ? event.target : null;
+      port.postMessage({kind:"tap-start", page:location.href, href:linkHref(target), control:tapControl(target)});
+    }, true);
+    // Some ad scripts cancel the touch itself (preventDefault on touchend) after opening their
+    // popup, so the browser never sends a click and the link simply does nothing. When that
+    // happens to a tap on a real link and nothing follows, ask the browser to open the link.
+    let touchTap = null;
+    let pendingTouch = null;
+    window.addEventListener("click", () => { if (pendingTouch) pendingTouch.clicked = true; }, true);
+    window.addEventListener("touchstart", event => {
+      touchTap = null;
+      if (!event.isTrusted || event.touches.length !== 1) return;
+      const point = event.touches[0];
+      const href = linkHref(event.target instanceof Element ? event.target : null);
+      if (href && href.split("#")[0] !== location.href.split("#")[0])
+        touchTap = {x: point.clientX, y: point.clientY, at: Date.now(), href, start: event, moved: false, clicked: false};
+    }, {capture: true, passive: true});
+    window.addEventListener("touchmove", event => {
+      const point = event.touches[0];
+      if (touchTap && point && Math.hypot(point.clientX - touchTap.x, point.clientY - touchTap.y) > 12) touchTap.moved = true;
+    }, {capture: true, passive: true});
+    window.addEventListener("touchend", event => {
+      const tap = touchTap;
+      touchTap = null;
+      if (!tap || tap.moved || !event.isTrusted || event.touches.length || Date.now() - tap.at > 900) return;
+      const page = location.href;
+      pendingTouch = tap;
+      let left = false;
+      const away = () => { left = true; };
+      window.addEventListener("beforeunload", away, {once: true});
+      window.addEventListener("pagehide", away, {once: true});
+      setTimeout(() => {
+        window.removeEventListener("beforeunload", away);
+        window.removeEventListener("pagehide", away);
+        if (pendingTouch === tap) pendingTouch = null;
+        // Read after every page script had its turn: was the touch cancelled, and did nothing
+        // (no click, no navigation) follow?
+        const cancelled = event.defaultPrevented || tap.start.defaultPrevented;
+        if (!cancelled || tap.clicked || left || location.href !== page || document.hidden) return;
+        port.postMessage({kind:"rescue-tap", page, href:tap.href, hrefs:[tap.href], reason:"touch"});
+      }, 450);
+    }, {capture: true, passive: true});
     // Registered at document_start, so this runs before any page script sees the tap:
     // when the tap lands on such a layer, drop the layer's ad and press what is beneath.
     window.addEventListener("click", event => {

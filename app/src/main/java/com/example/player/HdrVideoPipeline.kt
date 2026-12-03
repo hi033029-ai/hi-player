@@ -49,6 +49,8 @@ data class VideoColorSpec(
     val fullRange: Boolean,
     /** Content peak in nits (MaxCLL, else mastering peak, else 1000). */
     val peakNits: Float,
+    /** The source's HDR10 static metadata, passed on with the picture. Null when it has none. */
+    val mastering: HdrMastering? = null,
 ) {
     val isHdr: Boolean get() = transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG
 
@@ -68,6 +70,7 @@ data class VideoColorSpec(
                     bt2020 = color?.colorSpace != C.COLOR_SPACE_BT709 && color?.colorSpace != C.COLOR_SPACE_BT601,
                     fullRange = color?.colorRange == C.COLOR_RANGE_FULL,
                     peakNits = peakNits(color),
+                    mastering = mastering(color),
                 )
             }
             if (isDolbyVisionFormat(format)) return null
@@ -86,8 +89,40 @@ data class VideoColorSpec(
             val peak = if (maxCll > 0) maxCll else mastering
             return if (peak > 0) peak.toFloat() else 1000f
         }
+
+        /** Media3's CTA-861.3 layout: R, G, B, white x/y in 0.00002 units, then luminances. */
+        private fun mastering(color: ColorInfo?): HdrMastering? {
+            val info = color?.hdrStaticInfo ?: return null
+            if (info.size < 25) return null
+            val bytes = ByteBuffer.wrap(info).order(ByteOrder.LITTLE_ENDIAN)
+            fun u16(offset: Int) = bytes.getShort(offset).toInt() and 0xFFFF
+            val read = IntArray(8) { u16(1 + it * 2) }
+            // No chromaticities: the usual BT.2020 container with a D65 white.
+            val xy = if (read.all { it == 0 }) intArrayOf(35400, 14600, 8500, 39850, 6550, 2300, 15635, 16450) else read
+            val maxNits = u16(17)
+            val maxCll = u16(21)
+            if (maxNits == 0 && maxCll == 0) return null
+            val minRaw = u16(19)
+            return HdrMastering(
+                xy[0], xy[1], xy[2], xy[3], xy[4], xy[5], xy[6], xy[7],
+                maxNits = maxNits,
+                minNits = if (minRaw in 1..9_999) minRaw * 0.0001f else 0.005f,
+                maxCll = maxCll,
+                maxFall = u16(23),
+            )
+        }
     }
 }
+
+/**
+ * HDR10 static metadata. Chromaticities are in 0.00002 units, the same scale as
+ * EGL_METADATA_SCALING_EXT, so they pass to EGL unchanged. Luminances are in nits; 0 = unknown.
+ */
+data class HdrMastering(
+    val redX: Int, val redY: Int, val greenX: Int, val greenY: Int,
+    val blueX: Int, val blueY: Int, val whiteX: Int, val whiteY: Int,
+    val maxNits: Int, val minNits: Float, val maxCll: Int, val maxFall: Int,
+)
 
 /** A picture mode plus brightness above 100% (1..2). */
 data class PictureGrade(val preset: ColorPreset, val boost: Float)
@@ -182,6 +217,8 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private var yuvTarget = false
     private var outputPq = false
     private var tenBitOutput = false
+    private var appliedMetadata: List<Int>? = null
+    private var metadataRefused = false
     private var texture = 0
     private var input: SurfaceTexture? = null
     private var inputSurface: Surface? = null
@@ -257,6 +294,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             intArrayOf(EGL_CONTEXT_CLIENT_VERSION, if (es3) 3 else 2, EGL14.EGL_NONE), 0)
         check(context != EGL14.EGL_NO_CONTEXT) { "context" }
         outputPq = false
+        appliedMetadata = null
         if (wantHdr && caps.pqSurface && es3) {
             window = EGL14.eglCreateWindowSurface(display, config, output,
                 intArrayOf(EGL_GL_COLORSPACE_KHR, EGL_GL_COLORSPACE_BT2020_PQ_EXT, EGL14.EGL_NONE), 0)
@@ -342,7 +380,56 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         GLES20.glVertexAttribPointer(program.texCoord, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(program.texCoord)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        applyHdrMetadata(current)
         EGL14.eglSwapBuffers(display, window)
+    }
+
+    /**
+     * The decoder hands the movie's HDR10 brightness info to the screen with every frame on the
+     * direct path. Without it the screen has to guess how bright the PQ picture is meant to be
+     * and can dim it, so HDR output carries the same info, adjusted when a boost raises the
+     * content level. A source without the info sends none here either, as on the direct path.
+     */
+    private fun applyHdrMetadata(s: Settings) {
+        val m = s.color.mastering
+        if (!outputPq || !s.color.isHdr || m == null || metadataRefused) return
+        val boost = s.grade.boost.coerceIn(1f, 2f)
+        // The shader compresses a boosted picture back under this peak (see uniforms()).
+        val peak = s.color.peakNits.coerceIn(600f, 1500f)
+        val boosted = boost > 1.0005f
+        val cll = when {
+            m.maxCll <= 0 -> 0
+            boosted -> (m.maxCll * boost).coerceAtMost(peak).toInt()
+            else -> m.maxCll
+        }
+        val fall = when {
+            m.maxFall <= 0 -> 0
+            boosted -> (m.maxFall * boost).toInt().let { if (cll > 0) it.coerceAtMost(cll) else it }
+            else -> m.maxFall
+        }
+        val values = buildList {
+            fun put(attribute: Int, value: Int) { add(attribute); add(value) }
+            put(EGL_SMPTE2086_DISPLAY_PRIMARY_RX_EXT, m.redX); put(EGL_SMPTE2086_DISPLAY_PRIMARY_RY_EXT, m.redY)
+            put(EGL_SMPTE2086_DISPLAY_PRIMARY_GX_EXT, m.greenX); put(EGL_SMPTE2086_DISPLAY_PRIMARY_GY_EXT, m.greenY)
+            put(EGL_SMPTE2086_DISPLAY_PRIMARY_BX_EXT, m.blueX); put(EGL_SMPTE2086_DISPLAY_PRIMARY_BY_EXT, m.blueY)
+            put(EGL_SMPTE2086_WHITE_POINT_X_EXT, m.whiteX); put(EGL_SMPTE2086_WHITE_POINT_Y_EXT, m.whiteY)
+            // Capped at 10,000 nits (the PQ maximum), which also keeps the scaled values in an Int.
+            if (m.maxNits > 0) put(EGL_SMPTE2086_MAX_LUMINANCE_EXT, m.maxNits.coerceAtMost(10_000) * EGL_METADATA_SCALING_EXT)
+            put(EGL_SMPTE2086_MIN_LUMINANCE_EXT, (m.minNits * EGL_METADATA_SCALING_EXT).toInt())
+            if (cll > 0) put(EGL_CTA861_3_MAX_CONTENT_LIGHT_LEVEL_EXT, cll.coerceAtMost(10_000) * EGL_METADATA_SCALING_EXT)
+            if (fall > 0) put(EGL_CTA861_3_MAX_FRAME_AVERAGE_LEVEL_EXT, fall.coerceAtMost(10_000) * EGL_METADATA_SCALING_EXT)
+        }
+        if (values == appliedMetadata) return
+        appliedMetadata = values
+        var accepted = true
+        for (index in values.indices step 2) {
+            accepted = EGL14.eglSurfaceAttrib(display, window, values[index], values[index + 1]) && accepted
+        }
+        if (!accepted) {
+            // The EGL here doesn't take HDR metadata: same picture as before, without it.
+            metadataRefused = true
+            Log.w(TAG, "HDR metadata not supported by this EGL")
+        }
     }
 
     /** HDR sources use raw Y'CbCr sampling when the driver offers it, for an exact BT.2020 matrix. */
@@ -376,6 +463,8 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             GLES20.glUniform2f(at("uTexel"), 1f / s.videoWidth.coerceAtLeast(1), 1f / s.videoHeight.coerceAtLeast(1))
             GLES20.glUniform1f(at("uTransfer"), when (color.transfer) {
                 C.COLOR_TRANSFER_ST2084 -> 1f; C.COLOR_TRANSFER_HLG -> 2f; else -> 0f })
+            // How this Android version's compositor shows SDR video on the direct path.
+            GLES20.glUniform1f(at("uSdrCurve"), if (Build.VERSION.SDK_INT >= 31) 1f else 0f)
             val pq = outputPq && color.isHdr
             GLES20.glUniform1f(at("uOutputPq"), if (pq) 1f else 0f)
             // Grade in output primaries: BT.2020 for PQ output, BT.709 for SDR output.
@@ -477,6 +566,21 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
         const val EGL_GL_COLORSPACE_KHR = 0x309D
         const val EGL_GL_COLORSPACE_BT2020_PQ_EXT = 0x3340
+        // EGL_EXT_surface_SMPTE2086_metadata / EGL_EXT_surface_CTA861_3_metadata, set with
+        // eglSurfaceAttrib in units of 1 / EGL_METADATA_SCALING_EXT.
+        const val EGL_SMPTE2086_DISPLAY_PRIMARY_RX_EXT = 0x3341
+        const val EGL_SMPTE2086_DISPLAY_PRIMARY_RY_EXT = 0x3342
+        const val EGL_SMPTE2086_DISPLAY_PRIMARY_GX_EXT = 0x3343
+        const val EGL_SMPTE2086_DISPLAY_PRIMARY_GY_EXT = 0x3344
+        const val EGL_SMPTE2086_DISPLAY_PRIMARY_BX_EXT = 0x3345
+        const val EGL_SMPTE2086_DISPLAY_PRIMARY_BY_EXT = 0x3346
+        const val EGL_SMPTE2086_WHITE_POINT_X_EXT = 0x3347
+        const val EGL_SMPTE2086_WHITE_POINT_Y_EXT = 0x3348
+        const val EGL_SMPTE2086_MAX_LUMINANCE_EXT = 0x3349
+        const val EGL_SMPTE2086_MIN_LUMINANCE_EXT = 0x334A
+        const val EGL_CTA861_3_MAX_CONTENT_LIGHT_LEVEL_EXT = 0x3360
+        const val EGL_CTA861_3_MAX_FRAME_AVERAGE_LEVEL_EXT = 0x3361
+        const val EGL_METADATA_SCALING_EXT = 50000
 
         // Column-major Y'CbCr -> R'G'B' (BT.2020), as Media3 uses.
         val BT2020_LIMITED = floatArrayOf(1.1689f, 1.1689f, 1.1689f, 0f, -0.1881f, 2.1502f, 1.6853f, -0.6530f, 0f)
@@ -538,6 +642,7 @@ vec3 source(vec2 uv) {
         const val FRAGMENT_BODY = """
 uniform vec2 uTexel;
 uniform float uTransfer;
+uniform float uSdrCurve;
 uniform float uOutputPq;
 uniform float uToOutput;
 uniform vec3 uLuma;
@@ -566,6 +671,24 @@ float pqDecode(float e) {
     float p = pow(clamp(e, 0.0, 1.0), 1.0 / 78.84375);
     return 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
 }
+// SDR video is BT.709/SMPTE 170M. Since Android 12 the compositor turns it into light with this
+// curve (Skia's Rec.2020/709 transfer function), not a 2.2 gamma, so the direct picture has
+// brighter shadows and mid-tones. Decoding the same way keeps the pipeline from darkening it.
+// Android 8-11 composited it as sRGB (uSdrCurve = 0).
+vec3 bt709Decode(vec3 e) {
+    vec3 c = clamp(e, 0.0, 1.0);
+    if (uSdrCurve < 0.5) return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+    vec3 linear = c * 0.222222;
+    vec3 curve = pow(c * 0.909672 + 0.0903276, vec3(2.22222));
+    return mix(linear, curve, step(vec3(0.0812429), c));
+}
+// SDR output leaves on an ordinary surface, which the compositor reads as sRGB.
+vec3 srgbEncode(vec3 l) {
+    vec3 c = clamp(l, 0.0, 1.0);
+    vec3 linear = c * 12.92;
+    vec3 curve = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+    return mix(linear, curve, step(vec3(0.0031308), c));
+}
 float hlgInverse(float e) {
     return e <= 0.5 ? e * e / 3.0 : (exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12.0;
 }
@@ -576,7 +699,7 @@ vec3 toNits(vec3 e) {
         return 1000.0 * pow(ys, 0.2) * s;
     }
     if (uTransfer > 0.5) return vec3(pqDecode(e.r), pqDecode(e.g), pqDecode(e.b));
-    return pow(max(e, vec3(0.0)), vec3(2.2)) * REF_WHITE;
+    return bt709Decode(e) * REF_WHITE;
 }
 vec3 toOutputPrimaries(vec3 c) {
     if (uToOutput > 1.5) return mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956) * c;
@@ -648,7 +771,7 @@ vec3 graded(vec2 uv) {
     if (uOutputPq > 0.5) {
         outRgb = vec3(pqEncode(nits.r), pqEncode(nits.g), pqEncode(nits.b));
     } else {
-        outRgb = pow(clamp(nits / REF_WHITE, 0.0, 1.0), vec3(1.0 / 2.2));
+        outRgb = srgbEncode(nits / REF_WHITE);
     }
     float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
     return clamp(outRgb + noise * uDither, 0.0, 1.0);
