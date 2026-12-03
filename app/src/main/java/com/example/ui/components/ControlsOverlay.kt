@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.platform.LocalDensity
@@ -94,6 +95,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.PendingDownloadFormat
 import com.example.model.AspectRatioMode
 import com.example.model.VideoItem
+import com.example.ui.theme.HiThemePalette
+import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.LocalHiUiMetrics
 import com.example.ui.components.HdrIcon
 import com.example.ui.components.PlayPauseButton
@@ -152,6 +155,7 @@ fun ControlsOverlay(
     modifier: Modifier = Modifier
 ) {
     val uiMetrics = LocalHiUiMetrics.current
+    val chrome = rememberPlayerChromeColors()
     val referenceAspectLabel = aspectRatioMode.displayName
     Box(modifier = modifier.fillMaxSize()) {
         if (isLocked) {
@@ -174,7 +178,7 @@ fun ControlsOverlay(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Unlock Controls",
-                        tint = Color.White,
+                        tint = chrome.content,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -193,10 +197,10 @@ fun ControlsOverlay(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color(0x99000000),
-                                Color(0x10000000),
-                                Color(0x08000000),
-                                Color(0xB8000000)
+                                chrome.scrim.copy(alpha = 0.6f),
+                                chrome.scrim.copy(alpha = 0.063f),
+                                chrome.scrim.copy(alpha = 0.031f),
+                                chrome.scrim.copy(alpha = 0.72f)
                             )
                         )
                     )
@@ -218,7 +222,7 @@ fun ControlsOverlay(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color.White
+                            tint = chrome.content
                         )
                     }
 
@@ -232,7 +236,7 @@ fun ControlsOverlay(
                         } ?: "HiOne"
                         Text(
                             text = displayTitle,
-                            color = Color.White,
+                            color = chrome.content,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -240,7 +244,7 @@ fun ControlsOverlay(
                         )
                         Text(
                             text = video?.folderName?.takeIf { it.isNotBlank() } ?: "Video",
-                            color = Color.White.copy(alpha = 0.68f),
+                            color = chrome.content.copy(alpha = 0.68f),
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -290,7 +294,7 @@ fun ControlsOverlay(
                                 )
                                 Text(
                                     text = "HDR",
-                                    color = Color.White.copy(alpha = 0.86f),
+                                    color = chrome.content.copy(alpha = 0.86f),
                                     fontSize = 11.sp,
                                     lineHeight = 12.sp,
                                     textAlign = TextAlign.Center,
@@ -300,7 +304,7 @@ fun ControlsOverlay(
                             }
                             Spacer(Modifier.weight(1f))
                             PlayerToolbarTextButton(Icons.Default.Speed, "Speed ${String.format("%.1fX", playbackSpeed)}", onCycleSpeed, width = utilityCellWidth)
-                            PlayerToolbarTextButton(Icons.Default.Headphones, "Play as Audio", onToggleBgPlay, if (isBgPlayActive) Color.White else Color.White, width = utilityCellWidth)
+                            PlayerToolbarTextButton(Icons.Default.Headphones, "Play as Audio", onToggleBgPlay, if (isBgPlayActive) chrome.content else chrome.content, width = utilityCellWidth)
                             PlayerToolbarTextButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer, width = utilityCellWidth)
                         }
                     }
@@ -312,7 +316,7 @@ fun ControlsOverlay(
                     ) {
                         Text(
                             text = formatDuration(currentPositionMs),
-                            color = Color.White,
+                            color = chrome.content,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -335,7 +339,7 @@ fun ControlsOverlay(
 
                         Text(
                             text = formatDuration(durationMs),
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = chrome.content.copy(alpha = 0.7f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -398,6 +402,7 @@ internal fun HiVideoSeekBar(
     mediaUri: android.net.Uri? = null,
     onTouchChanged: (Boolean) -> Unit = {},
 ) {
+    val chrome = rememberPlayerChromeColors()
     val density = LocalDensity.current
     val currentOnSeekTo by rememberUpdatedState(onSeekTo)
     val currentOnTouchChanged by rememberUpdatedState(onTouchChanged)
@@ -488,7 +493,7 @@ internal fun HiVideoSeekBar(
             if (dragFraction >= 0f) {
                 Text(
                     text = formatDuration((dragFraction * gestureDuration).toLong()),
-                    color = Color.White,
+                    color = chrome.content,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.TopStart),
@@ -506,7 +511,7 @@ internal fun HiVideoSeekBar(
 
                 // Base track (untouched portion)
                 drawLine(
-                    color = Color(0x33FFFFFF),
+                    color = chrome.content.copy(alpha = 0.2f),
                     start = Offset(0f, trackY),
                     end = Offset(size.width, trackY),
                     strokeWidth = strokeWidth,
@@ -517,7 +522,7 @@ internal fun HiVideoSeekBar(
                 // but never actually drawn anywhere.
                 if (bufferedFraction > 0f) {
                     drawLine(
-                        color = Color(0x59FFFFFF),
+                        color = chrome.content.copy(alpha = 0.35f),
                         start = Offset(0f, trackY),
                         end = Offset(size.width * bufferedFraction, trackY),
                         strokeWidth = strokeWidth,
@@ -528,7 +533,7 @@ internal fun HiVideoSeekBar(
                 // Played / scrub range
                 if (displayFraction > 0f) {
                     drawLine(
-                        color = Color.White,
+                        color = chrome.accent,
                         start = Offset(0f, trackY),
                         end = Offset(size.width * displayFraction, trackY),
                         strokeWidth = strokeWidth,
@@ -550,7 +555,7 @@ internal fun HiVideoSeekBar(
                         )
                     }
                     .size(thumbSize)
-                    .background(Color.White, CircleShape)
+                    .background(chrome.accent, CircleShape)
             )
         }
     }
@@ -561,7 +566,7 @@ private fun PlayerToolbarTextButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
-    tint: Color = Color.White,
+    tint: Color = rememberPlayerChromeColors().content,
     width: Dp = 58.dp,
 ) {
     Column(
@@ -579,7 +584,7 @@ private fun PlayerToolbarTextButton(
         }
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.86f),
+            color = rememberPlayerChromeColors().content.copy(alpha = 0.86f),
             fontSize = 11.sp,
             lineHeight = 12.sp,
             textAlign = TextAlign.Center,
@@ -595,7 +600,7 @@ private fun PlayerToolbarButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
-    tint: Color = Color.White,
+    tint: Color = rememberPlayerChromeColors().content,
     testTag: String = "",
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -625,7 +630,7 @@ private fun PlayerToolbarButton(
         }
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.86f),
+            color = rememberPlayerChromeColors().content.copy(alpha = 0.86f),
             fontSize = 11.sp,
             lineHeight = 12.sp,
             textAlign = TextAlign.Center,
@@ -644,23 +649,24 @@ private fun PlayerTransportControls(
     onRewind10: () -> Unit,
     onFastForward10: () -> Unit,
 ) {
+    val chrome = rememberPlayerChromeColors()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        SkipButton(Icons.Default.SkipPrevious, onPrevious, Modifier.testTag("previous_file_button"),
+        SkipButton(Icons.Default.SkipPrevious, onPrevious, Modifier.testTag("previous_file_button"), tint = chrome.content,
             contentDescription = "Previous video")
-        SkipButton(Icons.Default.Replay10, onRewind10, Modifier.testTag("rewind_10_button"),
+        SkipButton(Icons.Default.Replay10, onRewind10, Modifier.testTag("rewind_10_button"), tint = chrome.content,
             contentDescription = "Rewind 10 seconds")
         PlayPauseButton(
             isPlaying,
             onTogglePlayPause,
-            tint = Color.White,
+            tint = chrome.content,
             size = 52.dp,
             iconSize = 30.dp,
             containerColor = Color.Transparent,
             modifier = Modifier.testTag("bottom_play_pause_button"),
         )
-        SkipButton(Icons.Default.Forward10, onFastForward10, Modifier.testTag("forward_10_button"),
+        SkipButton(Icons.Default.Forward10, onFastForward10, Modifier.testTag("forward_10_button"), tint = chrome.content,
             contentDescription = "Forward 10 seconds")
-        SkipButton(Icons.Default.SkipNext, onNext, Modifier.testTag("next_file_button"),
+        SkipButton(Icons.Default.SkipNext, onNext, Modifier.testTag("next_file_button"), tint = chrome.content,
             contentDescription = "Next video")
     }
 }
@@ -675,4 +681,28 @@ private fun formatDuration(millis: Long): String {
     } else {
         String.format("%02d:%02d", minutes, seconds)
     }
+}
+
+/** Player control colours taken from the app theme, kept readable over any video. */
+internal data class PlayerChromeColors(val scrim: Color, val content: Color, val accent: Color)
+
+@Composable
+internal fun rememberPlayerChromeColors(): PlayerChromeColors {
+    val palette = LocalHiPalette.current
+    return remember(palette) { playerChromeColors(palette) }
+}
+
+internal fun playerChromeColors(palette: HiThemePalette): PlayerChromeColors {
+    fun lightness(color: Color) = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+    val primary = palette.primary.copy(alpha = 1f)
+    // The shade behind the controls takes the theme's colour but stays dark, so light
+    // text stays readable over bright video: dark themes use their background, light
+    // themes a deep shade of their accent.
+    val tone = if (palette.isDark) palette.background.copy(alpha = 1f) else lerp(primary, Color.Black, 0.78f)
+    val scrim = lerp(tone, Color.Black, 0.35f)
+    val text = palette.textPrimary.copy(alpha = 1f)
+    val content = if (palette.isDark && lightness(text) > 0.6f) text else Color.White
+    // The accent marks progress; a dark accent is lifted so it shows on the dark shade.
+    val accent = if (lightness(primary) < 0.4f) lerp(primary, Color.White, 0.45f) else primary
+    return PlayerChromeColors(scrim, content, accent)
 }
