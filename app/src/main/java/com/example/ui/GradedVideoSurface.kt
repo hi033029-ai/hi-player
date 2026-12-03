@@ -78,20 +78,14 @@ fun GradedVideoSurface(
             val link = host.tag as GradedSurfaceLink
             val surfaceView = host.getChildAt(0) as SurfaceView
             surfaceView.setVideoDisplaySize(displaySize, null)
-            // The drawing buffer is decoupled from the on-screen size: Android scales it to
-            // the view, so size-mode changes and pinch zoom don't rebuild the GL surface on
-            // every step. A new buffer is made only when the shape changes or the size is
-            // off by more than ~12%. Very large zoom levels don't need more than a 4K frame.
-            val cap = minOf(1f, 3840f / displaySize.width.coerceAtLeast(1), 2160f / displaySize.height.coerceAtLeast(1))
-            val want = IntSize((displaySize.width * cap).toInt().coerceAtLeast(1),
-                (displaySize.height * cap).toInt().coerceAtLeast(1))
-            val have = surfaceView.tag as? IntSize
-            val keep = have != null &&
-                kotlin.math.abs(have.width.toFloat() / have.height - want.width.toFloat() / want.height) < 0.01f &&
-                kotlin.math.abs(want.width.toFloat() / have.width - 1f) < 0.12f
-            if (!keep) {
-                surfaceView.holder.setFixedSize(want.width, want.height)
-                surfaceView.tag = want
+            // Very large zoom levels don't need more pixels than a 4K frame.
+            val scale = minOf(1f, 3840f / displaySize.width.coerceAtLeast(1), 2160f / displaySize.height.coerceAtLeast(1))
+            val fixed = if (scale < 1f) IntSize((displaySize.width * scale).toInt().coerceAtLeast(1),
+                (displaySize.height * scale).toInt().coerceAtLeast(1)) else null
+            if (surfaceView.tag != fixed) {
+                if (fixed != null) surfaceView.holder.setFixedSize(fixed.width, fixed.height)
+                else surfaceView.holder.setSizeFromLayout()
+                surfaceView.tag = fixed
             }
             link.renderer.update(grade, color, videoSize.width, videoSize.height)
         },
