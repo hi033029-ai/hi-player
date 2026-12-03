@@ -382,6 +382,9 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         if (!outputPq) window = EGL14.eglCreateWindowSurface(display, config, output, intArrayOf(EGL14.EGL_NONE), 0)
         check(window != EGL14.EGL_NO_SURFACE) { "window" }
         check(EGL14.eglMakeCurrent(display, window, window, context)) { "current" }
+        // A requested HDR grade must never silently become an SDR picture. Let the caller
+        // restore the native decoder surface instead of showing a flat SDR fallback.
+        check(!wantHdr || outputPq) { "PQ output unavailable" }
         yuvTarget = es3 && GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty().contains("GL_EXT_YUV_target")
         frameDataSpace = 0
         labels.reset()
@@ -408,9 +411,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         surfaceTexture.setOnFrameAvailableListener({ draw(updateFrame = true) }, gl)
         input = surfaceTexture
         hasFrame = false
-        GLES20.glClearColor(0f, 0f, 0f, 1f)
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        EGL14.eglSwapBuffers(display, window)
+        // Do not queue an artificial black frame before the decoder's first frame arrives.
         return Surface(surfaceTexture).also { inputSurface = it }
     }
 

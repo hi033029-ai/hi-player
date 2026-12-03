@@ -227,7 +227,8 @@ fun PlayerScreen(
         video.isPartialDownload || playerViewModel.engine.isActivelyGrowingDownload(video.uri)
     } == true
     val useNativeHdrSurface = shouldUseNativeHdrOutput(hdrColorPreset, hdrEnhanceActive)
-    val applyColorPresetToVideo = shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive)
+    val hdrGradeSupported = !isHdrContent || com.example.player.HdrOutputSupport.canOutputHdr(activity)
+    val applyColorPresetToVideo = shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive) && hdrGradeSupported
     val wideColorGamutEnabled by playerViewModel.wideColorGamutEnabled.collectAsState()
     val screenOrientation by playerViewModel.screenOrientation.collectAsState()
     // The indicator reflects native HDR passthrough or a non-identity grade
@@ -291,6 +292,14 @@ fun PlayerScreen(
     fun changePicture(willGrade: Boolean, apply: () -> Unit) {
         // Coalesce slider moves while the old frame is being copied.
         val engine = playerViewModel.engine
+        if (willGrade && isHdrContent && !com.example.player.HdrOutputSupport.canOutputHdr(activity)) {
+            android.widget.Toast.makeText(
+                context,
+                "Keeping original HDR: this device cannot apply picture modes without losing HDR output.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         val currentlyGraded = shouldApplyColorPreset(engine.hdrColorPreset.value, engine.hdrEnhanceActive.value)
         if (willGrade != currentlyGraded) hdrWindow = willGrade
         if (pendingGrade != null || willGrade != currentlyGraded) {
@@ -1097,7 +1106,7 @@ fun PlayerScreen(
             onToggleHdrEnhance = {
                 showHdrPresetMenu = false
                 showHdrCustomizer = false
-                changePicture(!applyColorPresetToVideo, playerViewModel::togglePictureEnhancement)
+                changePicture(!shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive), playerViewModel::togglePictureEnhancement)
             },
             onHdrBounds = { guideHdrBounds = it },
             onLongPressHdrEnhance = {

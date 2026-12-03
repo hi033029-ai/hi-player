@@ -430,6 +430,13 @@ class HiPlayerEngine(
             _pictureGrade.value = null
             return
         }
+        // Never replace native HDR with a software-graded SDR surface. If this device cannot
+        // produce a real PQ EGL output, keep the decoder's direct HDR path rather than making
+        // the picture look flat/dim and forcing the display to switch out of HDR mode.
+        if (preset != null && _isHdrContent.value && !HdrOutputSupport.canOutputHdr(context)) {
+            _pictureGrade.value = null
+            return
+        }
         // HDR already plays at the screen's HDR brightness on the direct path. Unless the
         // pipeline can keep it HDR, a boost would turn it into darker SDR: skip it.
         val boostable = softwareGain > 1f && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))
@@ -2024,8 +2031,9 @@ class HiPlayerEngine(
             val wasHdr = _isHdrContent.value
             _isHdrContent.value = isHdrVideoFormat(format)
             _isVideoColorMetadataKnown.value = true
-            // A boost chosen before the stream said it is HDR must be re-checked.
-            if (wasHdr != _isHdrContent.value && softwareGain > 1f) applyVideoGrade(allowRebuild = false)
+            // A picture mode or boost selected before the stream's transfer function was known
+            // must be re-checked; an SDR grade must never carry onto native-only HDR playback.
+            if (wasHdr != _isHdrContent.value) applyVideoGrade(allowRebuild = false)
         }
         // Files without color tags are SDR; Dolby Vision without an HDR10/HLG base is null.
         // A growing download can republish its track without color data on a retry:
