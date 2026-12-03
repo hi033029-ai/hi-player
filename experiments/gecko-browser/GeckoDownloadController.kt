@@ -21,15 +21,41 @@ internal interface GeckoDownloadSource : Closeable {
     val responseUrl: String? get() = null
     val contentLength: Long?
     val statusCode: Int
+    /** The Content-Range of a partial (206) answer. */
+    val contentRange: String? get() = null
+    /** ETag or Last-Modified, sent back as If-Range when the download is continued. */
+    val resumeValidator: String? get() = null
     fun takeBody(): InputStream?
 }
 internal sealed interface GeckoDownloadState {
     data object Idle : GeckoDownloadState
     data class Offer(val name: String, val length: Long?, val mimeType: String? = null, val recordInHistory: Boolean = true) : GeckoDownloadState
     data class Active(val name: String, val bytes: Long, val length: Long?, val speedBytesPerSecond: Long = 0, val recordInHistory: Boolean = true, val mimeType: String? = null, val location: String = "Downloads", val paused: Boolean = false) : GeckoDownloadState
-    data class Finished(val name: String, val outcome: GeckoDownloadOutcome, val location: String = "Downloads", val recorded: Boolean? = null) : GeckoDownloadState
+    /** [resume] is set when a recorded download stopped and can be asked for again. */
+    data class Finished(val name: String, val outcome: GeckoDownloadOutcome, val location: String = "Downloads", val recorded: Boolean? = null, val inHistory: Boolean = true, val resume: GeckoDownloadResume? = null) : GeckoDownloadState
 }
-/** Approved response ownership only; no refetch, persisted credentials or fake progress. */
+
+/**
+ * What a stopped recorded download needs to continue: the file's address (memory only, never
+ * saved) and the part already received when the destination kept it. The new request goes
+ * through Gecko's own network stack, so no cookies or credentials leave the browser.
+ */
+internal class GeckoDownloadResume(
+    val url: String,
+    val name: String,
+    val mimeType: String?,
+    val length: Long?,
+    val location: String,
+    val validator: String?,
+    val partial: GeckoResumableDestination?,
+    val newDestination: (() -> GeckoDownloadDestination)?,
+) {
+    fun withoutPart() = GeckoDownloadResume(url, name, mimeType, length, location, validator, null, newDestination)
+}
+/**
+ * Approved response ownership. A stopped recorded download is asked for again only when the
+ * user taps Resume, through Gecko's own network stack; no persisted credentials or fake progress.
+ */
 internal class GeckoDownloadController(
     private val worker: Executor,
     private val dispatchMain: (() -> Unit) -> Unit,
@@ -63,54 +89,132 @@ internal class GeckoDownloadController(
         val pending = state as? GeckoDownloadState.Offer ?: return
         offer = null
         val name = DownloadFileResolver.safeName(fileName ?: pending.name)
+        // A recorded download keeps its address in memory, so Resume can ask for it again.
+        val job = Job(name, location, pending.length, source.mimeType, pending.recordInHistory,
+            source.responseUrl?.takeIf { pending.recordInHistory && isWebAddress(it) }, source.resumeValidator, destinationOverride)
         val input = try { source.takeBody() } catch (_: Exception) { null }
         runCatching { source.close() }
-        if (input == null) { publishState(GeckoDownloadState.Finished(name, GeckoDownloadOutcome.Failed, location)); return }
+        if (input == null) { publishState(job.finished(GeckoDownloadOutcome.Failed, null, job.retry(null))); return }
+        launch(job, input, startBytes = 0, wrap = true) { destinationOverride?.invoke() ?: destination(name, source.mimeType) }
+    }
+
+    /**
+     * Continues a stopped download with a new answer for the same address. A partial (206)
+     * answer that starts where the kept part ends is appended to it; a full (200) answer for
+     * the same file starts it over. Returns false, closing [source], for any other answer.
+     */
+    @MainThread fun resumeTransfer(point: GeckoDownloadResume, keptBytes: Long, source: GeckoDownloadSource): Boolean {
+        if (closed || offer != null || cancellation != null) { runCatching { source.close() }; return false }
+        val partial = point.partial?.takeIf { keptBytes > 0 }
+        val range = contentRange(source.contentRange)
+        val sameSize = { size: Long? -> point.length == null || size == null || size == point.length }
+        // An expired link often answers 200 with a web page instead of the file.
+        val page = DownloadFileResolver.normalizeMime(source.mimeType) == "text/html" &&
+            DownloadFileResolver.normalizeMime(point.mimeType) != "text/html"
+        val append = partial != null && source.statusCode == 206 && range?.first == keptBytes && sameSize(range?.second)
+        val restart = source.statusCode == 200 && sameSize(source.contentLength)
+        if (page || (!append && !restart)) { runCatching { source.close() }; return false }
+        val input = try { source.takeBody() } catch (_: Exception) { null }
+        runCatching { source.close() }
+        if (input == null) return false
+        val length = if (append) range?.second ?: point.length else source.contentLength ?: point.length
+        val job = Job(point.name, point.location, length, point.mimeType, recordInHistory = true,
+            url = point.url, validator = source.resumeValidator ?: point.validator, newDestination = point.newDestination)
+        launch(job, input, startBytes = if (append) keptBytes else 0L, wrap = partial == null) {
+            if (partial != null) ReopenedDestination(partial, append)
+            else point.newDestination?.invoke() ?: destination(point.name, point.mimeType)
+        }
+        return true
+    }
+
+    private class Job(
+        val name: String,
+        val location: String,
+        val length: Long?,
+        val mimeType: String?,
+        val recordInHistory: Boolean,
+        val url: String?,
+        val validator: String?,
+        val newDestination: (() -> GeckoDownloadDestination)?,
+    ) {
+        fun retry(partial: GeckoResumableDestination?): GeckoDownloadResume? =
+            url?.let { GeckoDownloadResume(it, name, mimeType, length, location, validator, partial, newDestination) }
+        fun finished(outcome: GeckoDownloadOutcome, recorded: Boolean?, resume: GeckoDownloadResume?) =
+            GeckoDownloadState.Finished(name, outcome, location, recorded, recordInHistory, resume)
+    }
+
+    private fun launch(job: Job, input: InputStream, startBytes: Long, wrap: Boolean, openTarget: () -> GeckoDownloadDestination) {
+        val name = job.name
+        val location = job.location
         val cancel = GeckoDownloadCancellation()
         cancel.register(input)
         cancellation = cancel
         val id = ++generation
-        speedMeter.reset(0, System.nanoTime())
-        publishState(GeckoDownloadState.Active(name, 0, pending.length,
-            recordInHistory = pending.recordInHistory, mimeType = pending.mimeType, location = location))
+        speedMeter.reset(startBytes, System.nanoTime())
+        publishState(GeckoDownloadState.Active(name, startBytes, job.length,
+            recordInHistory = job.recordInHistory, mimeType = job.mimeType, location = location))
         val rawLease = try { onTransferStarted?.invoke { cancel.cancel() } } catch (_: Exception) {
             cancel.cancel(); cancellation = null
-            publishState(GeckoDownloadState.Finished(name, GeckoDownloadOutcome.Failed, location)); return
+            publishState(job.finished(GeckoDownloadOutcome.Failed, null, null)); return
         }
-        val wrap = wrapDestination
+        val wrapper = if (wrap) wrapDestination else null
         val once = AtomicBoolean(false)
         val lease = rawLease?.let { value -> AutoCloseable { if (once.compareAndSet(false, true)) value.close() } }
         activeLease.set(lease)
         try {
             worker.execute {
                 var recorded: Boolean? = null
+                var target: GeckoDownloadDestination? = null
                 val outcome = try {
-                    val target = destinationOverride?.invoke() ?: destination(name, source.mimeType)
-                    val output = wrap?.invoke(target) ?: target
+                    val opened = openTarget()
+                    target = opened
+                    val output = wrapper?.invoke(opened) ?: opened
                     var lastUpdate: Long? = null
-                    val transferred = transferGeckoDownload(input, output, cancel) { bytes ->
+                    val transferred = transferGeckoDownload(input, output, cancel, keepOnFailure = job.url != null) { copied ->
+                        val bytes = startBytes + copied
                         val now = System.nanoTime()
                         val previous = lastUpdate
-                        if (previous != null && now - previous < 250_000_000L && bytes != pending.length) return@transferGeckoDownload
+                        if (previous != null && now - previous < 250_000_000L && bytes != job.length) return@transferGeckoDownload
                         lastUpdate = now
                         val speed = speedMeter.sample(bytes, now)
                         dispatchMain { if (!closed && generation == id && cancellation === cancel && !cancel.isPaused()) publishState(
-                            GeckoDownloadState.Active(name, bytes, pending.length, speed, pending.recordInHistory, pending.mimeType, location)) }
+                            GeckoDownloadState.Active(name, bytes, job.length, speed, job.recordInHistory, job.mimeType, location)) }
                     }
+                    val total = if (transferred is GeckoDownloadOutcome.Complete) GeckoDownloadOutcome.Complete(startBytes + transferred.bytes) else transferred
                     val recorder = onPublished
-                    if (pending.recordInHistory && transferred is GeckoDownloadOutcome.Complete && target is GeckoPublishedDestination && recorder != null) recorded = runCatching { recorder(target, name, source.mimeType, transferred.bytes, location) }.getOrDefault(false)
-                    transferred
+                    if (job.recordInHistory && total is GeckoDownloadOutcome.Complete && opened is GeckoPublishedDestination && recorder != null) recorded = runCatching { recorder(opened, name, job.mimeType, total.bytes, location) }.getOrDefault(false)
+                    total
                 } catch (_: Exception) {
                     runCatching { input.close() }
                     if (cancel.isCancelled()) GeckoDownloadOutcome.Cancelled else GeckoDownloadOutcome.Failed
                 } finally { runCatching { lease?.close() }; activeLease.compareAndSet(lease, null) }
-                dispatchMain { if (!closed && generation == id && cancellation === cancel) { cancellation = null; publishState(GeckoDownloadState.Finished(name, outcome, location, recorded)) } }
+                // A part kept by the destination (see transferGeckoDownload) is what Resume continues.
+                val kept = if (outcome != GeckoDownloadOutcome.Failed) null else
+                    ((target as? ReopenedDestination)?.kept ?: target as? GeckoResumableDestination)
+                        ?.takeIf { runCatching { it.keptBytes() }.getOrDefault(-1L) > 0 }
+                val resume = if (outcome == GeckoDownloadOutcome.Failed) job.retry(kept) else null
+                dispatchMain {
+                    if (!closed && generation == id && cancellation === cancel) { cancellation = null; publishState(job.finished(outcome, recorded, resume)) }
+                    else kept?.let { part -> runCatching { worker.execute { runCatching { part.abort() } } } }
+                }
             }
         } catch (_: Exception) {
             cancel.cancel(); runCatching { activeLease.getAndSet(null)?.close() }; cancellation = null
-            publishState(GeckoDownloadState.Finished(name, GeckoDownloadOutcome.Failed, location))
+            publishState(job.finished(GeckoDownloadOutcome.Failed, null, job.retry(null)))
         }
     }
+
+    /** "bytes START-END/TOTAL" -> START to TOTAL (null when the total is "*"). */
+    private fun contentRange(value: String?): Pair<Long, Long?>? {
+        val match = Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE).find(value ?: return null) ?: return null
+        val start = match.groupValues[1].toLongOrNull() ?: return null
+        return start to match.groupValues[3].toLongOrNull()
+    }
+
+    private fun isWebAddress(value: String): Boolean = runCatching {
+        val uri = URI(value)
+        uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") && !uri.host.isNullOrBlank()
+    }.getOrDefault(false)
     @MainThread fun pause() {
         val current = state as? GeckoDownloadState.Active ?: return
         if (current.paused || cancellation?.pause() != true) return

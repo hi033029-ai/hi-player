@@ -136,6 +136,19 @@ object HdrOutputSupport {
     fun caps(): Caps = cached ?: probe().also { cached = it }
 
     /**
+     * Set once this phone's decoder was seen handing HDR frames to the picture pipeline as an
+     * SDR version (see HdrVideoRenderer). Kept for this app session only.
+     */
+    @Volatile var hdrFramesConverted = false
+        private set
+
+    /** The dataspace the decoder attached to the pipeline's latest frame (Android 13+), for diagnostics. */
+    @Volatile var lastFrameDataSpace = 0
+        internal set
+
+    internal fun noteHdrFramesConverted() { hdrFramesConverted = true }
+
+    /**
      * True when graded HDR can reach this screen as real HDR (PQ). A 10-bit surface is
      * preferred; 8-bit PQ (dithered) still keeps the screen's HDR brightness.
      */
@@ -195,6 +208,23 @@ object HdrOutputSupport {
     private const val EGL_OPENGL_ES3_BIT_KHR = 0x40
 }
 
+/** Reads the dataspace a decoder attached to a frame (SurfaceTexture.getDataSpace, Android 13+). */
+internal object FrameDataSpace {
+    private fun transfer(dataSpace: Int) = (dataSpace shr 22) and 0x1F
+    private fun standard(dataSpace: Int) = (dataSpace shr 16) and 0x3F
+    // Legacy values without the field bits: JFIF, BT.601 625/525, BT.709, sRGB linear, sRGB.
+    private val legacySdr = setOf(0x101, 0x102, 0x103, 0x104, 0x200, 0x201)
+
+    /** True when the frame is labelled SDR, false when labelled PQ or HLG, null when unlabelled. */
+    fun isSdr(dataSpace: Int): Boolean? = when (transfer(dataSpace)) {
+        7, 8 -> false
+        in 1..6 -> true
+        else -> if (dataSpace in legacySdr) true else null
+    }
+
+    fun isBt2020(dataSpace: Int): Boolean = standard(dataSpace).let { it == 6 || it == 7 }
+}
+
 /**
  * Draws decoded frames with the current [PictureGrade] onto an output Surface.
  * Public methods are called on the main thread; GL work runs on its own thread.
@@ -223,6 +253,15 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private var input: SurfaceTexture? = null
     private var inputSurface: Surface? = null
     private var hasFrame = false
+    /** Dataspace of the latest decoded frame; 0 when unknown (before Android 13). */
+    private var frameDataSpace = 0
+    private var frameCount = 0
+    private var probeHits = 0
+    private var probeFbo = 0
+    private var probeTexture = 0
+    private var probeUnavailable = false
+    private var probeProgram: ProbeProgram? = null
+    private val probePixels: ByteBuffer = ByteBuffer.allocateDirect(PROBE_W * PROBE_H * 4).order(ByteOrder.nativeOrder())
     private val texMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     private val programs = HashMap<Boolean, Program>()
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
@@ -304,9 +343,17 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         check(window != EGL14.EGL_NO_SURFACE) { "window" }
         check(EGL14.eglMakeCurrent(display, window, window, context)) { "current" }
         yuvTarget = es3 && GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty().contains("GL_EXT_YUV_target")
+        frameDataSpace = 0
+        frameCount = 0
+        probeHits = 0
+        probeUnavailable = false
         // Compile before the decoder is attached: the first frame then draws at once instead of
         // after a shader build, which showed as a dark flash when the picture pipeline started.
-        settings?.let { programFor(it.color.isHdr) }
+        // An HDR source also gets the SDR-frame program: some decoders convert (see draw()).
+        settings?.let {
+            programFor(it.color.isHdr)
+            if (it.color.isHdr) programFor(false)
+        }
 
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
@@ -334,10 +381,16 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         if (display != EGL14.EGL_NO_DISPLAY && context != EGL14.EGL_NO_CONTEXT && window != EGL14.EGL_NO_SURFACE) {
             EGL14.eglMakeCurrent(display, window, window, context)
             programs.values.forEach { GLES20.glDeleteProgram(it.id) }
+            probeProgram?.let { GLES20.glDeleteProgram(it.id) }
             if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
+            if (probeFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(probeFbo), 0)
+            if (probeTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(probeTexture), 0)
         }
         programs.clear()
+        probeProgram = null
         texture = 0
+        probeFbo = 0
+        probeTexture = 0
         if (display != EGL14.EGL_NO_DISPLAY) {
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, window)
@@ -356,6 +409,10 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             try {
                 surfaceTexture.updateTexImage()
                 surfaceTexture.getTransformMatrix(texMatrix)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    frameDataSpace = surfaceTexture.dataSpace
+                    HdrOutputSupport.lastFrameDataSpace = frameDataSpace
+                }
                 hasFrame = true
             } catch (error: RuntimeException) {
                 Log.w(TAG, "Frame update failed: " + error.javaClass.simpleName)
@@ -364,7 +421,9 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         }
         val current = settings ?: return
         if (!hasFrame) return
-        val program = programFor(current.color.isHdr) ?: return
+        if (updateFrame && !convertedInput(current.color)) probe(current.color)
+        val converted = convertedInput(current.color)
+        val program = programFor(current.color.isHdr && !converted) ?: return
         val size = IntArray(2)
         EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, size, 0)
         EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, size, 1)
@@ -372,7 +431,8 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         GLES20.glUseProgram(program.id)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
-        program.uniforms(current)
+        program.uniforms(current, converted,
+            convertedBt2020 = FrameDataSpace.isSdr(frameDataSpace) == true && FrameDataSpace.isBt2020(frameDataSpace))
         quad.position(0)
         GLES20.glVertexAttribPointer(program.position, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(program.position)
@@ -432,6 +492,136 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         }
     }
 
+    /**
+     * True when an HDR source reaches this pipeline as an SDR picture. Some phones' decoders keep
+     * HDR for the screen's own video path but hand a GPU surface like this one an SDR version
+     * (seen on a MediaTek phone: decoding that version as PQ made the picture dark and too
+     * saturated). The frame's own label says so on Android 13+; when the label is missing or
+     * still says HDR, probe() looks for pixels a PQ picture with this source's info can't have.
+     */
+    private fun convertedInput(color: VideoColorSpec): Boolean {
+        if (!color.isHdr) return false
+        return when (FrameDataSpace.isSdr(frameDataSpace)) {
+            true -> true
+            else -> color.transfer == C.COLOR_TRANSFER_ST2084 && HdrOutputSupport.hdrFramesConverted
+        }
+    }
+
+    /**
+     * A PQ value is absolute: a source mastered for B nits has no pixels far above PQ(B). An SDR
+     * version puts its whites near full scale instead. Every PROBE_EVERY frames the frame is
+     * reduced to PROBE_W x PROBE_H brightest values; PROBE_HITS probes with bright areas above
+     * PQ(3 x B) (or above 0.97 without the info) mean the frames are SDR.
+     */
+    private fun probe(color: VideoColorSpec) {
+        if (color.transfer != C.COLOR_TRANSFER_ST2084 || probeUnavailable) return
+        if (++frameCount % PROBE_EVERY != 0) return
+        val threshold = probeThreshold(color)
+        val program = probeProgramFor() ?: run { probeUnavailable = true; return }
+        if (!ensureProbeTarget()) return
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, probeFbo)
+        GLES20.glViewport(0, 0, PROBE_W, PROBE_H)
+        GLES20.glUseProgram(program.id)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
+        program.uniforms(color)
+        quad.position(0)
+        GLES20.glVertexAttribPointer(program.position, 2, GLES20.GL_FLOAT, false, 16, quad)
+        GLES20.glEnableVertexAttribArray(program.position)
+        quad.position(2)
+        GLES20.glVertexAttribPointer(program.texCoord, 2, GLES20.GL_FLOAT, false, 16, quad)
+        GLES20.glEnableVertexAttribArray(program.texCoord)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        probePixels.position(0)
+        GLES20.glReadPixels(0, 0, PROBE_W, PROBE_H, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, probePixels)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        var bright = 0
+        for (index in 0 until PROBE_W * PROBE_H) {
+            if ((probePixels.get(index * 4).toInt() and 0xFF) >= threshold) bright++
+        }
+        if (bright >= PROBE_MIN_AREAS && ++probeHits >= PROBE_HITS && !HdrOutputSupport.hdrFramesConverted) {
+            HdrOutputSupport.noteHdrFramesConverted()
+            Log.i(TAG, "HDR frames reach the pipeline as SDR on this phone")
+        }
+    }
+
+    /**
+     * 8-bit code value above which a PQ pixel would break the source's own brightness info.
+     * The info is taken as at least 1000 nits, so a wrongly small MaxCLL can't trigger it.
+     */
+    private fun probeThreshold(color: VideoColorSpec): Int {
+        val m = color.mastering
+        val bound = maxOf(m?.maxNits ?: 0, m?.maxCll ?: 0)
+        val code = if (bound <= 0) 0.97f else minOf(pqEncode(minOf(maxOf(bound, 1000) * 3f, 10_000f)), 0.97f)
+        return Math.ceil(code * 255.0).toInt()
+    }
+
+    private fun ensureProbeTarget(): Boolean {
+        if (probeFbo != 0) return true
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        probeTexture = ids[0]
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, probeTexture)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, PROBE_W, PROBE_H, 0,
+            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        GLES20.glGenFramebuffers(1, ids, 0)
+        probeFbo = ids[0]
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, probeFbo)
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
+            GLES20.GL_TEXTURE_2D, probeTexture, 0)
+        val complete = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        if (!complete) {
+            GLES20.glDeleteFramebuffers(1, intArrayOf(probeFbo), 0)
+            GLES20.glDeleteTextures(1, intArrayOf(probeTexture), 0)
+            probeFbo = 0
+            probeTexture = 0
+            probeUnavailable = true
+        }
+        return complete
+    }
+
+    /** Same sampling as the HDR picture program, reduced to the brightest channel. */
+    private fun probeProgramFor(): ProbeProgram? {
+        probeProgram?.let { return it }
+        val candidates = buildList {
+            if (yuvTarget) add(VERTEX_300 to FRAGMENT_300_YUV + PROBE_BODY + PROBE_MAIN_300)
+            if (es3) add(VERTEX_300 to FRAGMENT_300_RGB + PROBE_BODY + PROBE_MAIN_300)
+            add(VERTEX_100 to FRAGMENT_100_RGB + PROBE_BODY + PROBE_MAIN_100)
+        }
+        for ((vertex, fragment) in candidates) {
+            val id = link(vertex, fragment)
+            if (id != 0) return ProbeProgram(id, yuv = fragment.contains("GL_EXT_YUV_target")).also { probeProgram = it }
+        }
+        return null
+    }
+
+    private inner class ProbeProgram(val id: Int, val yuv: Boolean) {
+        val position = GLES20.glGetAttribLocation(id, "aPosition")
+        val texCoord = GLES20.glGetAttribLocation(id, "aTexCoord")
+        private val tex = GLES20.glGetUniformLocation(id, "uTex")
+        private val matrix = GLES20.glGetUniformLocation(id, "uTexMatrix")
+        private val axisX = GLES20.glGetUniformLocation(id, "uAxisX")
+        private val axisY = GLES20.glGetUniformLocation(id, "uAxisY")
+        private val yuvToRgb = GLES20.glGetUniformLocation(id, "uYuvToRgb")
+        private val fullRange = GLES20.glGetUniformLocation(id, "uFullRange")
+
+        fun uniforms(color: VideoColorSpec) {
+            GLES20.glUniform1i(tex, 0)
+            GLES20.glUniformMatrix4fv(matrix, 1, false, texMatrix, 0)
+            // 4 x 4 samples spread over each probe cell, along the frame's own axes.
+            GLES20.glUniform2f(axisX, texMatrix[0] / (PROBE_W * 4f), texMatrix[1] / (PROBE_W * 4f))
+            GLES20.glUniform2f(axisY, texMatrix[4] / (PROBE_H * 4f), texMatrix[5] / (PROBE_H * 4f))
+            if (yuv) {
+                GLES20.glUniformMatrix3fv(yuvToRgb, 1, false, if (color.fullRange) BT2020_FULL else BT2020_LIMITED, 0)
+                GLES20.glUniform1f(fullRange, if (color.fullRange) 1f else 0f)
+            }
+        }
+    }
+
     /** HDR sources use raw Y'CbCr sampling when the driver offers it, for an exact BT.2020 matrix. */
     private fun programFor(hdrSource: Boolean): Program? {
         programs[hdrSource]?.let { return it }
@@ -454,23 +644,36 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         private val loc = HashMap<String, Int>()
         private fun at(name: String) = loc.getOrPut(name) { GLES20.glGetUniformLocation(id, name) }
 
-        fun uniforms(s: Settings) {
+        /**
+         * [converted]: an HDR source whose frames arrived as SDR (see convertedInput), in BT.2020
+         * primaries when [convertedBt2020], else BT.709.
+         */
+        fun uniforms(s: Settings, converted: Boolean, convertedBt2020: Boolean) {
             val preset = s.grade.preset
             val color = s.color
             val boost = s.grade.boost.coerceIn(1f, 2f)
             GLES20.glUniform1i(at("uTex"), 0)
             GLES20.glUniformMatrix4fv(at("uTexMatrix"), 1, false, texMatrix, 0)
             GLES20.glUniform2f(at("uTexel"), 1f / s.videoWidth.coerceAtLeast(1), 1f / s.videoHeight.coerceAtLeast(1))
-            GLES20.glUniform1f(at("uTransfer"), when (color.transfer) {
-                C.COLOR_TRANSFER_ST2084 -> 1f; C.COLOR_TRANSFER_HLG -> 2f; else -> 0f })
+            GLES20.glUniform1f(at("uTransfer"), when {
+                converted -> 3f
+                color.transfer == C.COLOR_TRANSFER_ST2084 -> 1f
+                color.transfer == C.COLOR_TRANSFER_HLG -> 2f
+                else -> 0f
+            })
             // How this Android version's compositor shows SDR video on the direct path.
             GLES20.glUniform1f(at("uSdrCurve"), if (Build.VERSION.SDK_INT >= 31) 1f else 0f)
             val pq = outputPq && color.isHdr
             GLES20.glUniform1f(at("uOutputPq"), if (pq) 1f else 0f)
+            // Full scale of a converted frame: as bright as the direct HDR picture on PQ output,
+            // the SDR picture as the screen would show it on SDR output.
+            val inputWhite = if (pq) CONVERTED_WHITE else REF_WHITE
+            GLES20.glUniform1f(at("uInputWhite"), inputWhite)
+            val sourceBt2020 = if (converted) convertedBt2020 else color.bt2020
             // Grade in output primaries: BT.2020 for PQ output, BT.709 for SDR output.
             GLES20.glUniform1f(at("uToOutput"), when {
-                color.bt2020 && !pq -> 1f   // 2020 -> 709
-                !color.bt2020 && pq -> 2f   // 709 -> 2020
+                sourceBt2020 && !pq -> 1f   // 2020 -> 709
+                !sourceBt2020 && pq -> 2f   // 709 -> 2020
                 else -> 0f
             })
             if (pq) GLES20.glUniform3f(at("uLuma"), .2627f, .6780f, .0593f)
@@ -483,7 +686,8 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             // Tone map: SDR output keeps SDR white at the HDR reference white (203 nits);
             // HDR output only compresses what a boost pushes past the content peak.
             val peak = if (color.isHdr) color.peakNits.coerceIn(600f, 1500f) else REF_WHITE
-            val sourceMax = peak * boost
+            // A converted frame is no brighter than its full scale.
+            val sourceMax = (if (converted) inputWhite else peak) * boost
             val targetMax = if (pq) peak else REF_WHITE
             // An SDR picture can't get brighter than the screen's white. Boost then lifts the
             // shadows and mid-tones while black and white stay where they are, so highlights
@@ -563,6 +767,18 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private companion object {
         const val TAG = "HiOnePicture"
         const val REF_WHITE = 203f
+        /**
+         * Light (nits) at full scale of a decoder's SDR version of an HDR frame. Measured from a
+         * MediaTek phone's screen recording: that version matches the direct HDR picture when
+         * decoded with the BT.709 curve and 500 nits at full scale (Android's default peak for a
+         * screen without HDR info), not the 203-nit reference white.
+         */
+        const val CONVERTED_WHITE = 500f
+        const val PROBE_W = 64
+        const val PROBE_H = 36
+        const val PROBE_EVERY = 12
+        const val PROBE_MIN_AREAS = 4
+        const val PROBE_HITS = 3
         const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
         const val EGL_GL_COLORSPACE_KHR = 0x309D
         const val EGL_GL_COLORSPACE_BT2020_PQ_EXT = 0x3340
@@ -643,6 +859,7 @@ vec3 source(vec2 uv) {
 uniform vec2 uTexel;
 uniform float uTransfer;
 uniform float uSdrCurve;
+uniform float uInputWhite;
 uniform float uOutputPq;
 uniform float uToOutput;
 uniform vec3 uLuma;
@@ -675,12 +892,15 @@ float pqDecode(float e) {
 // curve (Skia's Rec.2020/709 transfer function), not a 2.2 gamma, so the direct picture has
 // brighter shadows and mid-tones. Decoding the same way keeps the pipeline from darkening it.
 // Android 8-11 composited it as sRGB (uSdrCurve = 0).
-vec3 bt709Decode(vec3 e) {
-    vec3 c = clamp(e, 0.0, 1.0);
-    if (uSdrCurve < 0.5) return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+vec3 rec709Decode(vec3 c) {
     vec3 linear = c * 0.222222;
     vec3 curve = pow(c * 0.909672 + 0.0903276, vec3(2.22222));
     return mix(linear, curve, step(vec3(0.0812429), c));
+}
+vec3 bt709Decode(vec3 e) {
+    vec3 c = clamp(e, 0.0, 1.0);
+    if (uSdrCurve < 0.5) return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+    return rec709Decode(c);
 }
 // SDR output leaves on an ordinary surface, which the compositor reads as sRGB.
 vec3 srgbEncode(vec3 l) {
@@ -693,6 +913,8 @@ float hlgInverse(float e) {
     return e <= 0.5 ? e * e / 3.0 : (exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12.0;
 }
 vec3 toNits(vec3 e) {
+    // An HDR source the decoder handed over as SDR (BT.709 curve), uInputWhite at full scale.
+    if (uTransfer > 2.5) return rec709Decode(clamp(e, 0.0, 1.0)) * uInputWhite;
     if (uTransfer > 1.5) {
         vec3 s = vec3(hlgInverse(e.r), hlgInverse(e.g), hlgInverse(e.b));
         float ys = max(dot(s, vec3(0.2627, 0.6780, 0.0593)), 0.000001);
@@ -782,6 +1004,27 @@ void main() { gl_FragColor = vec4(graded(vTex), 1.0); }
 """
         const val MAIN_300 = """
 void main() { outColor = vec4(graded(vTex), 1.0); }
+"""
+        // Brightest channel over a 4 x 4 grid of samples in each probe cell.
+        const val PROBE_BODY = """
+uniform vec2 uAxisX;
+uniform vec2 uAxisY;
+float brightest(vec2 uv) {
+    float m = 0.0;
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < 4; j++) {
+            vec3 c = source(uv + uAxisX * (float(i) - 1.5) + uAxisY * (float(j) - 1.5));
+            m = max(m, max(c.r, max(c.g, c.b)));
+        }
+    }
+    return m;
+}
+"""
+        const val PROBE_MAIN_100 = """
+void main() { float m = brightest(vTex); gl_FragColor = vec4(m, m, m, 1.0); }
+"""
+        const val PROBE_MAIN_300 = """
+void main() { float m = brightest(vTex); outColor = vec4(m, m, m, 1.0); }
 """
     }
 }

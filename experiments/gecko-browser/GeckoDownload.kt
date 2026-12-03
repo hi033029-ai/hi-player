@@ -20,6 +20,10 @@ internal class GeckoDownloadOffer(response: WebResponse) : GeckoDownloadSource {
     override val responseUrl: String? = response.uri
     override val contentLength: Long? = response.headers["content-length"]?.toLongOrNull()?.takeIf { it >= 0 }
     override val statusCode: Int = response.statusCode
+    override val contentRange: String? = response.headers["content-range"]
+    // A strong ETag, else Last-Modified: lets a resumed request check the file is unchanged.
+    override val resumeValidator: String? = response.headers["etag"]?.takeIf { !it.startsWith("W/") }
+        ?: response.headers["last-modified"]
 
     @Synchronized override fun takeBody(): InputStream? = body.also { body = null }
     @Synchronized override fun close() {
@@ -34,6 +38,33 @@ internal interface GeckoDownloadDestination {
     fun open(): OutputStream
     fun commit()
     fun abort()
+    /**
+     * The connection dropped mid-file: keep the bytes received so far, unpublished, for a later
+     * request to continue (see GeckoResumableDestination). False when nothing was kept; the
+     * caller then aborts as usual.
+     */
+    fun suspend(): Boolean = false
+}
+
+/** A destination that can keep a stopped download's part and continue writing it later. */
+internal interface GeckoResumableDestination : GeckoDownloadDestination {
+    /** Bytes in the kept part, or -1 when nothing is kept. Call on an I/O worker. */
+    fun keptBytes(): Long
+    /** Opens the kept part again: appending to it, or emptied to start the file over. */
+    fun reopen(append: Boolean): OutputStream
+}
+
+/** The kept part of a stopped download, written again: continued, or started over. */
+internal class ReopenedDestination(val kept: GeckoResumableDestination, private val append: Boolean) :
+    GeckoPublishedDestination, GeckoResumableDestination {
+    override fun open(): OutputStream = kept.reopen(append)
+    override fun commit() = kept.commit()
+    override fun abort() = kept.abort()
+    override fun suspend(): Boolean = kept.suspend()
+    override fun keptBytes(): Long = kept.keptBytes()
+    override fun reopen(append: Boolean): OutputStream = kept.reopen(append)
+    override val publishedUri: Uri? get() = (kept as? GeckoPublishedDestination)?.publishedUri
+    override val treeUri: Uri? get() = (kept as? GeckoPublishedDestination)?.treeUri
 }
 
 /** Metadata for a completed destination; never contains a website URL or credentials. */
@@ -106,16 +137,23 @@ internal fun transferGeckoDownload(
     input: InputStream?,
     destination: GeckoDownloadDestination,
     cancellation: GeckoDownloadCancellation,
+    /** Keep the received part when the connection drops mid-file (see GeckoDownloadDestination.suspend). */
+    keepOnFailure: Boolean = false,
     onProgress: (Long) -> Unit = {},
 ): GeckoDownloadOutcome {
     if (input == null) return GeckoDownloadOutcome.Failed
     var committed = false
+    var bytes = 0L
+    // Only a failure while bytes are copied leaves a part worth continuing; a failure to
+    // open or publish the destination does not.
+    var copying = false
+    var droppedMidFile = false
     try {
-        var bytes = 0L
         input.use { source ->
             if (!cancellation.register(source)) return GeckoDownloadOutcome.Cancelled
             try {
                 destination.open().use { output ->
+                    copying = true
                     val buffer = ByteArray(256 * 1024)
                     while (true) {
                         if (!cancellation.awaitActive()) return GeckoDownloadOutcome.Cancelled
@@ -128,6 +166,7 @@ internal fun transferGeckoDownload(
                         onProgress(bytes)
                     }
                     output.flush()
+                    copying = false
                 }
             } finally { cancellation.clear() }
         }
@@ -139,8 +178,13 @@ internal fun transferGeckoDownload(
         committed = true
         return GeckoDownloadOutcome.Complete(bytes)
     } catch (_: Exception) {
+        droppedMidFile = copying
         return if (cancellation.isCancelled()) GeckoDownloadOutcome.Cancelled else GeckoDownloadOutcome.Failed
     } finally {
-        if (!committed) runCatching { destination.abort() }
+        if (!committed) {
+            val kept = keepOnFailure && droppedMidFile && bytes > 0 && !cancellation.isCancelled() &&
+                runCatching { destination.suspend() }.getOrDefault(false)
+            if (!kept) runCatching { destination.abort() }
+        }
     }
 }

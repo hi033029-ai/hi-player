@@ -22,7 +22,7 @@ internal class GeckoMediaStoreDestination(
     private val backend: PendingMediaStore,
     fileName: String,
     mimeType: String?,
-) : GeckoPublishedDestination {
+) : GeckoPublishedDestination, GeckoResumableDestination {
     constructor(context: Context, fileName: String, mimeType: String?) :
         this(AndroidPendingMediaStore(context.applicationContext.contentResolver), fileName, mimeType)
 
@@ -54,6 +54,21 @@ internal class GeckoMediaStoreDestination(
         // Keep the reference if deletion fails so a caller may retry cleanup.
         backend.delete(uri)
         pending = null
+        kept = false
+    }
+
+    // A stopped download keeps its pending (hidden) entry for Resume; Remove or Cancel aborts it.
+    private var kept = false
+    override fun suspend(): Boolean {
+        if (pending == null) return false
+        kept = true
+        return true
+    }
+    override fun keptBytes(): Long = pending?.takeIf { kept }?.let(backend::size) ?: -1L
+    override fun reopen(append: Boolean): OutputStream {
+        val uri = pending?.takeIf { kept } ?: throw IOException("Nothing kept to continue")
+        kept = false
+        return backend.open(uri, append) ?: throw IOException("Could not open destination")
     }
 }
 
@@ -62,6 +77,10 @@ internal interface PendingMediaStore {
     fun open(uri: Uri): OutputStream?
     fun publish(uri: Uri): Boolean
     fun delete(uri: Uri)
+    /** Size of a pending entry in bytes, -1 when unknown. */
+    fun size(uri: Uri): Long = -1L
+    /** Opens a pending entry again, appending or emptied first; null when not supported. */
+    fun open(uri: Uri, append: Boolean): OutputStream? = null
 }
 
 @RequiresApi(Build.VERSION_CODES.Q)
@@ -77,6 +96,9 @@ private class AndroidPendingMediaStore(private val resolver: ContentResolver) : 
             ?: throw IOException("Could not create destination")
     }
     override fun open(uri: Uri): OutputStream? = resolver.openOutputStream(uri, "w")
+    override fun open(uri: Uri, append: Boolean): OutputStream? = resolver.openOutputStream(uri, if (append) "wa" else "wt")
+    override fun size(uri: Uri): Long =
+        runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L }.getOrDefault(-1L)
     override fun publish(uri: Uri): Boolean = resolver.update(uri, ContentValues().apply {
         put(MediaStore.Downloads.IS_PENDING, 0)
     }, null, null) == 1

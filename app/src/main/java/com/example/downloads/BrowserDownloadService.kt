@@ -47,6 +47,10 @@ class BrowserDownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         idleStop = false
+        // Resume / Retry replaces the earlier "failed" or "paused" summary with live progress.
+        if (intent?.action == BrowserDownloads.ACTION_RESUME || intent?.action == BrowserDownloads.ACTION_RESUME_ALL) {
+            notifications.cancel(COMPLETION_NOTIFICATION_ID)
+        }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Preparing downloads", false,
             card = com.example.notifications.NotificationCards.Card("Preparing downloads", "Starting…", null, com.example.notifications.NotificationCards.State.ACTIVE)).build(),
             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
@@ -81,29 +85,38 @@ class BrowserDownloadService : Service() {
                             val pausedEntries = items.filter { it.status == BrowserDownloadStatus.PAUSED }
                             val paused = pausedEntries.size
                             val failedEntries = items.filter { it.status == BrowserDownloadStatus.FAILED }
-                            val retryable = failedEntries.firstOrNull { !it.ephemeral }
+                            // HiBrowser (Gecko) rows can continue when the engine still has them.
+                            val retryable = failedEntries.firstOrNull { !it.ephemeral || it.resumable }
+                            val retryLabel = if (retryable != null && retryable.ephemeral && retryable.downloadedBytes > 0) "Resume" else "Retry"
                             val failed = failedEntries.size
                             val complete = items.count { it.status == BrowserDownloadStatus.COMPLETED }
                             val completedNames = items.filter { it.status == BrowserDownloadStatus.COMPLETED }
                                 .takeLast(3).joinToString { it.fileName }
                             val text = when {
                                 paused > 0 -> "$paused paused • tap Resume to continue"
-                                retryable != null -> "$failed failed • tap Retry"
+                                retryable != null -> "$failed failed • tap $retryLabel"
                                 failed > 0 -> "$failed failed • reopen the download in HiBrowser"
                                 complete == 1 && completedNames.isNotBlank() -> "File downloaded: $completedNames"
                                 else -> "$complete files downloaded"
+                            }
+                            val stoppedAt = failedEntries.singleOrNull()?.takeIf { it.totalBytes > 0 && it.downloadedBytes > 0 }?.let {
+                                ((it.downloadedBytes.toDouble() / it.totalBytes) * 100).toInt().coerceIn(0, 100)
                             }
                             val card = when {
                                 paused > 0 -> com.example.notifications.NotificationCards.Card(pausedEntries.singleOrNull()?.fileName ?: "$paused downloads paused",
                                     "Paused · tap Resume to continue", null, com.example.notifications.NotificationCards.State.PAUSED)
                                 failed > 0 -> com.example.notifications.NotificationCards.Card(failedEntries.singleOrNull()?.fileName ?: "$failed downloads failed",
-                                    if (retryable != null) "Failed · tap Retry" else "Failed · reopen it in HiBrowser", null, com.example.notifications.NotificationCards.State.FAILED)
+                                    when {
+                                        retryable == null -> "Failed · reopen it in HiBrowser"
+                                        retryLabel == "Resume" -> "Stopped${stoppedAt?.let { " at $it%" }.orEmpty()} · tap Resume to continue"
+                                        else -> "Failed · tap Retry"
+                                    }, stoppedAt, com.example.notifications.NotificationCards.State.FAILED)
                                 complete == 1 && completedNames.isNotBlank() -> com.example.notifications.NotificationCards.Card(completedNames, "Download complete", 100, com.example.notifications.NotificationCards.State.DONE)
                                 else -> com.example.notifications.NotificationCards.Card("$complete files downloaded", "Downloads complete", 100, com.example.notifications.NotificationCards.State.DONE)
                             }
                             // Posted after the service leaves the foreground: system background.
                             val note = notification(text, false, resume = paused > 0, controlId = pausedEntries.singleOrNull()?.id,
-                                retryId = retryable?.id, card = card, colorized = false).build()
+                                retryId = retryable?.id, retryLabel = retryLabel, card = card, colorized = false).build()
                             idleStop = true
                             releaseCpu()
                             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -141,12 +154,9 @@ class BrowserDownloadService : Service() {
                                 extra = listOfNotNull(running.take(2).joinToString { it.fileName },
                                     if (queued > 0) "$queued queued" else null).joinToString(" · "))
                         }
+                        // The themed card draws the only progress bar: a system bar as well showed
+                        // two stacked bars on some phones (HyperOS).
                         val builder = notification(text, true, controlId = single?.id, card = card).setSubText("${formatSpeed(bytes)}/s • HiBrowser engine")
-                        if (finalizing.size == 1) {
-                            builder.setProgress(100, 100, false)
-                        } else if (single != null && single.totalBytes > 0) {
-                            builder.setProgress(100, ((single.downloadedBytes.toDouble() / single.totalBytes) * 100).toInt().coerceIn(0, 100), false)
-                        } else builder.setProgress(0, 0, true)
                         runCatching { notifications.notify(NOTIFICATION_ID, builder.build()) }
                         lastForegroundText = text
                     }
@@ -158,6 +168,7 @@ class BrowserDownloadService : Service() {
     }
 
     private fun notification(text: String, ongoing: Boolean, resume: Boolean = false, controlId: Long? = null, retryId: Long? = null,
+                             retryLabel: String = "Retry",
                              card: com.example.notifications.NotificationCards.Card? = null, colorized: Boolean = true): NotificationCompat.Builder {
         val launch = Intent(this, MainActivity::class.java).setAction("com.example.OPEN_BROWSER_DOWNLOADS").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val content = PendingIntent.getActivity(this, 701, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -202,7 +213,7 @@ class BrowserDownloadService : Service() {
             } else {
                 PendingIntent.getService(this, 704, retryIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             }
-            builder.addAction(android.R.drawable.ic_menu_rotate, "Retry", retry)
+            builder.addAction(android.R.drawable.ic_menu_rotate, retryLabel, retry)
         }
         if (ongoing && controlId != null) {
             val cancelIntent = Intent(this, BrowserDownloadService::class.java)

@@ -41,7 +41,8 @@ internal class GeckoTransferForegroundService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("HiBrowser private download")
             .setContentIntent(downloads).setOnlyAlertOnce(true)
             .setContentText(if (paused) "Paused" else "Downloading an approved browser file")
-            .setOngoing(true).setProgress(0, 0, !paused)
+            // No system progress bar: the themed card below draws the only one.
+            .setOngoing(true)
             .addAction(Notification.Action.Builder(
                 if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
                 if (paused) "Resume" else "Pause",

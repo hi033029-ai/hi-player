@@ -377,6 +377,7 @@ class HiPlayerEngine(
             appendLine("codecOutput=$lastCodecOutputColor")
             val caps = HdrOutputSupport.caps()
             appendLine("pipeline: es3=${caps.es3} tenBit=${caps.tenBit} pqSurface=${caps.pqSurface} hdrOut=${HdrOutputSupport.canOutputHdr(activity)} grade=${_pictureGrade.value?.preset?.name} boost=${_pictureGrade.value?.boost} color=${_videoColor.value} failed=$picturePipelineFailed")
+            appendLine("pipelineFrames: dataSpace=0x${Integer.toHexString(HdrOutputSupport.lastFrameDataSpace)} hdrConverted=${HdrOutputSupport.hdrFramesConverted}")
             append("playerError=${_playerError.value != null}")
         }
     }

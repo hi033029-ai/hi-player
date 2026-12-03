@@ -293,7 +293,11 @@ private fun DownloadRowActions(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (download.isVideo && download.isActive && download.downloadedBytes > 0) {
+        // A HiBrowser download continued after a stop has no playable copy while it runs.
+        val streamable = remember(download.id, download.status, download.downloadedBytes > 0) {
+            !download.ephemeral || BrowserDownloads.geckoTransferPart(context, download.id).isFile
+        }
+        if (download.isVideo && download.isActive && download.downloadedBytes > 0 && streamable) {
             DownloadActionButton(
                 Icons.Default.PlayCircle, "Play while downloading", palette.surfaceBorder, palette.textPrimary, onPlay,
             )
@@ -310,14 +314,20 @@ private fun DownloadRowActions(
                 DownloadActionButton(Icons.Default.Close, "Cancel download", palette.surfaceBorder, palette.textPrimary, cancelDownload)
             }
             BrowserDownloadStatus.FAILED, BrowserDownloadStatus.CANCELLED -> {
+                // A stopped HiBrowser download continues from where it stopped when HiBrowser
+                // still has it; otherwise it can only be removed.
+                val canRetry = !download.ephemeral || (download.status == BrowserDownloadStatus.FAILED && download.resumable)
                 DownloadActionButton(
-                    if (download.ephemeral) Icons.Default.Delete else Icons.Default.PlayArrow,
-                    if (download.ephemeral) "Remove download" else "Retry download",
+                    if (canRetry) Icons.Default.PlayArrow else Icons.Default.Delete,
+                    when {
+                        !canRetry -> "Remove download"
+                        download.ephemeral && download.downloadedBytes > 0 -> "Resume download"
+                        else -> "Retry download"
+                    },
                     palette.surfaceBorder,
                     palette.textPrimary,
                 ) {
-                    if (download.ephemeral) BrowserDownloads.removeFromList(context, download.id)
-                    else BrowserDownloads.retry(context, download.id)
+                    if (canRetry) resumeDownload() else BrowserDownloads.removeFromList(context, download.id)
                 }
             }
             BrowserDownloadStatus.COMPLETED -> DownloadActionButton(

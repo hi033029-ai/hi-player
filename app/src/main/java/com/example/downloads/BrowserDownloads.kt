@@ -188,11 +188,13 @@ internal object BrowserDownloads {
         context: Context,
         id: Long,
         control: ExternalBrowserDownloadControl,
+        /** False when the download service is already running for this row. */
+        sync: Boolean = true,
     ): AutoCloseable {
         synchronized(lock) {
             if (find(id)?.ephemeral == true) externalControls[id] = control
         }
-        start(context, Intent(context, BrowserDownloadService::class.java).setAction(ACTION_SYNC))
+        if (sync) start(context, Intent(context, BrowserDownloadService::class.java).setAction(ACTION_SYNC))
         val closed = AtomicBoolean(false)
         return AutoCloseable {
             if (closed.compareAndSet(false, true)) synchronized(lock) {
@@ -250,10 +252,21 @@ internal object BrowserDownloads {
                 replaceLocked(old.copy(fileName = resolved.fileName, mimeType = resolved.mimeType,
                     downloadedBytes = bytes.coerceAtLeast(0), totalBytes = totalBytes?.coerceAtLeast(0) ?: old.totalBytes,
                     speedBytesPerSecond = speed.coerceAtLeast(0),
-                    status = BrowserDownloadStatus.RUNNING,
+                    status = BrowserDownloadStatus.RUNNING, error = null, resumable = false,
                     finalizing = totalBytes != null && totalBytes > 0 && bytes >= totalBytes))
             }
         }
+    }
+
+    /** A stopped Gecko row is being asked for again: running, without progress yet. */
+    internal fun reconnectGeckoTransfer(context: Context, id: Long) {
+        synchronized(lock) {
+            find(id)?.takeIf { it.ephemeral }?.let { old ->
+                replaceLocked(old.copy(status = BrowserDownloadStatus.RUNNING, speedBytesPerSecond = 0, finalizing = false,
+                    error = "Reconnecting…", resumable = false))
+            }
+        }
+        start(context.applicationContext, Intent(context.applicationContext, BrowserDownloadService::class.java).setAction(ACTION_SYNC))
     }
 
     internal fun pauseGeckoTransfer(id: Long) {
@@ -264,12 +277,18 @@ internal object BrowserDownloads {
         }
     }
 
-    /** Keep a failed/cancelled Gecko row visible for this session; no resumable source URL is retained. */
-    internal fun finishGeckoTransfer(id: Long, status: BrowserDownloadStatus, error: String? = null) {
+    /**
+     * Keep a failed/cancelled Gecko row visible for this session. Its source URL stays with the
+     * browser engine in memory; [resumable] says the engine can ask for it again.
+     */
+    internal fun finishGeckoTransfer(id: Long, status: BrowserDownloadStatus, error: String? = null, resumable: Boolean = false,
+                                     nothingKept: Boolean = false) {
         require(status == BrowserDownloadStatus.FAILED || status == BrowserDownloadStatus.CANCELLED)
         synchronized(lock) {
             find(id)?.takeIf { it.ephemeral }?.let { old ->
-                replaceLocked(old.copy(status = status, speedBytesPerSecond = 0, finalizing = false, error = error))
+                replaceLocked(old.copy(status = status, speedBytesPerSecond = 0, finalizing = false, error = error,
+                    resumable = resumable && status == BrowserDownloadStatus.FAILED,
+                    downloadedBytes = if (nothingKept) 0 else old.downloadedBytes))
             }
         }
     }
@@ -393,6 +412,8 @@ internal object BrowserDownloads {
                             }
                         }
                         ACTION_REMOVE -> find(id)?.takeUnless { it.isActive || jobs.containsKey(it.id) }?.let {
+                            // A stopped Gecko row may hold a kept part for Resume: let the engine delete it.
+                            if (it.ephemeral) externalControls.remove(id)?.cancel?.invoke()
                             if (it.status != BrowserDownloadStatus.COMPLETED) it.savedUri?.let { raw ->
                                 runCatching { context.contentResolver.delete(Uri.parse(raw), null, null) }
                             }
@@ -401,6 +422,7 @@ internal object BrowserDownloads {
                         }
                         ACTION_CLEAR -> {
                             _downloads.value.filter { !it.isActive && !jobs.containsKey(it.id) }.forEach { entry ->
+                                if (entry.ephemeral) externalControls.remove(entry.id)?.cancel?.invoke()
                                 part(context, entry.id).delete()
                                 if (entry.status != BrowserDownloadStatus.COMPLETED) entry.savedUri?.let { raw ->
                                     runCatching { context.contentResolver.delete(Uri.parse(raw), null, null) }

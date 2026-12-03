@@ -29,6 +29,8 @@ internal data class BrowserDownload(
     val finalizing: Boolean = false,
     /** Gecko transfers are visible in-session but are not resumable journal entries until published. */
     val ephemeral: Boolean = false,
+    /** A stopped Gecko transfer that HiBrowser can ask for again in this session (Resume / Retry). */
+    val resumable: Boolean = false,
 ) {
     val isCompletedAudio get() = status == BrowserDownloadStatus.COMPLETED && savedUri != null &&
         DownloadFileResolver.isAudioFile(fileName, mimeType)

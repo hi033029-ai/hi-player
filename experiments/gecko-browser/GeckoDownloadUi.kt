@@ -124,35 +124,17 @@ internal fun GeckoDownloadUi(controller: GeckoDownloadController, onPlay: ((Stri
                     }
                 }) { Icon(Icons.Default.Download, null, tint = palette.primary); Text("Download", color = palette.primary) }
                 TextButton(onClick = controller::reject, modifier = Modifier.fillMaxWidth().testTag("gecko-download-cancel")) { Text("Cancel", color = palette.textSecondary) }
-                Text("Pause, resume, and cancel from the download card or ongoing notification. This authenticated stream cannot resume if Android stops the app.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                Text(if (state.recordInHistory) "Pause, resume and cancel from Downloads or the notification. If Android stops HiOne, the download can't continue."
+                    else "Pause, resume and cancel from the notification. If Android stops HiOne, the download can't continue.",
+                    style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                 Spacer(Modifier.height(16.dp))
             }
         }
-        is GeckoDownloadState.Active -> Surface(color = palette.surface, contentColor = palette.textPrimary, tonalElevation = 4.dp, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    Text(state.name, maxLines = 1, color = palette.textPrimary)
-                    val finalizing = state.length != null && state.length > 0 && state.bytes >= state.length
-                    Text(if (state.paused) "Paused · ${Formatter.formatFileSize(context, state.bytes)} received" else state.length?.takeIf { it > 0 }?.let {
-                        "${if (finalizing) "Saving file" else "Downloading"} · ${Formatter.formatFileSize(context, state.bytes)} of ${Formatter.formatFileSize(context, it)}"
-                    } ?: "Downloading · ${Formatter.formatFileSize(context, state.bytes)} received", color = palette.textSecondary)
-                    Text(if (state.paused) "Paused" else if (state.speedBytesPerSecond > 0) "${Formatter.formatFileSize(context, state.speedBytesPerSecond)}/s" else "Measuring download speed…", color = palette.textSecondary)
-                    if (state.length != null && state.length > 0) {
-                        LinearProgressIndicator(progress = { (state.bytes.toDouble() / state.length.toDouble()).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = palette.primary, trackColor = palette.surfaceBorder)
-                    } else if (!state.paused) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = palette.primary, trackColor = palette.surfaceBorder)
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = { if (state.paused) controller.resume() else controller.pause() }) {
-                        Icon(if (state.paused) Icons.Default.PlayArrow else Icons.Default.Pause, null, tint = palette.primary)
-                        Text(if (state.paused) "Resume" else "Pause", color = palette.primary)
-                    }
-                    TextButton(onClick = controller::cancel) { Text("Cancel", color = palette.textSecondary) }
-                }
-            }
-        }
-        is GeckoDownloadState.Finished -> AlertDialog(
+        // Progress lives in Downloads and the notification only, never over the page.
+        is GeckoDownloadState.Active -> Unit
+        // A recorded download reports in Downloads and the notification. A private one has no
+        // Downloads entry and its notification ends with it, so it still says how it ended here.
+        is GeckoDownloadState.Finished -> if (state.inHistory) LaunchedEffect(state) { controller.dismissResult() } else AlertDialog(
             onDismissRequest = controller::dismissResult,
             title = { Text(when (state.outcome) {
                 is GeckoDownloadOutcome.Complete -> "Download complete"

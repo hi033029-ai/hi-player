@@ -217,6 +217,83 @@ class GeckoDownloadControllerTest {
         val done = controller.state as GeckoDownloadState.Finished
         assertFalse(done.name.contains('/')); assertEquals("selected folder", done.location)
     }
+    private class KeptTarget : GeckoResumableDestination {
+        var output = ByteArrayOutputStream()
+        var kept = false
+        var committed = false
+        var aborted = false
+        override fun open(): OutputStream = output
+        override fun commit() { committed = true }
+        override fun abort() { aborted = true; kept = false }
+        override fun suspend(): Boolean { kept = true; return true }
+        override fun keptBytes(): Long = if (kept) output.size().toLong() else -1L
+        override fun reopen(append: Boolean): OutputStream {
+            if (!append) output = ByteArrayOutputStream()
+            kept = false
+            return output
+        }
+    }
+    private fun answer(body: InputStream, status: Int, length: Long, range: String? = null, mime: String = "video/x-matroska") =
+        object : GeckoDownloadSource {
+            override val mimeType = mime
+            override val contentDisposition: String? = null
+            override val responseUrl = "https://files.example/movie.mkv"
+            override val contentLength = length
+            override val statusCode = status
+            override val contentRange = range
+            override fun takeBody(): InputStream = body
+            override fun close() = Unit
+        }
+    private fun droppingAfter(bytes: ByteArray) = object : InputStream() {
+        var index = 0
+        override fun read(): Int = if (index < bytes.size) bytes[index++].toInt() and 0xFF else throw java.io.IOException("connection reset")
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (index >= bytes.size) throw java.io.IOException("connection reset")
+            val count = minOf(length, bytes.size - index)
+            System.arraycopy(bytes, index, buffer, offset, count); index += count
+            return count
+        }
+    }
+    @Test fun droppedRecordedDownloadKeepsItsPartAndResumesWhereItStopped() {
+        val target = KeptTarget()
+        val controller = GeckoDownloadController(Executor { it.run() }, { it() }) { _, _ -> target }
+        assertTrue(controller.offer(answer(droppingAfter(byteArrayOf(1, 2)), 200, 5)))
+        controller.approve()
+        val stopped = controller.state as GeckoDownloadState.Finished
+        assertEquals(GeckoDownloadOutcome.Failed, stopped.outcome)
+        val point = stopped.resume!!
+        assertSame(target, point.partial)
+        assertFalse(target.aborted)
+        assertEquals(2L, target.keptBytes())
+        // A web page instead of the file (an expired link) is refused and the part stays.
+        assertFalse(controller.resumeTransfer(point, 2, answer(ByteArrayInputStream(byteArrayOf(9)), 200, 1, mime = "text/html")))
+        assertFalse(target.aborted)
+        assertTrue(controller.resumeTransfer(point, 2, answer(ByteArrayInputStream(byteArrayOf(3, 4, 5)), 206, 3, "bytes 2-4/5")))
+        val done = controller.state as GeckoDownloadState.Finished
+        assertEquals(GeckoDownloadOutcome.Complete(5), done.outcome)
+        assertTrue(target.committed)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), target.output.toByteArray())
+        controller.close()
+    }
+    @Test fun resumeWithAFullAnswerStartsTheKeptFileOver() {
+        val target = KeptTarget()
+        val controller = GeckoDownloadController(Executor { it.run() }, { it() }) { _, _ -> target }
+        controller.offer(answer(droppingAfter(byteArrayOf(1, 2)), 200, 5)); controller.approve()
+        val point = (controller.state as GeckoDownloadState.Finished).resume!!
+        assertTrue(controller.resumeTransfer(point, 2, answer(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5)), 200, 5)))
+        assertEquals(GeckoDownloadOutcome.Complete(5), (controller.state as GeckoDownloadState.Finished).outcome)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), target.output.toByteArray())
+        controller.close()
+    }
+    @Test fun privateDownloadsKeepNoAddressOrPart() {
+        val target = KeptTarget()
+        val controller = GeckoDownloadController(Executor { it.run() }, { it() }) { _, _ -> target }
+        controller.offer(answer(droppingAfter(byteArrayOf(1, 2)), 200, 5), recordInHistory = false); controller.approve()
+        val stopped = controller.state as GeckoDownloadState.Finished
+        assertNull(stopped.resume)
+        assertTrue(target.aborted)
+        controller.close()
+    }
     @Test fun rejectedWorkerAndDestinationFailureCloseInput() {
         val source = Source()
         val controller = GeckoDownloadController(Executor { throw RejectedExecutionException() }, { it() }) { _, _ -> Target() }

@@ -33,7 +33,7 @@ class GeckoDownloadUiTest {
         override fun close() { onClose() }
     }
 
-    @Test fun approvingAnOfferShowsItsCompletion() {
+    @Test fun approvedDownloadFinishesWithoutCoveringThePage() {
         var committed = false
         val controller = GeckoDownloadController(Executor { it.run() }, { it() }) { _, _ ->
             object : GeckoDownloadDestination {
@@ -46,8 +46,23 @@ class GeckoDownloadUiTest {
         compose.runOnIdle { controller.offer(source()) }
         compose.onNodeWithText("Download file?").assertIsDisplayed()
         compose.onNodeWithTag("gecko-download-confirm").performScrollTo().assertIsDisplayed().performClick()
+        // Downloads and the notification report it; nothing is drawn over the page.
+        compose.onNodeWithText("Download complete").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(committed); assertEquals(GeckoDownloadState.Idle, controller.state); controller.close() }
+    }
+
+    @Test fun privateDownloadStillSaysHowItEnded() {
+        val controller = GeckoDownloadController(Executor { it.run() }, { it() }) { _, _ ->
+            object : GeckoDownloadDestination {
+                override fun open() = ByteArrayOutputStream()
+                override fun commit() = Unit
+                override fun abort() = Unit
+            }
+        }
+        compose.setContent { HiPlayerTheme { GeckoDownloadUi(controller) } }
+        compose.runOnIdle { controller.offer(source(), recordInHistory = false) }
+        compose.onNodeWithTag("gecko-download-confirm").performScrollTo().performClick()
         compose.onNodeWithText("Download complete").assertIsDisplayed()
-        compose.runOnIdle { assertTrue(committed) }
         compose.onNodeWithText("OK").performClick()
         compose.runOnIdle { assertEquals(GeckoDownloadState.Idle, controller.state); controller.close() }
     }
@@ -101,7 +116,6 @@ class GeckoDownloadUiTest {
         compose.runOnIdle { controller.offer(source()) }
         compose.onNodeWithTag("gecko-download-name").performTextReplacement("renamed.txt")
         compose.onNodeWithTag("gecko-download-confirm").performScrollTo().performClick()
-        compose.onNodeWithText("Download complete").assertIsDisplayed()
         compose.runOnIdle { assertEquals("renamed.txt", savedName); controller.close() }
     }
 

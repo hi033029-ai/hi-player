@@ -69,7 +69,9 @@ object NotificationCards {
         views.setImageViewBitmap(R.id.card_badge, badge(colors, card, badgeSize))
         val barWidth = (context.resources.displayMetrics.widthPixels * 0.72f).toInt().coerceIn(200, 1600)
         val barHeight = ((if (small) 4 else 6) * density).toInt().coerceAtLeast(3)
-        if (card.state == State.DONE) {
+        // A failed card shows where it stopped when that's known; an unknown point gets no
+        // striped bar, which would look like a download still running.
+        if (card.state == State.DONE || (card.state == State.FAILED && card.percent == null)) {
             views.setViewVisibility(R.id.card_progress, View.GONE)
         } else {
             views.setViewVisibility(R.id.card_progress, View.VISIBLE)
@@ -181,7 +183,7 @@ object NotificationCards {
         val trackBase = if (colorized) colors.text else if (systemDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
         paint.color = withAlpha(trackBase, 0.16f)
         canvas.drawRoundRect(RectF(0f, 0f, w, h), radius, radius, paint)
-        val fill = if (card.state == State.PAUSED) withAlpha(colors.accent, 0.55f) else colors.accent
+        val fill = if (card.state == State.PAUSED || card.state == State.FAILED) withAlpha(colors.accent, 0.55f) else colors.accent
         paint.color = fill
         val percent = card.percent
         if (percent != null) {
