@@ -82,9 +82,9 @@ internal fun BrowserDownloadsPanel(
                         onDetails = { details = download },
                     )
                 }
+                // After the downloads, so it never moves them or shrinks the list.
+                if (needsBackground) item(key = "background-hint") { BackgroundDownloadsHint() }
             }
-            // Below the list, so it never pushes the downloads themselves down.
-            if (needsBackground) BackgroundDownloadsHint(Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 
