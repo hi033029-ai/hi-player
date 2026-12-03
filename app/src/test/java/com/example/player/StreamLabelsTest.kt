@@ -18,8 +18,7 @@ class StreamLabelsTest {
         assertFalse(labels.note(pq))
         assertTrue(labels.sdr(pq))
         assertTrue(labels.sdr(0))
-        assertEquals(sdr709, labels.labelFor(pq))
-        assertFalse(FrameDataSpace.isBt2020(labels.labelFor(pq)))
+        assertEquals(sdr709, labels.sdrLabel)
     }
 
     @Test fun missingLabelsCountAsMixedToo() {
@@ -27,7 +26,7 @@ class StreamLabelsTest {
         assertFalse(labels.note(0))
         assertTrue(labels.note(sdr2020))
         assertTrue(labels.sdr(0))
-        assertTrue(FrameDataSpace.isBt2020(labels.labelFor(0)))
+        assertEquals(sdr2020, labels.sdrLabel)
     }
 
     @Test fun sdrLabelsThatOnlyOpenAStreamDecideNothingBeyondTheirFrames() {
@@ -36,7 +35,6 @@ class StreamLabelsTest {
         assertTrue(labels.sdr(sdr709))
         repeat(50) { assertFalse(labels.note(pq)) }
         assertFalse(labels.sdr(pq))
-        assertEquals(0, labels.labelFor(pq))
         assertEquals(0, labels.sdrLabel)
     }
 

@@ -211,7 +211,6 @@ object HdrOutputSupport {
 /** Reads the dataspace a decoder attached to a frame (SurfaceTexture.getDataSpace, Android 13+). */
 internal object FrameDataSpace {
     private fun transfer(dataSpace: Int) = (dataSpace shr 22) and 0x1F
-    private fun standard(dataSpace: Int) = (dataSpace shr 16) and 0x3F
     // Legacy values without the field bits: JFIF, BT.601 625/525, BT.709, sRGB linear, sRGB.
     private val legacySdr = setOf(0x101, 0x102, 0x103, 0x104, 0x200, 0x201)
 
@@ -221,8 +220,6 @@ internal object FrameDataSpace {
         in 1..6 -> true
         else -> if (dataSpace in legacySdr) true else null
     }
-
-    fun isBt2020(dataSpace: Int): Boolean = standard(dataSpace).let { it == 6 || it == 7 }
 }
 
 /**
@@ -260,13 +257,6 @@ internal class StreamLabels {
 
     /** True when the frame labelled [dataSpace] is an SDR version. */
     fun sdr(dataSpace: Int): Boolean = sdrLabel != 0 || FrameDataSpace.isSdr(dataSpace) == true
-
-    /** The SDR label describing the frame labelled [dataSpace]; 0 when none does. */
-    fun labelFor(dataSpace: Int): Int = when {
-        sdrLabel != 0 -> sdrLabel
-        FrameDataSpace.isSdr(dataSpace) == true -> dataSpace
-        else -> 0
-    }
 
     private companion object {
         /** Steady SDR labels also decide the stream, so later frames stay SDR whatever they carry. */
@@ -400,7 +390,11 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         probeUnavailable = false
         // Compile before the decoder is attached: the first frame then draws at once instead of
         // after a shader build, which showed as a dark flash when the picture pipeline started.
-        settings?.let { programFor(it.color.isHdr) }
+        // An HDR source also gets the program for its decoder's SDR versions (see draw()).
+        settings?.let {
+            programFor(it.color.isHdr)
+            if (it.color.isHdr) programFor(false)
+        }
 
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
@@ -474,10 +468,10 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         }
         if (updateFrame && !convertedInput(current.color)) probe(current.color)
         val converted = convertedInput(current.color)
-        // An HDR source's SDR versions are sampled the same way as its HDR frames: that sampling
-        // matched the direct picture once decoded as SDR, and one program for the whole stream
-        // can't flicker between two ways of reading the same frames.
-        val program = programFor(current.color.isHdr) ?: return
+        // A decoder's SDR versions are 8-bit frames, which the driver's own conversion reads
+        // right. The raw Y'CbCr program assumes 10-bit levels: on them it left a purple-grey
+        // haze over dark scenes.
+        val program = programFor(current.color.isHdr && !converted) ?: return
         val size = IntArray(2)
         EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, size, 0)
         EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, size, 1)
@@ -485,7 +479,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         GLES20.glUseProgram(program.id)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
-        program.uniforms(current, converted, convertedBt2020 = FrameDataSpace.isBt2020(labels.labelFor(frameDataSpace)))
+        program.uniforms(current, converted)
         quad.position(0)
         GLES20.glVertexAttribPointer(program.position, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(program.position)
@@ -695,11 +689,8 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         private val loc = HashMap<String, Int>()
         private fun at(name: String) = loc.getOrPut(name) { GLES20.glGetUniformLocation(id, name) }
 
-        /**
-         * [converted]: an HDR source whose frames arrived as SDR (see convertedInput), in BT.2020
-         * primaries when [convertedBt2020], else BT.709.
-         */
-        fun uniforms(s: Settings, converted: Boolean, convertedBt2020: Boolean) {
+        /** [converted]: an HDR source whose frames arrived as SDR versions (see convertedInput). */
+        fun uniforms(s: Settings, converted: Boolean) {
             val preset = s.grade.preset
             val color = s.color
             val boost = s.grade.boost.coerceIn(1f, 2f)
@@ -720,7 +711,10 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             // the SDR picture as the screen would show it on SDR output.
             val inputWhite = if (pq) CONVERTED_WHITE else REF_WHITE
             GLES20.glUniform1f(at("uInputWhite"), inputWhite)
-            val sourceBt2020 = if (converted) convertedBt2020 else color.bt2020
+            // An SDR version keeps the source's primaries: Android's decoder tone mapping changes
+            // only the transfer (MediaFormat.KEY_COLOR_TRANSFER_REQUEST), and a MediaTek phone's
+            // SDR versions measured as BT.2020 colours. Read as BT.709 they lost saturation.
+            val sourceBt2020 = color.bt2020
             // Grade in output primaries: BT.2020 for PQ output, BT.709 for SDR output.
             GLES20.glUniform1f(at("uToOutput"), when {
                 sourceBt2020 && !pq -> 1f   // 2020 -> 709
@@ -819,12 +813,12 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         const val TAG = "HiOnePicture"
         const val REF_WHITE = 203f
         /**
-         * Light (nits) at full scale of a decoder's SDR version of an HDR frame. Measured from a
-         * MediaTek phone's screen recording: that version matches the direct HDR picture when
-         * decoded with the BT.709 curve and 500 nits at full scale (Android's default peak for a
-         * screen without HDR info), not the 203-nit reference white.
+         * Light (nits) at full scale of a decoder's SDR version of an HDR frame, decoded with the
+         * sRGB curve. Estimated from a MediaTek phone's screen recordings against the direct HDR
+         * picture: about 620 and 860 nits in two films. The BT.709 curve used before needed 215
+         * and 500 for the same films, and lifted dark scenes into a grey, washed-out picture.
          */
-        const val CONVERTED_WHITE = 500f
+        const val CONVERTED_WHITE = 700f
         const val PROBE_W = 64
         const val PROBE_H = 36
         const val PROBE_EVERY = 12
@@ -948,9 +942,12 @@ vec3 rec709Decode(vec3 c) {
     vec3 curve = pow(c * 0.909672 + 0.0903276, vec3(2.22222));
     return mix(linear, curve, step(vec3(0.0812429), c));
 }
+vec3 srgbDecode(vec3 c) {
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
 vec3 bt709Decode(vec3 e) {
     vec3 c = clamp(e, 0.0, 1.0);
-    if (uSdrCurve < 0.5) return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+    if (uSdrCurve < 0.5) return srgbDecode(c);
     return rec709Decode(c);
 }
 // SDR output leaves on an ordinary surface, which the compositor reads as sRGB.
@@ -964,8 +961,8 @@ float hlgInverse(float e) {
     return e <= 0.5 ? e * e / 3.0 : (exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12.0;
 }
 vec3 toNits(vec3 e) {
-    // An HDR source the decoder handed over as SDR (BT.709 curve), uInputWhite at full scale.
-    if (uTransfer > 2.5) return rec709Decode(clamp(e, 0.0, 1.0)) * uInputWhite;
+    // An HDR source the decoder handed over as an SDR version (sRGB curve), uInputWhite at full scale.
+    if (uTransfer > 2.5) return srgbDecode(clamp(e, 0.0, 1.0)) * uInputWhite;
     if (uTransfer > 1.5) {
         vec3 s = vec3(hlgInverse(e.r), hlgInverse(e.g), hlgInverse(e.b));
         float ys = max(dot(s, vec3(0.2627, 0.6780, 0.0593)), 0.000001);
