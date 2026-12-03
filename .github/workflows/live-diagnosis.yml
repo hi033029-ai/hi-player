@@ -1,8 +1,11 @@
 name: Live diagnosis on emulator
-# Manual only. Runs an already built APK on a disposable emulator against real sites and
-# generated test clips, and pushes screenshots and logs to a diag/* branch. It builds nothing
-# and publishes no APK.
+# Manual only: dispatch, or push the commit to diag/run-live (a dispatch needs the file on
+# main). Runs an already built APK on a disposable emulator against real sites and generated
+# test clips, and pushes screenshots and logs to a diag/* branch. It builds nothing and
+# publishes no APK.
 on:
+  push:
+    branches: [ 'diag/run-live' ]
   workflow_dispatch:
     inputs:
       apk_url:
@@ -64,7 +67,7 @@ jobs:
           python3 tools/diag/make_test_media.py diag-media
       - name: Download the APK under test
         run: |
-          curl -fsSL --retry 3 -o hione.apk "${{ inputs.apk_url }}"
+          curl -fsSL --retry 3 -o hione.apk "${{ inputs.apk_url || 'https://github.com/hi033029-ai/hi-player/releases/download/v1.0.167-test/HiOne-1.0.167-test.apk' }}"
           ls -l hione.apk
           sha256sum hione.apk
       - name: Enable hardware virtualization
