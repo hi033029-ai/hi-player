@@ -1,0 +1,108 @@
+{
+ "browser": [
+  {
+   "site": "https://uhdmovies.ceo/",
+   "tap": 1,
+   "kind": "fixed-left",
+   "x": 324,
+   "y": 648,
+   "label": ""
+  },
+  {
+   "site": "https://uhdmovies.ceo/",
+   "tap": 2,
+   "kind": "fixed-right",
+   "x": 756,
+   "y": 648,
+   "label": ""
+  },
+  {
+   "site": "https://4khdhub.one/",
+   "tap": 1,
+   "kind": "fixed-left",
+   "x": 324,
+   "y": 648,
+   "label": ""
+  },
+  {
+   "site": "https://4khdhub.one/",
+   "tap": 2,
+   "kind": "fixed-right",
+   "x": 756,
+   "y": 648,
+   "label": ""
+  }
+ ],
+ "picture": [
+  {
+   "clip": "ramp_sdr.mp4",
+   "direct": [
+    0.0,
+    3.0,
+    6.0,
+    11.3,
+    17.0,
+    23.0,
+    29.0,
+    35.0,
+    40.0,
+    46.0,
+    52.0,
+    58.0
+   ],
+   "boost": [
+    0.0,
+    4.3,
+    9.2,
+    17.9,
+    26.0,
+    33.3,
+    39.7,
+    45.0,
+    49.0,
+    53.0,
+    55.4,
+    58.0
+   ]
+  },
+  {
+   "clip": "ramp_hdr10.mp4",
+   "direct": [
+    0.0,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    0.0
+   ],
+   "boost": [
+    0.0,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    43.3,
+    0.0
+   ]
+  }
+ ],
+ "notes": [
+  "https://uhdmovies.ceo/: no download button found on https://uhdmovies.ceo/",
+  "https://4khdhub.one/: no download button found on https://4khdhub.one/"
+ ],
+ "abilist": "x86_64,x86,arm64-v8a,armeabi-v7a,armeabi",
+ "sdk": "30",
+ "install": "Performing Streamed Install\nSuccess",
+ "package": "com.hiOne.og"
+}
