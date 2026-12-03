@@ -241,7 +241,12 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         check(display != EGL14.EGL_NO_DISPLAY) { "display" }
         val version = IntArray(2)
         check(EGL14.eglInitialize(display, version, 0, version, 1)) { "initialize" }
-        val deep = if (caps.es3 && caps.tenBit) HdrOutputSupport.chooseConfig(display, tenBit = true, es3 = true) else null
+        // Only PQ output needs a 10-bit surface. SDR output uses the plain 8-bit surface every
+        // phone's compositor handles the same way, so the picture is not treated differently
+        // from the direct path.
+        val deep = if (wantHdr && caps.pqSurface && caps.es3 && caps.tenBit) {
+            HdrOutputSupport.chooseConfig(display, tenBit = true, es3 = true)
+        } else null
         val es3Config = if (deep == null && caps.es3) HdrOutputSupport.chooseConfig(display, tenBit = false, es3 = true) else null
         val config = deep ?: es3Config
             ?: HdrOutputSupport.chooseConfig(display, tenBit = false, es3 = false)
@@ -261,6 +266,9 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         check(window != EGL14.EGL_NO_SURFACE) { "window" }
         check(EGL14.eglMakeCurrent(display, window, window, context)) { "current" }
         yuvTarget = es3 && GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty().contains("GL_EXT_YUV_target")
+        // Compile before the decoder is attached: the first frame then draws at once instead of
+        // after a shader build, which showed as a dark flash when the picture pipeline started.
+        settings?.let { programFor(it.color.isHdr) }
 
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
@@ -388,7 +396,12 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             val peak = if (color.isHdr) color.peakNits.coerceIn(600f, 1500f) else REF_WHITE
             val sourceMax = peak * boost
             val targetMax = if (pq) peak else REF_WHITE
-            val toneMap = sourceMax > targetMax + 0.5f
+            // An SDR picture can't get brighter than the screen's white. Boost then lifts the
+            // shadows and mid-tones while black and white stay where they are, so highlights
+            // keep their detail and nothing is darker than the unboosted picture.
+            val softBoost = !color.isHdr && !pq && boost > 1.0005f
+            val toneMap = !softBoost && sourceMax > targetMax + 0.5f
+            GLES20.glUniform1f(at("uSoftBoost"), if (softBoost) Math.pow(boost.toDouble(), 1.5).toFloat() else 0f)
             GLES20.glUniform1f(at("uTmEnabled"), if (toneMap) 1f else 0f)
             val sourcePq = pqEncode(sourceMax)
             GLES20.glUniform1f(at("uTmSourcePq"), sourcePq)
@@ -532,6 +545,7 @@ uniform float uTmEnabled;
 uniform float uTmSourcePq;
 uniform float uTmMaxLum;
 uniform float uBoost;
+uniform float uSoftBoost;
 uniform vec3 uGain;
 uniform float uBrightness;
 uniform float uContrast;
@@ -585,6 +599,14 @@ vec3 toneMap(vec3 nits) {
     }
     return nits * (pqDecode(e2 * uTmSourcePq) / m);
 }
+// SDR brightness boost in linear light (1.0 = screen white): slope uSoftBoost at black, exactly
+// 1.0 at white, rising smoothly in between. Scaling by the brightest channel keeps the hue.
+vec3 softBoost(vec3 lin) {
+    float m = max(max(lin.r, lin.g), lin.b);
+    if (m <= 0.0) return lin;
+    float f = uSoftBoost * m / (1.0 + (uSoftBoost - 1.0) * min(m, 1.0));
+    return lin * (f / m);
+}
 vec3 target(vec3 c, vec4 t, float targetSat) {
     float hi = max(c.r, max(c.g, c.b));
     float lo = min(c.r, min(c.g, c.b));
@@ -617,7 +639,11 @@ vec3 graded(vec2 uv) {
     float l = max(dot(c, uLuma), 0.00001);
     c *= (0.46 * pow(l / 0.46, uContrast)) / l;
     c = max(mix(vec3(dot(c, uLuma)), c, uSaturation), vec3(0.0));
-    nits = toneMap(pow(c, vec3(2.2)) * REF_WHITE * uBoost);
+    if (uSoftBoost > 1.0) {
+        nits = softBoost(pow(c, vec3(2.2))) * REF_WHITE;
+    } else {
+        nits = toneMap(pow(c, vec3(2.2)) * REF_WHITE * uBoost);
+    }
     vec3 outRgb;
     if (uOutputPq > 0.5) {
         outRgb = vec3(pqEncode(nits.r), pqEncode(nits.g), pqEncode(nits.b));

@@ -35,6 +35,11 @@ internal fun createGeckoBrowserCoordinator(
         !com.example.auth.SecureWebSessions.isGoogleAuthentication(url) &&
         (android.net.Uri.parse(url).host.orEmpty().let { it.equals("werefilledwit.org", true) || it.endsWith(".werefilledwit.org", true) } || explicitDocumentBlock(url) || com.example.ui.screens.HiBrowserFilterEngine.shouldBlock(
             android.net.Uri.parse(url), store.adBlock, android.net.Uri.parse(openerPage).host, true))
+    // A tap on a link opens that link and nothing else. A window to a third site fired by the same
+    // tap is an ad script hijacking it; the link's own tab is still allowed.
+    fun hijacksTap(session: GeckoSession, target: String, page: String): Boolean =
+        !GeckoPopupPolicy.isChallenge(target) && !com.example.auth.SecureWebSessions.isGoogleAuthentication(target) &&
+            GeckoFeatureBridge.hijacksTappedLink(session, target, page)
     fun createTab(tab: GeckoTabRegistry.Tab, changed: (GeckoTabSnapshot) -> Unit, open: Boolean,
                   openerPage: String = "", approvedInitialTarget: String? = null): GeckoManagedTab {
         lateinit var owned: GeckoManagedTab
@@ -70,9 +75,10 @@ internal fun createGeckoBrowserCoordinator(
             allowPopupPrompt = { target, finish ->
                 val page = coordinator.snapshots[tab.id]?.url.orEmpty()
                 val flagged = advertising(target, page)
-                val tapped = GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page, target, store.popupBlock)
                 val rule = siteRule(page)
-                val allow = coordinator.activeId == tab.id && !flagged && rule != "block" &&
+                val hijacked = store.popupBlock && rule != "allow" && hijacksTap(owned.engine.session, target, page)
+                val tapped = GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page, target, store.popupBlock)
+                val allow = coordinator.activeId == tab.id && !flagged && !hijacked && rule != "block" &&
                     (tapped || rule == "allow" || !store.popupBlock)
                 promptTicket = if (allow) Triple(page, target, android.os.SystemClock.elapsedRealtime()) else null
                 if (!allow) GeckoFeatureBridge.notePopupBlocked(owned.engine.session)
@@ -107,10 +113,11 @@ internal fun createGeckoBrowserCoordinator(
                 val ticket = promptTicket
                 promptTicket = null
                 val reviewed = ticket != null && ticket.first == page && ticket.second == target && now - ticket.third in 0L..1000L
+                val rule = siteRule(page)
+                val hijacked = store.popupBlock && rule != "allow" && hijacksTap(owned.engine.session, target, page)
                 val tapped = GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page, target, true)
                 val activated = owned.engine.consumeWindowGesture(target)
-                val rule = siteRule(page)
-                val allow = coordinator.activeId == tab.id && !flagged && rule != "block" && now - lastOpenedAt >= 1000L &&
+                val allow = coordinator.activeId == tab.id && !flagged && !hijacked && rule != "block" && now - lastOpenedAt >= 1000L &&
                     (reviewed || tapped || activated || rule == "allow" || !store.popupBlock)
                 if (allow) lastOpenedAt = now else GeckoFeatureBridge.notePopupBlocked(owned.engine.session)
                 finish(allow, target)

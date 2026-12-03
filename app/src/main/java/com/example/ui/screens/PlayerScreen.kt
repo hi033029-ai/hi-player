@@ -759,22 +759,35 @@ fun PlayerScreen(
         )
         val targetPicture = videoGeometry?.let { IntSize(it.pictureWidth, it.pictureHeight) }
         val targetWindow = videoGeometry?.let { IntSize(it.windowWidth, it.windowHeight) }
-        // Size-mode changes and rotation glide; pinch follows the fingers.
-        val pictureAnim = remember { Animatable(IntSize.Zero, IntSize.VectorConverter) }
+        // Size-mode changes and rotation glide; pinch follows the fingers. The picture is laid
+        // out at its final size at once and glides by scaling its layer: the screen's compositor
+        // does that smoothly, where resizing the video surface on every frame stutters and, on
+        // the picture pipeline, rebuilds its drawing buffer each time.
         val windowAnim = remember { Animatable(IntSize.Zero, IntSize.VectorConverter) }
+        val glide = remember { Animatable(1f) }
+        var glideFrom by remember { mutableStateOf(Offset(1f, 1f)) }
+        var layoutPicture by remember { mutableStateOf(IntSize.Zero) }
         LaunchedEffect(targetPicture, targetWindow, pinchActive) {
             val picture = targetPicture ?: return@LaunchedEffect
             val frame = targetWindow ?: return@LaunchedEffect
-            if (pictureAnim.value == IntSize.Zero || pinchActive) {
-                pictureAnim.snapTo(picture)
+            val previous = layoutPicture
+            if (previous == IntSize.Zero || pinchActive) {
+                glide.snapTo(1f)
+                layoutPicture = picture
                 windowAnim.snapTo(frame)
-            } else {
-                val spec = tween<IntSize>(durationMillis = 280, easing = FastOutSlowInEasing)
-                launch { windowAnim.animateTo(frame, spec) }
-                pictureAnim.animateTo(picture, spec)
+            } else if (picture != previous || frame != windowAnim.value || glide.value < 1f) {
+                // Start from what is on screen now, so a change during a glide continues smoothly.
+                val t = glide.value
+                val shownWidth = previous.width * (glideFrom.x + (1f - glideFrom.x) * t)
+                val shownHeight = previous.height * (glideFrom.y + (1f - glideFrom.y) * t)
+                glideFrom = Offset(shownWidth / picture.width.coerceAtLeast(1), shownHeight / picture.height.coerceAtLeast(1))
+                glide.snapTo(0f)
+                layoutPicture = picture
+                launch { windowAnim.animateTo(frame, tween(durationMillis = 280, easing = FastOutSlowInEasing)) }
+                glide.animateTo(1f, tween(durationMillis = 280, easing = FastOutSlowInEasing))
             }
         }
-        val displaySize = targetPicture?.let { pictureAnim.value.takeIf { v -> v != IntSize.Zero } ?: it }
+        val displaySize = targetPicture?.let { layoutPicture.takeIf { v -> v != IntSize.Zero } ?: it }
         val shownWindow = targetWindow?.let { windowAnim.value.takeIf { v -> v != IntSize.Zero } ?: it }
         // How far the picture can move: only where it overflows the visible area.
         val limit = videoGeometry?.let { frame ->
@@ -787,7 +800,14 @@ fun PlayerScreen(
         val pan = clampPan(videoPan, limit)
         val grade = pictureGrade
         val color = videoColor
-        Box(Modifier.fillMaxSize().offset { IntOffset(pan.x.roundToInt(), pan.y.roundToInt()) }) {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            // Pan and the size-mode glide are layer transforms, centred on the screen.
+            val t = glide.value
+            scaleX = glideFrom.x + (1f - glideFrom.x) * t
+            scaleY = glideFrom.y + (1f - glideFrom.y) * t
+            translationX = pan.x
+            translationY = pan.y
+        }) {
         if (usingVlc) {
             if (displaySize != null) {
                 val sourceSize = if (sourceWidth > 0 && sourceHeight > 0) IntSize(sourceWidth, sourceHeight) else null

@@ -69,6 +69,9 @@ def augment_parity(result):
                             .put("pageSkipper", prefs.pageSkipper && !authPage && !(BuildConfig.PLAY_STORE_BUILD &&
                                 com.example.ui.screens.isYoutubeHost(pageHost)))
                             .put("pageSkipperPref", prefs.pageSkipper)
+                            // A tap that lands on an invisible ad layer is passed on to the real control beneath.
+                            .put("clickGuard", (protectionEnabled || prefs.popupBlock) && !authPage &&
+                                !BrowserAdvancedRules.paused(pageHost))
                     }''', 'per-site helper configuration')
     key = 'main/compatibility/Patched_GeckoBrowserChrome.kt'
     result[key] = replace_once(result[key], 'import androidx.compose.material.icons.Icons', '''import android.content.Intent

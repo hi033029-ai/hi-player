@@ -88,7 +88,18 @@
       e.preventDefault();
       e.stopImmediatePropagation();
       try { a.style.setProperty('display', 'none', 'important'); } catch (err) {}
+      if (e.type === 'click') passThrough(e);
     }
+  }
+  // The invisible layer is gone: press whatever the person actually tapped beneath it,
+  // so the tap is not simply lost.
+  function passThrough(e) {
+    try {
+      var under = document.elementFromPoint(e.clientX, e.clientY);
+      if (!under || under === document.documentElement || under === document.body) return;
+      var control = under.closest('a[href],button,[role="button"],input,select,textarea,label,summary') || under;
+      if (typeof control.click === 'function') control.click();
+    } catch (err) {}
   }
   document.addEventListener('click', onTap, true);
   document.addEventListener('auxclick', onTap, true);

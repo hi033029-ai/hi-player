@@ -385,6 +385,13 @@ internal object HiBrowserFilterEngine {
         return siteOf(host) != siteOf(page)
     }
 
+    /** True when both hosts belong to the same site (false when either is missing). */
+    fun sameSite(first: String?, second: String?): Boolean {
+        val a = first?.lowercase()?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return false
+        val b = second?.lowercase()?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return false
+        return siteOf(a) == siteOf(b)
+    }
+
     fun cosmeticCss(host: String?, enabled: Boolean): String {
         if (!enabled || (BuildConfig.PLAY_STORE_BUILD && isYoutubeHost(host))) return ""
         val data = hostSelectors

@@ -9,7 +9,9 @@
     if (window.top === window) send({kind:"helper-status",page:location.href,ok}).catch(() => {});
   };
   const mobileVideoSite = /(^|\.)tiktok\.com$/i.test(location.hostname || "");
+  let clickGuard = false;
   send({kind:"bootstrap"}).then(settings => {
+    clickGuard = !mobileVideoSite && !!(settings && settings.clickGuard);
     if (!mobileVideoSite && settings && settings.css) {
       const apply = () => {
         if (!document.documentElement) return;
@@ -29,17 +31,81 @@
       bar?.remove(); bar = null; generate = null;
     }
     window.addEventListener("pagehide", endGenerate);
-    // Registered at document_start, so this runs before any page script sees the tap.
-    // If the page cancels a tap on a real link (ad scripts do this to open a popup
-    // first) and stays put, ask the browser to follow the link. The browser only does
-    // so when it also blocked a popup from this page at that moment.
+    // Ad scripts lay an invisible layer over the page (or over a link) so the first tap
+    // opens an ad instead of reaching what is underneath. That is why taps on posters and
+    // buttons "do nothing".
+    const sameSite = (host, other) => {
+      const root = value => value.split(".").slice(-2).join(".");
+      return root(host) === root(other);
+    };
+    const overlayish = element => {
+      if (!(element instanceof Element) || element === document.documentElement || element === document.body) return false;
+      let box, style;
+      try { box = element.getBoundingClientRect(); style = getComputedStyle(element); } catch (_) { return false; }
+      if (style.position !== "fixed" && style.position !== "absolute") return false;
+      if (box.width < innerWidth * 0.5 || box.height < innerHeight * 0.3) return false;
+      if (element.matches('dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],[popover]')) return false;
+      if (parseFloat(style.opacity) < 0.1) return true;
+      const alpha = /^rgba\(.*,\s*([\d.]+)\)$/.exec(style.backgroundColor);
+      const clear = style.backgroundColor === "transparent" || (alpha && parseFloat(alpha[1]) < 0.05);
+      if (!clear || style.backgroundImage !== "none" || (element.textContent || "").trim()) return false;
+      return !element.querySelector("img,video,audio,canvas,svg,picture,iframe,input,textarea,select,button");
+    };
+    // Invisible AND built like an ad layer: a link to another site, or a z-index only ad
+    // scripts use. A transparent "tap outside to close" backdrop is left alone.
+    const hijackLayer = element => {
+      const z = parseInt(getComputedStyle(element).zIndex, 10);
+      if (Number.isFinite(z) && z >= 1000000) return true;
+      const anchor = element.closest("a[href]");
+      return !!anchor && !!anchor.hostname && !sameSite(anchor.hostname, location.hostname);
+    };
+    const linkHref = element => {
+      const anchor = element && element.closest ? element.closest("a[href]") : null;
+      return anchor instanceof HTMLAnchorElement && (anchor.protocol === "https:" || anchor.protocol === "http:") &&
+        !anchor.hasAttribute("download") && !overlayish(anchor) ? anchor.href : "";
+    };
+    // Registered at document_start, so this runs before any page script sees the tap:
+    // when the tap lands on such a layer, drop the layer's ad and press what is beneath.
+    window.addEventListener("click", event => {
+      if (!clickGuard || !event.isTrusted || event.button !== 0) return;
+      let stack;
+      try { stack = document.elementsFromPoint(event.clientX, event.clientY); } catch (_) { return; }
+      const top = stack[0];
+      if (!top || !overlayish(top) || !hijackLayer(top)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      // Let every later tap fall straight through the layer, including onto embedded players.
+      try { top.style.setProperty("pointer-events", "none", "important"); } catch (_) {}
+      const hit = stack.slice(1).find(element => !overlayish(element) && element !== document.documentElement && element !== document.body);
+      if (!hit) return;
+      const control = hit.closest('a[href],button,[role="button"],input,select,textarea,label,summary') || hit;
+      port.postMessage({kind:"download-click", page:location.href, target:linkHref(control)});
+      try {
+        if (typeof control.click === "function") control.click();
+        else control.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:event.clientX, clientY:event.clientY}));
+      } catch (_) {}
+    }, true);
+    // If the page cancels a tap on a real link (ad scripts do this to open a popup first),
+    // or a layer above the link took the tap, and nothing happens, ask the browser to follow
+    // the link. Every real link under the finger is offered, never the invisible layers.
     window.addEventListener("click", event => {
       if (!event.isTrusted || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      const link = event.target && event.target.closest ? event.target.closest("a[href]") : null;
-      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")) return;
-      if (link.protocol !== "https:" && link.protocol !== "http:") return;
-      const href = link.href, page = location.href;
-      if (href.split("#")[0] === page.split("#")[0]) return;
+      const page = location.href, here = page.split("#")[0];
+      const target = event.target instanceof Element ? event.target : null;
+      const own = target ? target.closest("a[href]") : null;
+      // The tap landed on an invisible layer (or on a link that is one), so it never reached
+      // the link beneath it. A plain tap on a button or card is never treated this way.
+      const covered = !!target && (overlayish(target) || (!!own && overlayish(own)));
+      const hrefs = [];
+      const offer = element => {
+        const href = linkHref(element);
+        if (href && href.split("#")[0] !== here && !hrefs.includes(href)) hrefs.push(href);
+      };
+      offer(target);
+      if (covered) {
+        try { document.elementsFromPoint(event.clientX, event.clientY).slice(0, 8).forEach(offer); } catch (_) {}
+      }
+      if (!hrefs.length) return;
       let left = false;
       const away = () => { left = true; };
       window.addEventListener("beforeunload", away, {once:true});
@@ -47,8 +113,8 @@
       setTimeout(() => {
         window.removeEventListener("beforeunload", away);
         window.removeEventListener("pagehide", away);
-        if (left || !event.defaultPrevented || location.href !== page || document.hidden) return;
-        port.postMessage({kind:"rescue-tap", page, href});
+        if (left || (!event.defaultPrevented && !covered) || location.href !== page || document.hidden) return;
+        port.postMessage({kind:"rescue-tap", page, href:hrefs[0], hrefs, reason:covered ? "covered" : "popup"});
       }, 650);
     }, true);
     document.addEventListener("visibilitychange", () => { if (document.hidden) endGenerate(); });
