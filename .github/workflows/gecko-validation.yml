@@ -111,7 +111,8 @@ jobs:
       - name: Compile browser, native registration, auth, downloads and player tests
         run: >-
           gradle --no-daemon :app:testDebugUnitTest --max-workers=2
-          -PHI_PLAYER_GECKO_ENABLED=true
+          -PHI_PLAYER_GECKO_ENABLED=true -i
+          --tests 'com.example.ui.screens.BrowserDownloadUiTest'
           --tests 'com.example.browser.gecko.*'
           --tests 'com.example.ui.screens.GeckoEnginePolicyTest'
           --tests 'com.example.ui.screens.BrowserAddressInputTest'
