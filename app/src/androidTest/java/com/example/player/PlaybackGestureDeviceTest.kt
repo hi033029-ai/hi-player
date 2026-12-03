@@ -233,7 +233,7 @@ class PlaybackGestureDeviceTest {
                             scenario.onActivity { activity ->
                                 val views = (activity.window.decorView as ViewGroup).descendants
                                     .filterIsInstance<PlayerView>()
-                                hasPlayerView = views.isNotEmpty()
+                                hasPlayerView = views.any()
                                 hasActiveSurface = activity.activePlaybackSurface(engine) != null
                             }
                             val gradeReady = if (expectedGraded) {
