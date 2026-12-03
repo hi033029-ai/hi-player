@@ -123,10 +123,8 @@ class LibraryPlaybackDeviceTest {
     private val automation get() = instrumentation.uiAutomation
 
     private fun launchLibraryFresh(context: android.content.Context) {
-        // The preceding test can leave a full-screen player Activity on API 30.
-        // Stop the app before starting the next library scenario so a saved player
-        // screen cannot intercept its folder tap.
-        automation.executeShellCommand("am force-stop ${context.packageName}").close()
+        // Reset the task stack without force-stopping the target package: this test
+        // instrumentation runs inside that process and would be killed as well.
         context.startActivity(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
     }
