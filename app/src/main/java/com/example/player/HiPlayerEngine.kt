@@ -1199,6 +1199,8 @@ class HiPlayerEngine(
                 externalSubtitleUri, externalSubtitleMimeType, mediaMimeType, resetDecoderRetry, mediaTitle, audioFallbackRecovery)
             return
         }
+        // A new video, not a decoder retry of this one: the HDR pipeline starts fresh.
+        if (resetDecoderRetry) HdrOutputSupport.newStream()
         playbackEnded = false
         if (uri != timelineUri) {
             timelineUri = uri

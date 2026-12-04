@@ -414,11 +414,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Orientation Switcher
-    fun cycleScreenOrientation() {
+    // Orientation Switcher. The first press turns the screen whichever way it isn't facing now:
+    // asking for landscape while already sideways changed nothing and looked unresponsive.
+    fun cycleScreenOrientation(landscapeNow: Boolean = false) {
         _screenOrientation.value = when (_screenOrientation.value) {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR,
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR ->
+                if (landscapeNow) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR

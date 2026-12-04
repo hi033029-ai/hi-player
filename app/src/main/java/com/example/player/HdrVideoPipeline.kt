@@ -148,6 +148,20 @@ object HdrOutputSupport {
 
     internal fun noteHdrFramesConverted() { hdrFramesConverted = true }
 
+    /** Counts started videos, so the renderer drops what it learned from the previous one. */
+    @Volatile var streamGeneration = 0
+        private set
+
+    /**
+     * A new video starts. What an earlier video's frames showed doesn't carry over: another
+     * file can reach the pipeline as real PQ, and without frame labels it would otherwise be
+     * read as an SDR version (washed-out or tinted colours).
+     */
+    fun newStream() {
+        hdrFramesConverted = false
+        streamGeneration++
+    }
+
     /**
      * True when graded HDR can reach this screen as real HDR (PQ). A 10-bit surface is
      * preferred; 8-bit PQ (dithered) still keeps the screen's HDR brightness.
@@ -297,6 +311,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private val labels = StreamLabels()
     private var frameCount = 0
     private var probeHits = 0
+    private var seenGeneration = -1
     private var probeFbo = 0
     private var probeTexture = 0
     private var probeUnavailable = false
@@ -390,6 +405,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         labels.reset()
         frameCount = 0
         probeHits = 0
+        seenGeneration = HdrOutputSupport.streamGeneration
         probeUnavailable = false
         // Compile before the decoder is attached: the first frame then draws at once instead of
         // after a shader build, which showed as a dark flash when the picture pipeline started.
@@ -463,6 +479,13 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         }
         val current = settings ?: return
         if (!hasFrame) return
+        if (seenGeneration != HdrOutputSupport.streamGeneration) {
+            // Another video in the same picture surface: decide its frames afresh.
+            seenGeneration = HdrOutputSupport.streamGeneration
+            labels.reset()
+            frameCount = 0
+            probeHits = 0
+        }
         if (updateFrame && current.color.isHdr && labels.note(frameDataSpace)) {
             Log.i(TAG, "HDR frames reach the pipeline labelled SDR on this phone")
             HdrOutputSupport.noteHdrFramesConverted()

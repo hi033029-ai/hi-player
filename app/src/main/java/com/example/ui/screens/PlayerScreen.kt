@@ -1072,7 +1072,10 @@ fun PlayerScreen(
                     showHdrCustomizer = false
                 }
             },
-            onRotateScreen = { playerViewModel.cycleScreenOrientation() },
+            onRotateScreen = {
+                playerViewModel.cycleScreenOrientation(
+                    context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+            },
             onZoomIn = { playerViewModel.zoomIn() },
             onZoomOut = { playerViewModel.zoomOut() },
             onEnterPip = onEnterPip,
