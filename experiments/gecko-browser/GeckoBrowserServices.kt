@@ -108,10 +108,8 @@ internal class GeckoBrowserServices(
                 requestPopupReview = ::requestPopupReview,
                 onExternalResponse = { tabId, offer ->
                 val successfulResponse = offer.statusCode in 200..299
-                // Up to 3 downloads run together, more are queued; one choice sheet is open at once.
-                if (!successfulResponse) { runCatching { offer.close() }; downloadNotice = "The website did not provide the file. Please try again." }
-                else if (!downloadRuntime.offer(offer, recordInHistory = shouldRecordDownload(tabId)))
-                    downloadNotice = "Choose Download or Cancel for the open download first, then try again."
+                if (!downloadRuntime.offer(offer, recordInHistory = shouldRecordDownload(tabId))) downloadNotice = if (successfulResponse)
+                    "Choose Download or Cancel for the open download first, then try again." else "The website did not provide the file. Please try again."
             })
             clearData = createGeckoClearDataController(appContext, coordinator, worker, secureRouting::clearPrivateRouting)
         } catch (error: Exception) {
