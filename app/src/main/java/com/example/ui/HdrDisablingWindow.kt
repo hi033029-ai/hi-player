@@ -129,6 +129,7 @@ fun HdrDisablingWindow(
             usePlatformDefaultWidth = false,
         ),
     ) {
+        KeepPlayerPictureBehindDialog()
         HdrDisablingContent(onFinished = onFinished)
     }
 }

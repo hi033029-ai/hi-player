@@ -258,12 +258,18 @@ fun PlayerScreen(
         }
     }
 
+    // A new pipeline surface reports its output again.
+    LaunchedEffect(gradedPipeline, pipelineWantsHdr, activePlayer) { pipelineOutputKnown = false }
     LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled,
-        gradedPipeline, pipelineOutputHdr) {
+        gradedPipeline, pipelineOutputHdr, pipelineOutputKnown, pipelineWantsHdr) {
         hdrColorModeManager?.update(
             // The pipeline's SDR output must not sit in an HDR window: the screen
             // would dim it. Its PQ output keeps the HDR window like direct output.
-            hdr = !usingVlc && isHdrContent && (!gradedPipeline || pipelineOutputHdr),
+            // Until the pipeline reports, use what it was asked for: it either
+            // delivers PQ or fails back to direct HDR. Waiting for the report
+            // dropped the screen out of HDR for a few frames (flicker, darker).
+            hdr = !usingVlc && isHdrContent && (!gradedPipeline ||
+                (if (pipelineOutputKnown) pipelineOutputHdr else pipelineWantsHdr)),
             wideGamut = !usingVlc && colorMetadataKnown && wideColorGamutEnabled,
         )
     }
