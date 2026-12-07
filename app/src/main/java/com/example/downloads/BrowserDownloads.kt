@@ -454,7 +454,7 @@ internal object BrowserDownloads {
 
     private fun scheduleLocked(context: Context) {
         _downloads.value.filter { it.status == BrowserDownloadStatus.QUEUED && !jobs.containsKey(it.id) }
-            .take((2 - jobs.size).coerceAtLeast(0)).forEach { entry ->
+            .take((3 - jobs.size).coerceAtLeast(0)).forEach { entry ->
                 val transfer = HttpDownloadTransfer()
                 transfers[entry.id] = transfer
                 replaceLocked(entry.copy(status = BrowserDownloadStatus.RUNNING))

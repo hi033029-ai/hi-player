@@ -76,6 +76,13 @@ internal object GeckoDownloadRuntime {
         /** The download the browser shows: its choice sheet, or how a private one ended. */
         val controller: GeckoDownloadController get() = (shown ?: freeSlot().also { shown = it }).controller
         val isTransferring: Boolean get() = slots.any { it.controller.state is GeckoDownloadState.Active }
+        // Downloads running now: transfers plus stopped ones being asked for again.
+        private val runningCount: Int get() =
+            slots.count { it.activeHistoryId.get() != null || it.controller.state is GeckoDownloadState.Active } + fetching.size
+        /** At most MAX_RUNNING downloads run at once; more wait or are refused. */
+        val isFull: Boolean get() = runningCount >= MAX_RUNNING
+        // Resumed downloads waiting for a free place, oldest first (main thread only).
+        private val waiting = ArrayDeque<Long>()
 
         init { shown = freeSlot() }
 
@@ -85,7 +92,7 @@ internal object GeckoDownloadRuntime {
          */
         @MainThread
         fun offer(source: GeckoDownloadSource, recordInHistory: Boolean): Boolean {
-            if (isReleased || slots.any { it.controller.state is GeckoDownloadState.Offer }) {
+            if (isReleased || isFull || slots.any { it.controller.state is GeckoDownloadState.Offer }) {
                 runCatching { source.close() }
                 return false
             }
@@ -204,6 +211,7 @@ internal object GeckoDownloadRuntime {
                     }
                     // A private download's result is shown unless another download's choice is open.
                     if (!state.inHistory && shown?.controller?.state !is GeckoDownloadState.Offer) shown = slot
+                    main.post { startWaiting() }
                     if (clientCount == 0) main.post { GeckoDownloadRuntime.dispose(this) }
                 }
                 GeckoDownloadState.Idle -> {
@@ -212,6 +220,7 @@ internal object GeckoDownloadRuntime {
                             id, BrowserDownloadStatus.CANCELLED, "Browser closed before download finished.",
                         )
                     }
+                    main.post { startWaiting() }
                     if (clientCount == 0) main.post { GeckoDownloadRuntime.dispose(this) }
                 }
                 is GeckoDownloadState.Offer -> Unit
@@ -247,6 +256,7 @@ internal object GeckoDownloadRuntime {
         /** Marks the row stopped and gives it a Resume control (Downloads row and notification). */
         @MainThread
         private fun offerResume(id: Long, point: GeckoDownloadResume, message: String) {
+            waiting.remove(id)
             pendingReconnects.remove(id)?.let(main::removeCallbacks)
             fetching -= id
             resumePoints[id] = point
@@ -290,6 +300,8 @@ internal object GeckoDownloadRuntime {
         private fun continueDownload(id: Long, automatic: Boolean) {
             if (isReleased || id in fetching) return
             val point = resumePoints[id] ?: return
+            if (isFull) { queueResume(id, point); return }
+            waiting.remove(id)
             fetching += id
             BrowserDownloads.reconnectGeckoTransfer(appContext, id)
             val partial = point.partial
@@ -346,7 +358,13 @@ internal object GeckoDownloadRuntime {
             if (response == null) { unreachable(id, point, automatic); return }
             fetching -= id
             val source = GeckoDownloadOffer(response)
-            // Continues beside any other downloads, on a slot of its own.
+            if (isFull) {
+                // Another download took the last place meanwhile: ask again when one finishes.
+                runCatching { source.close() }
+                queueResume(id, point)
+                return
+            }
+            // Continues beside the other downloads, on a slot of its own.
             val slot = freeSlot()
             slot.activeHistoryId.set(id)
             if (slot.controller.resumeTransfer(point, kept, source, allowRestart = !automatic)) {
@@ -368,9 +386,28 @@ internal object GeckoDownloadRuntime {
             }
         }
 
+        /** All places are taken: the row waits (not failed) and continues when a download ends. */
+        @MainThread
+        private fun queueResume(id: Long, point: GeckoDownloadResume) {
+            resumePoints[id] = point
+            if (id !in waiting) waiting.addLast(id)
+            BrowserDownloads.reconnectGeckoTransfer(appContext, id, "Waiting · $MAX_RUNNING downloads are running")
+            control(id, pause = { if (waiting.remove(id)) offerResume(id, point, "Paused. Tap ${verb(point)} to continue.") })
+        }
+
+        /** A place freed up: continue the oldest waiting downloads. */
+        @MainThread
+        private fun startWaiting() {
+            while (!isReleased && !isFull) {
+                val id = waiting.removeFirstOrNull() ?: return
+                if (resumePoints[id] != null) continueDownload(id, automatic = false)
+            }
+        }
+
         /** Cancel or Remove on a stopped row: delete the kept part. */
         @MainThread
         private fun discard(id: Long) {
+            waiting.remove(id)
             pendingReconnects.remove(id)?.let(main::removeCallbacks)
             fetching -= id
             forgetTries(id)
@@ -394,6 +431,8 @@ internal object GeckoDownloadRuntime {
         }
 
         private companion object {
+            /** Downloads that run at the same time. */
+            const val MAX_RUNNING = 3
             // Waits before each automatic reconnect after a drop, in a row.
             val AUTO_DELAYS_MS = longArrayOf(3_000, 10_000, 30_000, 60_000, 120_000)
             // This much received since the previous stop starts the count again.
