@@ -827,7 +827,7 @@ class HiPlayerEngine(
         videoEffectsInitialized = false
         release(forReplacement = true)
 
-        val renderersFactory = DefaultRenderersFactory(context).apply {
+        val renderersFactory = HdrAwareRenderersFactory(context).apply {
             // Prefer bundled extension renderers when a hardware decoder claims
             // support but cannot actually decode a track (notably DTS/DTS-HD via
             // FFmpeg). The FFmpeg extension is audio-only; HEVC HDR remains on

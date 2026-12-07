@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.animation.core.Animatable
+import com.example.player.findActivity
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -124,7 +125,29 @@ fun HdrEnablingWindow(
             usePlatformDefaultWidth = false,
         ),
     ) {
+        KeepPlayerPictureBehindDialog()
         HdrEnablingContent(presetName, onFinished)
+    }
+}
+
+/**
+ * A Compose Dialog is a separate window with the platform's dim-behind and the
+ * default (SDR) colour mode. Over HDR video that dims the picture and can drop
+ * the display out of HDR while the player rebuilds, then jump back when the
+ * dialog closes. The content draws its own scrim, so keep only that.
+ */
+@Composable
+internal fun KeepPlayerPictureBehindDialog() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val dialogWindow = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            ?: return@SideEffect
+        dialogWindow.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        dialogWindow.setDimAmount(0f)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val playerMode = runCatching { view.context.findActivity().window.colorMode }.getOrNull()
+            if (playerMode != null && dialogWindow.colorMode != playerMode) dialogWindow.colorMode = playerMode
+        }
     }
 }
 
