@@ -29,6 +29,20 @@ object NotificationCards {
         val state: State,
         /** Optional second line in the expanded card, e.g. the queue. */
         val extra: String? = null,
+        /** Short transfer speed, e.g. "3.4 MB/s", drawn inside the badge under the percent. */
+        val speed: String? = null,
+        /** One row per file in the expanded card when several download at once. */
+        val items: List<Item> = emptyList(),
+    )
+
+    /** A single file shown as its own row inside the expanded card. */
+    data class Item(
+        val name: String,
+        val detail: String,
+        /** 0..100, or null when the total is unknown. */
+        val percent: Int?,
+        val speed: String? = null,
+        val state: State = State.ACTIVE,
     )
 
     /**
@@ -65,21 +79,49 @@ object NotificationCards {
             views.setTextColor(R.id.card_title, colors.text)
             views.setTextColor(R.id.card_detail, colors.textSecondary)
         }
-        val badgeSize = ((if (small) 36 else 48) * density).toInt().coerceAtLeast(24)
+        val badgeSize = ((if (small) 40 else 56) * density).toInt().coerceAtLeast(24)
         views.setImageViewBitmap(R.id.card_badge, badge(colors, card, badgeSize))
         val barWidth = (context.resources.displayMetrics.widthPixels * 0.72f).toInt().coerceIn(200, 1600)
         val barHeight = ((if (small) 4 else 6) * density).toInt().coerceAtLeast(3)
+        val systemDark = (context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val showRows = !small && card.items.isNotEmpty()
         // A failed card shows where it stopped when that's known; an unknown point gets no
-        // striped bar, which would look like a download still running.
-        if (card.state == State.DONE || (card.state == State.FAILED && card.percent == null)) {
+        // striped bar, which would look like a download still running. With per-file rows,
+        // each row has its own bar and the card-wide one is hidden.
+        if (showRows || card.state == State.DONE || (card.state == State.FAILED && card.percent == null)) {
             views.setViewVisibility(R.id.card_progress, View.GONE)
         } else {
             views.setViewVisibility(R.id.card_progress, View.VISIBLE)
-            val systemDark = (context.resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
             views.setImageViewBitmap(R.id.card_progress, bar(colors, card, barWidth, barHeight, colorized, systemDark))
         }
         if (!small) {
+            views.removeAllViews(R.id.card_items)
+            if (showRows) {
+                // The rows carry each file's own name, speed and progress; the summary
+                // header row would only repeat them.
+                views.setViewVisibility(R.id.card_header, View.GONE)
+                views.setViewVisibility(R.id.card_items, View.VISIBLE)
+                val rowBadge = (44 * density).toInt().coerceAtLeast(24)
+                val rowBarWidth = (context.resources.displayMetrics.widthPixels * 0.6f).toInt().coerceIn(160, 1400)
+                val rowBarHeight = (4 * density).toInt().coerceAtLeast(3)
+                card.items.forEach { item ->
+                    val itemCard = Card(item.name, item.detail, item.percent, item.state, speed = item.speed)
+                    val row = RemoteViews(context.packageName, R.layout.notification_card_row)
+                    row.setTextViewText(R.id.row_title, item.name)
+                    row.setTextViewText(R.id.row_detail, item.detail)
+                    if (colorized) {
+                        row.setTextColor(R.id.row_title, colors.text)
+                        row.setTextColor(R.id.row_detail, colors.textSecondary)
+                    }
+                    row.setImageViewBitmap(R.id.row_badge, badge(colors, itemCard, rowBadge))
+                    row.setImageViewBitmap(R.id.row_progress, bar(colors, itemCard, rowBarWidth, rowBarHeight, colorized, systemDark))
+                    views.addView(R.id.card_items, row)
+                }
+            } else {
+                views.setViewVisibility(R.id.card_header, View.VISIBLE)
+                views.setViewVisibility(R.id.card_items, View.GONE)
+            }
             val extra = card.extra
             if (extra.isNullOrBlank()) views.setViewVisibility(R.id.card_extra, View.GONE)
             else {
@@ -91,7 +133,10 @@ object NotificationCards {
         return views
     }
 
-    /** Rounded tile in the theme accent with the percent, or an icon for the state. */
+    /**
+     * Rounded tile in the theme accent with the percent (and the speed under it when
+     * known), or an icon for the state.
+     */
     private fun badge(colors: NotificationTheme.Colors, card: Card, size: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -101,7 +146,48 @@ object NotificationCards {
         canvas.drawRoundRect(RectF(0f, 0f, s, s), s * 0.28f, s * 0.28f, paint)
         val ink = colors.onAccent
         val percent = card.percent
+        val speed = card.speed?.takeIf { it.isNotBlank() && card.state == State.ACTIVE }
         when {
+            card.state == State.ACTIVE && speed != null -> {
+                // Ring (progress when known) with the percent or a small arrow on top and
+                // the speed under it, both inside the ring.
+                val stroke = s * 0.06f
+                val inset = s * 0.08f
+                val ring = RectF(inset, inset, s - inset, s - inset)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = stroke
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.color = withAlpha(ink, 0.28f)
+                canvas.drawOval(ring, paint)
+                if (percent != null) {
+                    paint.color = ink
+                    canvas.drawArc(ring, -90f, 360f * percent.coerceIn(0, 100) / 100f, false, paint)
+                }
+                paint.style = Paint.Style.FILL
+                paint.color = ink
+                paint.textAlign = Paint.Align.CENTER
+                paint.isFakeBoldText = true
+                val inner = s - 2f * (inset + stroke) - s * 0.06f
+                if (percent != null) {
+                    paint.textSize = s * 0.22f
+                    fitText(paint, "$percent%", inner)
+                    canvas.drawText("$percent%", s / 2f, s * 0.49f, paint)
+                } else {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = s * 0.06f
+                    paint.strokeCap = Paint.Cap.ROUND
+                    paint.strokeJoin = Paint.Join.ROUND
+                    canvas.drawLine(s / 2f, s * 0.27f, s / 2f, s * 0.45f, paint)
+                    canvas.drawPath(Path().apply {
+                        moveTo(s * 0.42f, s * 0.38f); lineTo(s / 2f, s * 0.46f); lineTo(s * 0.58f, s * 0.38f)
+                    }, paint)
+                    paint.style = Paint.Style.FILL
+                }
+                paint.isFakeBoldText = false
+                paint.textSize = s * 0.15f
+                fitText(paint, speed, inner)
+                canvas.drawText(speed, s / 2f, s * 0.66f, paint)
+            }
             card.state == State.ACTIVE && percent != null -> {
                 // Ring track + arc, percent in the middle.
                 val stroke = s * 0.075f
@@ -153,6 +239,11 @@ object NotificationCards {
             }
         }
         return bitmap
+    }
+
+    /** Shrinks [paint]'s text size until [text] fits in [width]. */
+    private fun fitText(paint: Paint, text: String, width: Float) {
+        while (paint.textSize > 6f && paint.measureText(text) > width) paint.textSize *= 0.92f
     }
 
     private fun drawArrow(canvas: Canvas, s: Float, ink: Int, paint: Paint) {

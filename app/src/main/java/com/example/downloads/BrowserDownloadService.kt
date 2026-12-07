@@ -146,20 +146,25 @@ class BrowserDownloadService : Service() {
                             // A row waiting to reconnect says so instead of showing 0 B/s.
                             single != null -> com.example.notifications.NotificationCards.Card(single.fileName, (single.error?.let {
                                 listOfNotNull(percent?.let { p -> "$p%" }, it)
-                            } ?: listOfNotNull(
-                                percent?.let { "$it%" },
-                                if (single.totalBytes > 0) "${formatSize(single.downloadedBytes)} of ${formatSize(single.totalBytes)}"
-                                else formatSize(single.downloadedBytes),
-                                "${formatSpeed(bytes)}/s",
-                            )).joinToString(" · "), percent, com.example.notifications.NotificationCards.State.ACTIVE,
-                                extra = if (queued > 0) "$queued more in the queue" else null)
-                            else -> com.example.notifications.NotificationCards.Card("${running.size} downloads", "${formatSpeed(bytes)}/s", null, com.example.notifications.NotificationCards.State.ACTIVE,
-                                extra = listOfNotNull(running.take(2).joinToString { it.fileName },
-                                    if (queued > 0) "$queued queued" else null).joinToString(" · "))
+                            } ?: sizeLine(single)), percent, com.example.notifications.NotificationCards.State.ACTIVE,
+                                extra = if (queued > 0) "$queued more in the queue" else null,
+                                // Speed is shown once, inside the badge.
+                                speed = if (single.error == null) badgeSpeed(single.speedBytesPerSecond) else null)
+                            // Several at once: one card, one row per file with its own name, speed and progress.
+                            else -> com.example.notifications.NotificationCards.Card("${running.size} downloads",
+                                running.joinToString { it.fileName }, null, com.example.notifications.NotificationCards.State.ACTIVE,
+                                extra = if (queued > 0) "$queued more in the queue" else null,
+                                speed = badgeSpeed(bytes),
+                                items = running.map { item ->
+                                    val itemPercent = if (item.totalBytes > 0)
+                                        ((item.downloadedBytes.toDouble() / item.totalBytes) * 100).toInt().coerceIn(0, 100) else null
+                                    com.example.notifications.NotificationCards.Item(item.fileName, item.error ?: sizeLine(item),
+                                        itemPercent, if (item.error == null) badgeSpeed(item.speedBytesPerSecond) else null)
+                                })
                         }
                         // The themed card draws the only progress bar: a system bar as well showed
                         // two stacked bars on some phones (HyperOS).
-                        val builder = notification(text, true, controlId = single?.id, card = card).setSubText("${formatSpeed(bytes)}/s • HiBrowser engine")
+                        val builder = notification(text, true, controlId = single?.id, card = card)
                         runCatching { notifications.notify(NOTIFICATION_ID, builder.build()) }
                         lastForegroundText = text
                     }
@@ -261,10 +266,15 @@ class BrowserDownloadService : Service() {
             bytes >= 1024 -> "%.0f KB".format(bytes / 1024.0)
             else -> "$bytes B"
         }
-        private fun formatSpeed(bytes: Long) = when {
-            bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1048576.0)
-            bytes >= 1024 -> "%.0f KB".format(bytes / 1024.0)
-            else -> "$bytes B"
+        private fun sizeLine(item: BrowserDownload) =
+            if (item.totalBytes > 0) "${formatSize(item.downloadedBytes)} of ${formatSize(item.totalBytes)}"
+            else formatSize(item.downloadedBytes)
+        /** Compact speed that fits inside the notification badge. */
+        private fun badgeSpeed(bytes: Long) = when {
+            bytes >= 10L * 1024 * 1024 -> "%.0f MB/s".format(bytes / 1048576.0)
+            bytes >= 1024 * 1024 -> "%.1f MB/s".format(bytes / 1048576.0)
+            bytes >= 1024 -> "%.0f KB/s".format(bytes / 1024.0)
+            else -> "$bytes B/s"
         }
     }
 }

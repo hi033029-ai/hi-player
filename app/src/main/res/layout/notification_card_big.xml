@@ -9,6 +9,7 @@
     android:paddingBottom="4dp">
 
     <LinearLayout
+        android:id="@+id/card_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -16,8 +17,8 @@
 
         <ImageView
             android:id="@+id/card_badge"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
             android:contentDescription="@null"
             android:scaleType="fitCenter" />
 
@@ -56,6 +57,14 @@
         android:layout_marginTop="12dp"
         android:contentDescription="@null"
         android:scaleType="fitXY" />
+
+    <!-- One row per file when several download at once; filled in code. -->
+    <LinearLayout
+        android:id="@+id/card_items"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/card_extra"
