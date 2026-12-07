@@ -67,6 +67,10 @@ internal class GeckoDownloadController(
     var onStateChanged: ((GeckoDownloadState) -> Unit)? = null
     var onTransferStarted: ((() -> Unit) -> AutoCloseable)? = null
     var wrapDestination: ((GeckoDownloadDestination) -> GeckoDownloadDestination)? = null
+    /** False while the download limit is reached: an approved recorded download is queued instead. */
+    var canStart: () -> Boolean = { true }
+    /** Receives a queued download, to be asked for again (like Retry) when a place frees up. */
+    var onQueued: ((GeckoDownloadResume) -> Unit)? = null
     private val activeLease = AtomicReference<AutoCloseable?>(null)
     private var offer: GeckoDownloadSource? = null
     private var cancellation: GeckoDownloadCancellation? = null
@@ -92,6 +96,15 @@ internal class GeckoDownloadController(
         // A recorded download keeps its address in memory, so Resume can ask for it again.
         val job = Job(name, location, pending.length, source.mimeType, pending.recordInHistory,
             source.responseUrl?.takeIf { pending.recordInHistory && isWebAddress(it) }, source.resumeValidator, destinationOverride)
+        val queue = onQueued
+        val queued = job.retry(null)
+        if (queue != null && queued != null && !canStart()) {
+            // The website's answer can't wait open: ask for the file again when it's this one's turn.
+            runCatching { source.close() }
+            publishState(GeckoDownloadState.Idle)
+            queue(queued)
+            return
+        }
         val input = try { source.takeBody() } catch (_: Exception) { null }
         runCatching { source.close() }
         if (input == null) { publishState(job.finished(GeckoDownloadOutcome.Failed, null, job.retry(null))); return }

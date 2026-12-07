@@ -120,7 +120,8 @@ internal fun GeckoDownloadUi(controller: GeckoDownloadController, onPlay: ((Stri
                         val name = DownloadFileResolver.safeName(fileName)
                         val target = tree?.let { uri -> { GeckoDocumentTreeDestination(context, uri, name, state.mimeType) } }
                         controller.approve(name, if (tree == null) "Downloads" else "selected folder", target)
-                        if (state.recordInHistory && controller.state is GeckoDownloadState.Active) onOpenDownloads()
+                        // Started or queued: either way it's in Downloads now.
+                        if (state.recordInHistory && (controller.state is GeckoDownloadState.Active || controller.state is GeckoDownloadState.Idle)) onOpenDownloads()
                     }
                 }) { Icon(Icons.Default.Download, null, tint = palette.primary); Text("Download", color = palette.primary) }
                 TextButton(onClick = controller::reject, modifier = Modifier.fillMaxWidth().testTag("gecko-download-cancel")) { Text("Cancel", color = palette.textSecondary) }

@@ -92,7 +92,7 @@ internal object GeckoDownloadRuntime {
          */
         @MainThread
         fun offer(source: GeckoDownloadSource, recordInHistory: Boolean): Boolean {
-            if (isReleased || isFull || slots.any { it.controller.state is GeckoDownloadState.Offer }) {
+            if (isReleased || slots.any { it.controller.state is GeckoDownloadState.Offer }) {
                 runCatching { source.close() }
                 return false
             }
@@ -143,6 +143,11 @@ internal object GeckoDownloadRuntime {
 
             init {
                 controller.onStateChanged = { state -> onStateChanged(this, state) }
+                controller.canStart = { !isFull }
+                controller.onQueued = { point ->
+                    val id = BrowserDownloads.beginGeckoTransfer(appContext, point.name, point.mimeType, point.length, point.location)
+                    queueResume(id, point)
+                }
                 controller.wrapDestination = { target ->
                     val id = activeHistoryId.get()
                     val row = BrowserDownloads.downloads.value.firstOrNull { it.id == id }
@@ -386,12 +391,12 @@ internal object GeckoDownloadRuntime {
             }
         }
 
-        /** All places are taken: the row waits (not failed) and continues when a download ends. */
+        /** All places are taken: the row is queued (not failed) and starts when a download ends. */
         @MainThread
         private fun queueResume(id: Long, point: GeckoDownloadResume) {
             resumePoints[id] = point
             if (id !in waiting) waiting.addLast(id)
-            BrowserDownloads.reconnectGeckoTransfer(appContext, id, "Waiting · $MAX_RUNNING downloads are running")
+            BrowserDownloads.reconnectGeckoTransfer(appContext, id, "Queued · starts when a download finishes")
             control(id, pause = { if (waiting.remove(id)) offerResume(id, point, "Paused. Tap ${verb(point)} to continue.") })
         }
 
