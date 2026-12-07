@@ -7,6 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import androidx.annotation.MainThread
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.example.downloads.BrowserDownloadStatus
 import com.example.downloads.BrowserDownloads
 import com.example.downloads.ExternalBrowserDownloadControl
@@ -34,18 +37,15 @@ internal object GeckoDownloadRuntime {
     fun detach(runtime: Runtime) {
         runtime.removeClient()
         if (runtime.clientCount == 0) {
-            when (val state = runtime.controller.state) {
-                is GeckoDownloadState.Active -> if (!state.recordInHistory) runtime.controller.cancel()
-                else Unit // Keep recorded transfers alive for notification controls.
-                is GeckoDownloadState.Offer -> runtime.controller.reject()
-                else -> dispose(runtime)
-            }
+            // Keep recorded transfers alive for notification controls; private ones end with the browser.
+            runtime.releaseUnattended()
+            dispose(runtime)
         }
     }
 
     @MainThread
     private fun dispose(runtime: Runtime) = synchronized(this) {
-        if (runtime.clientCount != 0 || runtime.isReleased || runtime.controller.state is GeckoDownloadState.Active ||
+        if (runtime.clientCount != 0 || runtime.isReleased || runtime.isTransferring ||
             runtime.hasResumable) return@synchronized
         runtime.shutdown()
         if (current === runtime) current = null
@@ -54,9 +54,12 @@ internal object GeckoDownloadRuntime {
     internal class Runtime(context: Context) {
         private val appContext = context.applicationContext
         private val main = Handler(Looper.getMainLooper())
+        // Short file checks for Resume. Each transfer copies on its own slot's thread.
         private val worker = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "gecko-download").apply { isDaemon = true } }
-        private var privateTransferPaused = false
-        private val activeHistoryId = AtomicReference<Long?>(null)
+        // One slot per download running at the same time (main thread only). A finished slot is reused.
+        private val slots = ArrayList<Slot>()
+        // The slot whose choice sheet or result the browser shows.
+        private var shown by mutableStateOf<Slot?>(null)
         // Stopped downloads that can continue, by Downloads row (main thread only, memory only).
         private val resumePoints = HashMap<Long, GeckoDownloadResume>()
         private val resumeControls = HashMap<Long, AutoCloseable>()
@@ -70,10 +73,47 @@ internal object GeckoDownloadRuntime {
             private set
         @Volatile var isReleased: Boolean = false
             private set
-        val controller: GeckoDownloadController
+        /** The download the browser shows: its choice sheet, or how a private one ended. */
+        val controller: GeckoDownloadController get() = (shown ?: freeSlot().also { shown = it }).controller
+        val isTransferring: Boolean get() = slots.any { it.controller.state is GeckoDownloadState.Active }
 
-        init {
-            controller = GeckoDownloadController(worker, { action -> main.post(action) }, onPublished = { target, fallback, mime, bytes, location ->
+        init { shown = freeSlot() }
+
+        /**
+         * Offers a new download from the website. Any number can download at the same time;
+         * only one choice sheet is open at once.
+         */
+        @MainThread
+        fun offer(source: GeckoDownloadSource, recordInHistory: Boolean): Boolean {
+            if (isReleased || slots.any { it.controller.state is GeckoDownloadState.Offer }) {
+                runCatching { source.close() }
+                return false
+            }
+            val slot = freeSlot()
+            shown = slot
+            return slot.controller.offer(source, recordInHistory)
+        }
+
+        /** The browser closed: end private transfers and open choice sheets. */
+        @MainThread
+        fun releaseUnattended() {
+            slots.toList().forEach { slot ->
+                when (val state = slot.controller.state) {
+                    is GeckoDownloadState.Active -> if (!state.recordInHistory) slot.controller.cancel()
+                    is GeckoDownloadState.Offer -> slot.controller.reject()
+                    else -> Unit
+                }
+            }
+        }
+
+        @MainThread
+        private fun freeSlot(): Slot = slots.firstOrNull { it.isFree } ?: Slot().also { slots += it }
+
+        private inner class Slot {
+            val activeHistoryId = AtomicReference<Long?>(null)
+            var privateTransferPaused = false
+            val transferWorker = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "gecko-download").apply { isDaemon = true } }
+            val controller: GeckoDownloadController = GeckoDownloadController(transferWorker, { action -> main.post(action) }, onPublished = { target, fallback, mime, bytes, location ->
                 val uri = target.publishedUri
                 if (uri == null) false else {
                     val name = runCatching {
@@ -87,28 +127,37 @@ internal object GeckoDownloadRuntime {
                 check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                 GeckoMediaStoreDestination(appContext, name, mime)
             }
-            controller.onStateChanged = ::onStateChanged
-            controller.wrapDestination = { target ->
-                val id = activeHistoryId.get()
-                val row = BrowserDownloads.downloads.value.firstOrNull { it.id == id }
-                if (row?.isVideo == true) GrowingGeckoDestination(target, BrowserDownloads.geckoTransferPart(appContext, row.id))
-                else target
+            /** Free: no transfer, no open choice and no private result still on screen. */
+            val isFree: Boolean get() = activeHistoryId.get() == null && when (val state = controller.state) {
+                GeckoDownloadState.Idle -> true
+                is GeckoDownloadState.Finished -> state.inHistory || shown !== this
+                else -> false
             }
-            controller.onTransferStarted = { cancelTransfer ->
-                val id = activeHistoryId.get()
-                if (id == null) GeckoTransferForegroundService.acquire(
-                    appContext, cancelTransfer, controller::pause, controller::resume,
-                    isPaused = { (controller.state as? GeckoDownloadState.Active)?.paused == true },
-                )
-                else BrowserDownloads.registerExternalTransfer(
-                    appContext,
-                    id,
-                    ExternalBrowserDownloadControl(
-                        pause = { main.post { controller.pause() } },
-                        resume = { main.post { controller.resume() } },
-                        cancel = { main.post { cancelTransfer() } },
-                    ),
-                )
+
+            init {
+                controller.onStateChanged = { state -> onStateChanged(this, state) }
+                controller.wrapDestination = { target ->
+                    val id = activeHistoryId.get()
+                    val row = BrowserDownloads.downloads.value.firstOrNull { it.id == id }
+                    if (row?.isVideo == true) GrowingGeckoDestination(target, BrowserDownloads.geckoTransferPart(appContext, row.id))
+                    else target
+                }
+                controller.onTransferStarted = { cancelTransfer ->
+                    val id = activeHistoryId.get()
+                    if (id == null) GeckoTransferForegroundService.acquire(
+                        appContext, cancelTransfer, controller::pause, controller::resume,
+                        isPaused = { (controller.state as? GeckoDownloadState.Active)?.paused == true },
+                    )
+                    else BrowserDownloads.registerExternalTransfer(
+                        appContext,
+                        id,
+                        ExternalBrowserDownloadControl(
+                            pause = { main.post { controller.pause() } },
+                            resume = { main.post { controller.resume() } },
+                            cancel = { main.post { cancelTransfer() } },
+                        ),
+                    )
+                }
             }
         }
 
@@ -118,8 +167,9 @@ internal object GeckoDownloadRuntime {
         @MainThread
         fun removeClient() { if (clientCount > 0) clientCount-- }
 
-        private fun onStateChanged(state: GeckoDownloadState) {
+        private fun onStateChanged(slot: Slot, state: GeckoDownloadState) {
             if (isReleased) return
+            val activeHistoryId = slot.activeHistoryId
             when (state) {
                 is GeckoDownloadState.Active -> if (state.recordInHistory) {
                     val id = activeHistoryId.get() ?: synchronized(activeHistoryId) {
@@ -131,8 +181,8 @@ internal object GeckoDownloadRuntime {
                     else BrowserDownloads.updateGeckoTransfer(
                         id, state.name, state.mimeType, state.bytes, state.length, state.speedBytesPerSecond,
                     )
-                } else if (state.paused != privateTransferPaused) {
-                    privateTransferPaused = state.paused
+                } else if (state.paused != slot.privateTransferPaused) {
+                    slot.privateTransferPaused = state.paused
                     GeckoTransferForegroundService.refresh(appContext)
                 }
                 is GeckoDownloadState.Finished -> {
@@ -152,6 +202,8 @@ internal object GeckoDownloadRuntime {
                             )
                         }
                     }
+                    // A private download's result is shown unless another download's choice is open.
+                    if (!state.inHistory && shown?.controller?.state !is GeckoDownloadState.Offer) shown = slot
                     if (clientCount == 0) main.post { GeckoDownloadRuntime.dispose(this) }
                 }
                 GeckoDownloadState.Idle -> {
@@ -225,13 +277,8 @@ internal object GeckoDownloadRuntime {
 
         private fun verb(point: GeckoDownloadResume) = if (point.partial != null) "Resume" else "Retry"
 
-        private fun busyMessage(point: GeckoDownloadResume) = "Another download is running. Tap ${verb(point)} when it finishes."
-
         private fun noConnection(point: GeckoDownloadResume) =
             "Couldn't reach the website. Check your connection and tap ${verb(point)}."
-
-        private fun busy() = activeHistoryId.get() != null ||
-            controller.state is GeckoDownloadState.Active || controller.state is GeckoDownloadState.Offer
 
         private fun forgetTries(id: Long) {
             autoTries.remove(id)
@@ -243,7 +290,6 @@ internal object GeckoDownloadRuntime {
         private fun continueDownload(id: Long, automatic: Boolean) {
             if (isReleased || id in fetching) return
             val point = resumePoints[id] ?: return
-            if (busy()) { offerResume(id, point, busyMessage(point)); return }
             fetching += id
             BrowserDownloads.reconnectGeckoTransfer(appContext, id)
             val partial = point.partial
@@ -300,23 +346,19 @@ internal object GeckoDownloadRuntime {
             if (response == null) { unreachable(id, point, automatic); return }
             fetching -= id
             val source = GeckoDownloadOffer(response)
-            if (busy()) {
-                runCatching { source.close() }
-                offerResume(id, point, busyMessage(point))
-                return
-            }
-            activeHistoryId.set(id)
-            if (controller.resumeTransfer(point, kept, source, allowRestart = !automatic)) {
+            // Continues beside any other downloads, on a slot of its own.
+            val slot = freeSlot()
+            slot.activeHistoryId.set(id)
+            if (slot.controller.resumeTransfer(point, kept, source, allowRestart = !automatic)) {
                 // The transfer registers its own controls; this row's resume state is done.
                 resumePoints.remove(id)
                 resumeControls.remove(id)?.close()
                 return
             }
-            activeHistoryId.compareAndSet(id, null)
+            slot.activeHistoryId.compareAndSet(id, null)
             val fullFile = source.statusCode == 200 &&
                 com.example.downloads.DownloadFileResolver.normalizeMime(source.mimeType) != "text/html"
             when {
-                busy() -> offerResume(id, point, busyMessage(point))
                 automatic && fullFile -> {
                     // The site only sends the whole file: keep nothing, let the user choose to start over.
                     point.partial?.let { part -> runCatching { worker.execute { runCatching { part.abort() } } } }
@@ -344,7 +386,10 @@ internal object GeckoDownloadRuntime {
         fun shutdown() {
             if (isReleased) return
             isReleased = true
-            controller.close()
+            slots.forEach { slot ->
+                slot.controller.close()
+                slot.transferWorker.shutdown()
+            }
             worker.shutdown()
         }
 
