@@ -195,13 +195,14 @@ fun ControlsOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
+                        // Thin shade only behind the top bar and the bottom buttons. A shade over
+                        // a third of the picture made the whole video visibly darken on every tap.
                         Brush.verticalGradient(
-                            colors = listOf(
-                                chrome.scrim.copy(alpha = 0.6f),
-                                chrome.scrim.copy(alpha = 0.063f),
-                                chrome.scrim.copy(alpha = 0.031f),
-                                chrome.scrim.copy(alpha = 0.72f)
-                            )
+                            0f to chrome.scrim.copy(alpha = 0.4f),
+                            0.16f to Color.Transparent,
+                            0.5f to Color.Transparent,
+                            0.75f to chrome.scrim.copy(alpha = 0.2f),
+                            1f to chrome.scrim.copy(alpha = 0.5f),
                         )
                     )
             ) {
