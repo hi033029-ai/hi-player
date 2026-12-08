@@ -735,9 +735,10 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             GLES20.glUniform1f(at("uSdrCurve"), 0f)
             val pq = outputPq && color.isHdr
             GLES20.glUniform1f(at("uOutputPq"), if (pq) 1f else 0f)
-            // Full scale of a converted frame: as bright as the direct HDR picture on PQ output,
-            // the SDR picture as the screen would show it on SDR output.
-            val inputWhite = if (pq) CONVERTED_WHITE else REF_WHITE
+            // Full scale of a converted frame: SDR white at HDR reference white (ITU BT.2408,
+            // 203 nits) on PQ output too. The decoder already tone mapped the movie for SDR;
+            // stretching that copy brighter only greys its blacks.
+            val inputWhite = REF_WHITE
             GLES20.glUniform1f(at("uInputWhite"), inputWhite)
             // An SDR version keeps the source's primaries: Android's decoder tone mapping changes
             // only the transfer (MediaFormat.KEY_COLOR_TRANSFER_REQUEST), and a MediaTek phone's
@@ -840,13 +841,9 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private companion object {
         const val TAG = "HiOnePicture"
         const val REF_WHITE = 203f
-        /**
-         * Light (nits) at full scale of a decoder's SDR version of an HDR frame, decoded with the
-         * sRGB curve. Estimated from a MediaTek phone's screen recordings against the direct HDR
-         * picture: about 620 and 860 nits in two films. The BT.709 curve used before needed 215
-         * and 500 for the same films, and lifted dark scenes into a grey, washed-out picture.
-         */
-        const val CONVERTED_WHITE = 700f
+        // A decoder's SDR version of an HDR frame is shown with its white at REF_WHITE. An earlier
+        // 700 nits was estimated from screen recordings, which don't capture HDR as the screen
+        // shows it; on the phone it laid a milky white veil over the picture.
         const val PROBE_W = 64
         const val PROBE_H = 36
         const val PROBE_EVERY = 12
