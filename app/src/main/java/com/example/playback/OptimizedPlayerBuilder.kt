@@ -67,10 +67,10 @@ object OptimizedPlayerBuilder {
 
     /** Renderer factory that enables the bundled FFmpeg extension for formats such as DTS-HD. */
     private fun renderersFactory(context: Context): DefaultRenderersFactory {
-        return DefaultRenderersFactory(context).apply {
+        return HdrRequestingRenderersFactory(context).apply {
             // Prefer the bundled FFmpeg renderer when hardware claims support for
-            // a format such as DTS-HD but fails to decode it. No HDR-to-SDR codec
-            // transfer request is injected into HEVC playback.
+            // a format such as DTS-HD but fails to decode it. HDR video asks the
+            // decoder to keep its own HDR transfer (see HdrRequestingRenderersFactory).
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             setEnableDecoderFallback(true) // if hw codec init fails mid-stream, fall back gracefully
             setMediaCodecSelector(hardwarePreferredCodecSelector())
