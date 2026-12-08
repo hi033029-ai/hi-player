@@ -145,7 +145,7 @@ class BrowserDownloadService : Service() {
                                 "Saving to your device…", percent, com.example.notifications.NotificationCards.State.ACTIVE)
                             // A row waiting to reconnect says so instead of showing 0 B/s.
                             single != null -> com.example.notifications.NotificationCards.Card(single.fileName, (single.error?.let {
-                                listOfNotNull(percent?.let { p -> "$p%" }, it)
+                                listOfNotNull(percent?.let { p -> "$p%" }, it).joinToString(" · ")
                             } ?: sizeLine(single)), percent, com.example.notifications.NotificationCards.State.ACTIVE,
                                 extra = if (queued > 0) "$queued more in the queue" else null,
                                 // Speed is shown once, inside the badge.
