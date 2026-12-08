@@ -142,7 +142,6 @@ class MainActivity : FragmentActivity() {
     private val musicViewModel: MusicViewModel by viewModels()
     private val fileManagerViewModel: FileManagerViewModel by viewModels()
 
-    private var showLaunchIntro by mutableStateOf(false)
     private val _isInPipMode = mutableStateOf(false)
     // Android VIEW/SEND intents can arrive before Compose is created or while
     // the library is visible. Keep the URI in Activity-owned state so Compose
@@ -165,10 +164,6 @@ class MainActivity : FragmentActivity() {
         com.example.ui.screens.BrowserFilterUpdateWorker.schedule(applicationContext)
 
         handleIntent(intent)
-        val launchPrefs = getSharedPreferences("launch_intro", MODE_PRIVATE)
-        showLaunchIntro = !launchPrefs.getBoolean("shown", false) && savedInstanceState == null && intent.action == Intent.ACTION_MAIN &&
-            intent.hasCategory(Intent.CATEGORY_LAUNCHER)
-        if (showLaunchIntro) launchPrefs.edit().putBoolean("shown", true).apply()
 
         setContent {
             val settings by libraryViewModel.playerSettings.collectAsStateWithLifecycle()
@@ -214,18 +209,10 @@ class MainActivity : FragmentActivity() {
                 )) { mutableStateOf<AppScreen>(AppScreen.Main) }
                 var tabHistory by rememberSaveable { mutableStateOf(arrayListOf(NavTab.VIDEOS.name)) }
                 val currentTab = NavTab.valueOf(tabHistory.last())
-                var showBrowserEntry by remember { mutableStateOf(false) }
-                fun navigateTab(tab: NavTab, animateEntry: Boolean = true) {
-                    // The browser entry animation plays once per install; afterwards the
-                    // browser opens straight onto the saved tab.
-                    val entryPrefs = getSharedPreferences("launch_intro", MODE_PRIVATE)
-                    val firstBrowserEntry = !entryPrefs.getBoolean("browser_entry_shown", false)
-                    showBrowserEntry = animateEntry && firstBrowserEntry && tab == NavTab.BROWSER && currentTab != tab
-                    if (showBrowserEntry) entryPrefs.edit().putBoolean("browser_entry_shown", true).apply()
+                fun navigateTab(tab: NavTab) {
                     tabHistory = ArrayList(com.example.ui.navigation.TabHistory.open(tabHistory, tab.name))
                 }
                 fun backToPreviousTab() {
-                    showBrowserEntry = false
                     tabHistory = ArrayList(com.example.ui.navigation.TabHistory.back(tabHistory))
                 }
                 androidx.activity.compose.BackHandler(enabled = currentScreen == AppScreen.Main && tabHistory.size > 1) {
@@ -304,7 +291,7 @@ class MainActivity : FragmentActivity() {
                         currentScreen = AppScreen.Main
                     }
                     musicViewModel.closeFullScreenPlayer()
-                    navigateTab(NavTab.BROWSER, animateEntry = false)
+                    navigateTab(NavTab.BROWSER)
                 }
 
                 val videos by libraryViewModel.allVideos.collectAsStateWithLifecycle()
@@ -651,17 +638,6 @@ class MainActivity : FragmentActivity() {
                                                             }
                                                         },
                                                     )
-                                                    if (showBrowserEntry && !isPip) {
-                                                        androidx.compose.ui.viewinterop.AndroidView(
-                                                            modifier = Modifier.fillMaxSize(),
-                                                            factory = { context ->
-                                                                com.example.ui.HiBrowserEnterView(context).apply {
-                                                                    onFinished = { showBrowserEntry = false }
-                                                                    play()
-                                                                }
-                                                            },
-                                                        )
-                                                    }
                                                 }
                                             }
                                             NavTab.FILE_MANAGER -> {
@@ -813,17 +789,6 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
-            if (showLaunchIntro) {
-                androidx.compose.ui.viewinterop.AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        com.example.ui.HiIntroView(context).apply {
-                            onFinished = { showLaunchIntro = false }
-                            play()
-                        }
-                    },
-                )
-            }
             }
         }
     }
@@ -843,7 +808,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        showLaunchIntro = false
         setIntent(intent)
         when (intent.action) {
             PIP_ACTION_PLAY_PAUSE -> playerViewModel.togglePlayPause()
