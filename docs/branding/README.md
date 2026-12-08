@@ -1,26 +1,19 @@
-# Hi Player — Brand Mark
+# HiOne — Brand Mark
 
-Vector adaptation of the first AI-generated teal/cyan ribbon-and-pixels concept selected by Khan. This is a small-size production adaptation, not an exact bitmap trace or a claim of trademark clearance.
+"Play folder" (concept C picked by Khan): a folder with a play button cut out of it, deep teal `#003E4D` on light cyan `#8CE4F0`. It stands for the player and the file manager in one shape. This is an original drawing, not a trademark clearance.
 
 ## Master and generation
 
-`tools/generate_app_icon.py` generates `hi-player-icon.svg` and the six Android vector resources from the same 48-unit geometry. Python 3 only; no Gradle or APK build. Five substantial pixel fragments replace the old fine checkerboard. The hollow play aperture is transparent, not a white painted triangle. Two clipped tonal shapes retain the selected concept’s folded ribbon appearance.
+`tools/generate_app_icon.py` writes every icon file from one 108-unit shape (folder at x 22–86, y 30–82, play button as an even-odd hole). Python 3 only; no Gradle or APK build.
 
-The entire silhouette including detached pixels is centered. A 512px transparent browser-rendered preview has alpha bounds `(52, 64, 460, 448)`, centered at `(256, 256)`. Minimum pixel width is 3 master units. Adaptive artwork is scaled and padded inside Android’s central 66dp safe circle; launcher backgrounds remain white. Vector geometry scales without stretching, although very small raster displays naturally lose detail.
+- `ic_launcher_background.xml`: solid light cyan.
+- `ic_launcher_foreground.xml` / `hi_player_monochrome.xml`: the folder scaled by 72/108 around the centre, so it sits inside the 66dp safe circle and matches the full-tile look.
+- `hi_player_brand_mark.xml`: full cyan square with the folder, used by `rememberHiPlayerLogoPainter()` / `HiPlayerLogoBadge`.
+- `hi_player_notification.xml`: white folder cropped to fill the 24dp status-bar slot (also tinted by `MediaArtwork`).
+- `mipmap-anydpi/ic_launcher*.xml`: API 24–25 rounded-square and round tiles.
+- `docs/branding/hi-player-icon.svg`: 512px preview.
+- The system splash uses the adaptive foreground on a light cyan icon background (`windowSplashScreenIconBackgroundColor`).
 
-## Updated app surfaces
+## Not yet runtime-verified
 
-- Shared `hi_player_brand_mark.xml`: headers, onboarding, navigation hub, browser and other callers of `rememberHiPlayerLogoPainter()` / `HiPlayerLogoBadge`.
-- Launcher API 24–25: square/round `mipmap-anydpi` vectors.
-- Launcher API 26+: updated adaptive foreground, existing background and adaptive XML references.
-- API 33+ themed icons: updated monochrome alpha mask.
-- System splash and browser shortcut fallback: existing references inherit the replacement.
-- Media/download notification small icons: updated white alpha-only mark.
-
-Playback controls, media thumbnails, album art, website favicons and third-party service branding are intentionally unchanged. The historical unused 1920px `hi_player_logo.png` bitmap was removed; active branding callers use the vector master, while launcher density WebP fallbacks remain available for platform resource selection.
-
-## Artwork checks, not runtime validation
-
-Inspected transparent 512px and 48px, legacy square/round 48px, adaptive circular preview, monochrome master and 24px notification preview. The cutout, substantial pixels, centered margins and mask padding remain visible. Browser SVG rendering was used after ImageMagick’s SVG renderer mishandled clipping; previews must not use that broken render.
-
-Generated XML was parsed for well-formedness and generator outputs checked for reproducibility. No Gradle, compile, lint, unit tests, emulator/device checks, packaging or APK workflow ran for this source-only change. Version and signing key are unchanged. Next approved build must validate Android vector clipping/gradients, launcher masks/themed icons, splash and notifications on actual devices. Launchers may cache the prior icon until an update/refresh.
+Generated XML was parsed for well-formedness only. No Gradle, compile, lint, device or APK check ran for this source-only change. The next approved build must check launcher masks, themed icons, splash and notifications on a device. Launchers may cache the old icon until the app updates.
