@@ -727,8 +727,12 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
                 color.transfer == C.COLOR_TRANSFER_HLG -> 2f
                 else -> 0f
             })
-            // How this Android version's compositor shows SDR video on the direct path.
-            GLES20.glUniform1f(at("uSdrCurve"), if (Build.VERSION.SDK_INT >= 31) 1f else 0f)
+            // SDR video is decoded with the sRGB curve, the same one the output is encoded with,
+            // so a neutral picture leaves the pipeline unchanged. Phones show SDR video on the
+            // direct path as sRGB (the display hardware, and SurfaceFlinger's
+            // treat_170m_as_sRGB). The BT.709 curve (uSdrCurve = 1) matched only an emulator's
+            // GPU composition; on a phone it lifted shadows and mid-tones into a white haze.
+            GLES20.glUniform1f(at("uSdrCurve"), 0f)
             val pq = outputPq && color.isHdr
             GLES20.glUniform1f(at("uOutputPq"), if (pq) 1f else 0f)
             // Full scale of a converted frame: as bright as the direct HDR picture on PQ output,
@@ -957,10 +961,9 @@ float pqDecode(float e) {
     float p = pow(clamp(e, 0.0, 1.0), 1.0 / 78.84375);
     return 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
 }
-// SDR video is BT.709/SMPTE 170M. Since Android 12 the compositor turns it into light with this
-// curve (Skia's Rec.2020/709 transfer function), not a 2.2 gamma, so the direct picture has
-// brighter shadows and mid-tones. Decoding the same way keeps the pipeline from darkening it.
-// Android 8-11 composited it as sRGB (uSdrCurve = 0).
+// SDR video is BT.709/SMPTE 170M. Phones show it as sRGB (uSdrCurve = 0), so that is how it is
+// decoded. The BT.709 inverse curve below (uSdrCurve = 1) is what an emulator's GPU composition
+// uses; on a phone it lifts shadows into a grey haze, so it is not used.
 vec3 rec709Decode(vec3 c) {
     vec3 linear = c * 0.222222;
     vec3 curve = pow(c * 0.909672 + 0.0903276, vec3(2.22222));
