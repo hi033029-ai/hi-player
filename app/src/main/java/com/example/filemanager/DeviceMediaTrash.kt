@@ -134,7 +134,51 @@ internal class DeviceMediaTrash(private val context: Context) {
                 }
             }
         }
-        return visible
+        return visible + othersTrashed(visible)
+    }
+
+    /**
+     * Media another app (e.g. a file manager) moved to Android's trash. Android renames
+     * it ".trashed-<expiry>-name" and keeps it until it expires, so it belongs in the
+     * Recycle Bin, where it can be restored or deleted through Android's own prompt.
+     */
+    @RequiresApi(30)
+    private fun othersTrashed(known: List<Entry>): List<Entry> {
+        fun key(uri: Uri) = uri.pathSegments.let { "${it.getOrNull(1)}/${it.lastOrNull()}" }
+        val seen = known.mapTo(HashSet()) { key(it.uri) }
+        val found = mutableListOf<Entry>()
+        val projection = arrayOf(BaseColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_EXPIRES, MediaStore.MediaColumns.DATE_MODIFIED)
+        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY) }
+        listOf(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)).forEach { collection ->
+            try {
+                resolver.query(collection, projection, args, null)?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val uri = ContentUris.withAppendedId(collection, cursor.getLong(0))
+                        if (!seen.add(key(uri))) continue
+                        val path = cursor.getString(2).orEmpty()
+                        val shown = trashedPrefix.replace(cursor.getString(1) ?: path.substringAfterLast('/'), "")
+                        val original = if (path.contains('/')) path.substringBeforeLast('/') + "/" + shown else path
+                        // Android keeps trashed media for 30 days from the move.
+                        val expires = cursor.getLong(4)
+                        val added = if (expires > 0) (expires - TRASH_KEEP_SECONDS) * 1000 else cursor.getLong(5) * 1000
+                        found += Entry(uri, shown, original, cursor.getLong(3), added)
+                    }
+                }
+            } catch (_: SecurityException) {
+                // No media access: only items moved in this app are listed.
+            } catch (_: IllegalArgumentException) {
+                // A removable media volume may have been disconnected.
+            }
+        }
+        return found
+    }
+
+    private companion object {
+        val trashedPrefix = Regex("^\\.trashed-[0-9]+-", RegexOption.IGNORE_CASE)
+        const val TRASH_KEEP_SECONDS = 30L * 24 * 60 * 60
     }
 
     private fun remember(entries: List<Entry>) {

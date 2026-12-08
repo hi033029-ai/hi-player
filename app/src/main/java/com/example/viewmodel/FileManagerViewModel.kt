@@ -762,7 +762,9 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                     val rawFiles = dir.listFiles()
                         ?.filterNot { file ->
                             file.canonicalPathOrAbsolute() == recycleBinRoot.canonicalPathOrAbsolute() ||
-                                file.canonicalPathOrAbsolute() == legacyRecycleBinRoot.canonicalPathOrAbsolute()
+                                file.canonicalPathOrAbsolute() == legacyRecycleBinRoot.canonicalPathOrAbsolute() ||
+                                // Media another app moved to Android's trash belongs in the Recycle Bin, not here.
+                                PendingDownloadFormat.isTrashed(file.name)
                         }
                         ?: emptyList()
                     rawFiles
@@ -966,7 +968,7 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                             if (!file.name.startsWith(".") && file.name != "Android") {
                                 scanDir(file, depth + 1)
                             }
-                        } else {
+                        } else if (!PendingDownloadFormat.isTrashed(file.name)) {
                             val type = determineFileType(file)
                             if (type == FileType.ARCHIVE) {
                                 archives.add(
