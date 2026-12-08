@@ -200,8 +200,13 @@ fun ControlsOverlay(
                         Brush.verticalGradient(
                             0f to chrome.scrim.copy(alpha = 0.4f),
                             0.16f to Color.Transparent,
+                            // Eases in smoothly: a sharp change in how fast it darkens showed
+                            // as an edge right at the progress bar.
                             0.5f to Color.Transparent,
-                            0.75f to chrome.scrim.copy(alpha = 0.2f),
+                            0.62f to chrome.scrim.copy(alpha = 0.04f),
+                            0.72f to chrome.scrim.copy(alpha = 0.11f),
+                            0.82f to chrome.scrim.copy(alpha = 0.22f),
+                            0.91f to chrome.scrim.copy(alpha = 0.35f),
                             1f to chrome.scrim.copy(alpha = 0.5f),
                         )
                     )
@@ -309,8 +314,8 @@ fun ControlsOverlay(
                             PlayerToolbarTextButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer, width = utilityCellWidth)
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    // Timebar and Timestamps
+                    // Timebar and Timestamps: no extra spacers. The bar's own touch area already
+                    // leaves room above and below; spacers on top made it look like a separate band.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -345,8 +350,6 @@ fun ControlsOverlay(
                             fontWeight = FontWeight.Medium
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
 
                     // Keep transport centred and utilities at the edges, as before.
                     // Five transport targets plus four utilities need 480dp. Split
@@ -432,7 +435,8 @@ internal fun HiVideoSeekBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                // Touch area: easy to grab, without a tall empty gap around the 6dp line.
+                .height(40.dp)
                 .pointerInput(mediaUri) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
