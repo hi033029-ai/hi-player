@@ -142,11 +142,18 @@ object HdrOutputSupport {
     @Volatile var hdrFramesConverted = false
         private set
 
+    private val convertedFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** [hdrFramesConverted] to observe: the player then shows the picture as SDR (see PlayerScreen). */
+    val hdrFramesConvertedState: kotlinx.coroutines.flow.StateFlow<Boolean> = convertedFlow
+
     /** The dataspace the decoder attached to the pipeline's latest frame (Android 13+), for diagnostics. */
     @Volatile var lastFrameDataSpace = 0
         internal set
 
-    internal fun noteHdrFramesConverted() { hdrFramesConverted = true }
+    internal fun noteHdrFramesConverted() {
+        hdrFramesConverted = true
+        convertedFlow.value = true
+    }
 
     /** Counts started videos, so the renderer drops what it learned from the previous one. */
     @Volatile var streamGeneration = 0
@@ -159,6 +166,7 @@ object HdrOutputSupport {
      */
     fun newStream() {
         hdrFramesConverted = false
+        convertedFlow.value = false
         streamGeneration++
     }
 

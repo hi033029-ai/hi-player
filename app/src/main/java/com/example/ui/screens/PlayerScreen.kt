@@ -245,8 +245,12 @@ fun PlayerScreen(
     val pictureGrade by playerViewModel.engine.pictureGrade.collectAsState()
     val videoColor by playerViewModel.engine.videoColor.collectAsState()
     val gradedPipeline = !usingVlc && pictureGrade != null && videoColor != null
-    val pipelineWantsHdr = remember(activity, videoColor?.isHdr) {
-        videoColor?.isHdr == true && com.example.player.HdrOutputSupport.canOutputHdr(activity)
+    // When the decoder hands the pipeline an SDR copy of the HDR frames, the picture leaves as
+    // SDR. Sending that copy out as PQ kept the screen in HDR mode for an SDR picture, and the
+    // phone re-balanced HDR brightness each time controls or gesture overlays changed: flicker.
+    val hdrFramesConverted by com.example.player.HdrOutputSupport.hdrFramesConvertedState.collectAsState()
+    val pipelineWantsHdr = remember(activity, videoColor?.isHdr, hdrFramesConverted) {
+        videoColor?.isHdr == true && !hdrFramesConverted && com.example.player.HdrOutputSupport.canOutputHdr(activity)
     }
     var pipelineOutputHdr by remember(currentVideo?.uri) { mutableStateOf(false) }
     var pipelineOutputKnown by remember(currentVideo?.uri) { mutableStateOf(false) }
