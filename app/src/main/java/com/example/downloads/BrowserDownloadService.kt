@@ -37,6 +37,7 @@ class BrowserDownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        com.example.diagnostics.CrashSignature.install(this)
         if (Build.VERSION.SDK_INT >= 26) notifications.createNotificationChannel(
             NotificationChannel(CHANNEL, "HiBrowser downloads", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Download progress and pause/resume controls"

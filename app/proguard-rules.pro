@@ -3,6 +3,9 @@
 
 # Preserve annotations, native method names, and Android framework entry points.
 -keepattributes *Annotation*
+# Keep file names and line numbers so a recorded crash location can be traced
+# back to the source with the build's mapping file.
+-keepattributes SourceFile,LineNumberTable
 
 -keepclassmembernames class * {
     java.lang.Class class$(java.lang.String);

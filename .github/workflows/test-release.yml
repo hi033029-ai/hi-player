@@ -47,6 +47,8 @@ jobs:
           apk="$(find app/build/outputs/apk/release -type f -name '*.apk' -print -quit)"
           test -n "$apk"
           cp "$apk" dist/hi-player-arm64-v8a-release.apk
+          # Name map for this exact APK, to turn a recorded crash location back into source.
+          cp app/build/outputs/mapping/release/mapping.txt dist/hi-player-arm64-v8a-release-mapping.txt
       - name: Build arm64-v8a-only release App Bundle (test-signed)
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
@@ -106,6 +108,7 @@ jobs:
           path: |
             dist/*.apk
             dist/*.aab
+            dist/*-mapping.txt
             build/gecko-release-review.json
           if-no-files-found: error
           retention-days: 14

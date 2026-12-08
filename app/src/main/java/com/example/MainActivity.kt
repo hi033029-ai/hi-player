@@ -158,6 +158,7 @@ class MainActivity : FragmentActivity() {
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.example.diagnostics.CrashSignature.install(this)
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

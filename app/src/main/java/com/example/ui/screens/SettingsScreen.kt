@@ -552,9 +552,13 @@ private fun PreviousProcessExit() {
                     android.app.ApplicationExitInfo.REASON_ANR -> "App stopped responding"
                     else -> "Android reason ${exit.reason}"
                 }
-                "Last app exit · $reason · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(exit.timestamp))}"
+                val line = "Last app exit · $reason · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(exit.timestamp))}"
+                // Where it crashed, recorded just before Android ended the app.
+                val crash = com.example.diagnostics.CrashSignature.last(app)
+                    ?.takeIf { exit.reason == android.app.ApplicationExitInfo.REASON_CRASH && kotlin.math.abs(exit.timestamp - it.first) < 60_000L }
+                if (crash != null) "$line\nCrash details (select to copy):\n${crash.second}" else line
             }.getOrNull()
         }
     }
-    report?.let { androidx.compose.material3.Text(it) }
+    report?.let { androidx.compose.foundation.text.selection.SelectionContainer { androidx.compose.material3.Text(it) } }
 }

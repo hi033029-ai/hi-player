@@ -126,6 +126,7 @@ class HiMediaSessionService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        com.example.diagnostics.CrashSignature.install(this)
         activeService = this
         createNotificationChannel()
         val notificationProvider = DefaultMediaNotificationProvider(this)
