@@ -62,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -343,11 +344,26 @@ fun ControlsOverlay(
 
                         Spacer(modifier = Modifier.width(8.dp))
 
+                        // Tap the end time to switch between the total length and the time left.
+                        // The choice is kept for every video.
+                        val timePrefs = androidx.compose.ui.platform.LocalContext.current
+                            .getSharedPreferences("player_controls", android.content.Context.MODE_PRIVATE)
+                        var showRemaining by remember { mutableStateOf(timePrefs.getBoolean("show_time_left", false)) }
                         Text(
-                            text = formatDuration(durationMs),
+                            text = if (showRemaining && durationMs > 0)
+                                "\u2212" + formatDuration((durationMs - currentPositionMs).coerceAtLeast(0))
+                            else formatDuration(durationMs),
                             color = chrome.content.copy(alpha = 0.7f),
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clickable(
+                                    onClickLabel = if (showRemaining) "Show total length" else "Show time left",
+                                ) {
+                                    showRemaining = !showRemaining
+                                    timePrefs.edit().putBoolean("show_time_left", showRemaining).apply()
+                                }
+                                .padding(horizontal = 4.dp, vertical = 12.dp)
                         )
                     }
 
