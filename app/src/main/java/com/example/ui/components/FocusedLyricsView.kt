@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +47,7 @@ import com.example.model.AudioItem
 fun FocusedLyricsView(
     track: AudioItem, text: String?, activeIndex: Int, message: String?, loading: Boolean,
     retryable: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier, isPlaying: Boolean = true,
+    offsetMs: Long = 0L, onOffsetChange: ((Long) -> Unit)? = null,
 ) {
     val parsed = remember(text) { LyricsText.parse(text.orEmpty()) }
     val timed = parsed.timed
@@ -80,6 +82,8 @@ fun FocusedLyricsView(
                         Text(next, color = Color.White.copy(alpha = 0.5f), fontSize = 16.sp, style = textStyle)
                     }
                 }
+                // If the words run ahead of or behind the singing, nudge them for this song.
+                if (onOffsetChange != null) LyricsTimingControl(offsetMs, onOffsetChange, Modifier.align(Alignment.BottomCenter))
             }
             parsed.plain.isNotEmpty() -> {
                 // Without timestamps the current verse is unknown; say so rather than guess.
@@ -100,5 +104,27 @@ fun FocusedLyricsView(
                 if (!loading && retryable) IconButton(onClick = onRetry) { Icon(Icons.Default.Refresh, "Retry lyrics", tint = Color.White) }
             }
         }
+    }
+}
+
+/** Moves timed lyrics half a second at a time; the value is kept for this song. */
+@Composable
+private fun LyricsTimingControl(offsetMs: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier) {
+    val label = when {
+        offsetMs == 0L -> "Lyrics timing"
+        offsetMs > 0 -> "Lyrics %.1f s earlier".format(offsetMs / 1000f)
+        else -> "Lyrics %.1f s later".format(-offsetMs / 1000f)
+    }
+    Row(modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.TextButton(onClick = { onChange(offsetMs - 500L) }, enabled = offsetMs > -15_000L,
+            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Later") }
+        Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp,
+            modifier = Modifier.weight(1f, fill = false).padding(horizontal = 2.dp).then(
+                // Tap the changed value to go back to the original timing.
+                if (offsetMs != 0L) Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.12f))
+                    .clickable(onClickLabel = "Reset lyrics timing") { onChange(0L) }.padding(horizontal = 8.dp, vertical = 6.dp) else Modifier),
+            maxLines = 2, textAlign = TextAlign.Center)
+        androidx.compose.material3.TextButton(onClick = { onChange(offsetMs + 500L) }, enabled = offsetMs < 15_000L,
+            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Earlier") }
     }
 }

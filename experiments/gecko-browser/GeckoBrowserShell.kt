@@ -172,7 +172,9 @@ internal fun GeckoBrowserShell(
         onDispose { if (GeckoAddons.openWebPage === open) GeckoAddons.openWebPage = null }
     }
 
-    Box(modifier.fillMaxSize().background(LocalHiPalette.current.background).imePadding()) {
+    // An open extension tab shares the screen with the page (see GeckoExtensionSplit).
+    GeckoExtensionSplit(modifier.fillMaxSize().background(LocalHiPalette.current.background)) { splitModifier ->
+    Box(splitModifier.imePadding()) {
         if (secureUrl != null && secureRouting != null) {
             GeckoSecureSitePage(secureRouting, activeId) { coordinator.load(it) }
         } else if (home) {
@@ -261,6 +263,7 @@ internal fun GeckoBrowserShell(
                 extensionsButton = { GeckoExtensionsToolbarButton() },
             ) }
         }
+    }
     }
     if (!home && secureUrl == null && snapshot.error != null) {
         fun leaveError() {

@@ -15,7 +15,9 @@ class LyricsTextTest {
     }
     @Test fun expandsRepeatedTimestampsSortsAndAppliesOffset() {
         val parsed = LyricsText.parse("\uFEFF[offset:-500]\r\n[01:02.00][00:02.00]Chorus\r\n[00:00.20]Intro")
-        assertEquals(listOf(0L to "Intro", 1500L to "Chorus", 61500L to "Chorus"), parsed.timed)
+        // A negative LRC offset shows lines later; a positive one shows them sooner.
+        assertEquals(listOf(700L to "Intro", 2500L to "Chorus", 62500L to "Chorus"), parsed.timed)
+        assertEquals(listOf(0L to "Intro", 1500L to "Chorus"), LyricsText.parse("[offset:+500]\n[00:02.00]Chorus\n[00:00.20]Intro").timed)
     }
     @Test fun emptyAndMetadataOnlyHaveNoDisplayLines() {
         assertTrue(LyricsText.parse("").displayLines.isEmpty())

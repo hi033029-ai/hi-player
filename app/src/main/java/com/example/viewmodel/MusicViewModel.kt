@@ -123,6 +123,21 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val lyricsLoading = _lyricsLoading.asStateFlow()
     private val _lyricsRetryable = MutableStateFlow(false)
     val lyricsRetryable = _lyricsRetryable.asStateFlow()
+    /** User timing fix for the current song: positive shows lines sooner. Saved per song. */
+    private val _lyricsOffsetMs = MutableStateFlow(0L)
+    val lyricsOffsetMs = _lyricsOffsetMs.asStateFlow()
+
+    // A hash, so no file path is stored in preferences.
+    private fun lyricsOffsetKey(uri: Uri) = "lyrics_offset_" + java.security.MessageDigest.getInstance("SHA-256")
+        .digest(uri.toString().toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+
+    fun setLyricsOffset(offsetMs: Long) {
+        val uri = lyricsTrackUri ?: return
+        val value = offsetMs.coerceIn(-15_000L, 15_000L)
+        _lyricsOffsetMs.value = value
+        musicPrefs.edit().apply { if (value == 0L) remove(lyricsOffsetKey(uri)) else putLong(lyricsOffsetKey(uri), value) }.apply()
+        updateSyncedLyrics(exoPlayer?.currentPosition ?: _currentPositionMs.value)
+    }
 
     fun setLyricsEnabled(enabled: Boolean) {
         musicPrefs.edit().putBoolean("lyrics_enabled_v1", enabled).apply()
@@ -146,6 +161,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         lyricsSyncJob?.cancel()
         val generation = ++lyricsGeneration
         lyricsTrackUri = track.uri
+        _lyricsOffsetMs.value = musicPrefs.getLong(lyricsOffsetKey(track.uri), 0L)
         _activeSubtitle.value = null
         _lyricsText.value = null
         _currentLyricLineIndex.value = -1
@@ -178,7 +194,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun updateSyncedLyrics(positionMs: Long) {
         if (!_lyricsEnabled.value || lyricsLines.isEmpty()) return
-        val lineIndex = com.example.lyrics.LyricsTiming.activeLineIndex(lyricsLines, positionMs)
+        val lineIndex = com.example.lyrics.LyricsTiming.activeLineIndex(lyricsLines, positionMs + _lyricsOffsetMs.value)
         _currentLyricLineIndex.value = lineIndex
         _activeSubtitle.value = lyricsLines.getOrNull(lineIndex)?.second?.takeIf { it.isNotBlank() }
     }
@@ -202,6 +218,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun clearLyrics() {
         lyricsGeneration++
         lyricsTrackUri = null
+        _lyricsOffsetMs.value = 0L
         lyricsFetchJob?.cancel()
         lyricsSyncJob?.cancel()
         lyricsLines = emptyList()

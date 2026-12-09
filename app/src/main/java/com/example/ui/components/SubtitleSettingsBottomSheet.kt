@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -41,11 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.VideoTrackInfo
+import com.example.ui.theme.HiPaletteScope
+import com.example.ui.theme.LocalHiPalette
 import java.util.Locale
 
-private val PickerTextPrimary = Color.White
-private val PickerTextSecondary = Color(0xFFBDBDBD)
-private val PickerAccent = Color(0xFF66B6FF)
+// The sheet follows the theme selected in the app (light, dark or custom).
+private val PickerTextPrimary: Color @Composable get() = LocalHiPalette.current.textPrimary
+private val PickerTextSecondary: Color @Composable get() = LocalHiPalette.current.textSecondary
+private val PickerAccent: Color @Composable get() = LocalHiPalette.current.primary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,15 +67,19 @@ fun SubtitleSettingsBottomSheet(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(onLoadExternalSubtitle) }
 
+    val palette = LocalHiPalette.current
+    HiPaletteScope(palette) {
+    // Full height, so the track list, online results and sync controls are all reachable.
     ModalBottomSheet(
-        sheetMaxWidth = 560.dp,
+        sheetMaxWidth = 720.dp,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF202020),
-        tonalElevation = 8.dp,
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary,
+        tonalElevation = 0.dp,
         dragHandle = { BottomSheetDefaults.DragHandle(color = PickerTextSecondary) }
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())
+        Column(Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Text("Subtitles", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = PickerTextPrimary)
             Column(Modifier.fillMaxWidth().selectableGroup()) {
@@ -80,7 +88,7 @@ fun SubtitleSettingsBottomSheet(
                     SubtitleTrackRow(track.label, track.isSelected) { onSelectTrack(track) }
                 }
             }
-            videoTitle?.let { androidx.compose.runtime.key(it) { OnlineSubtitles(it, onLoadExternalSubtitle) } }
+            videoTitle?.let { androidx.compose.runtime.key(it) { OnlineSubtitles(it, onLoadExternalSubtitle, onLoaded = onDismiss) } }
             if (subtitleTracks.isEmpty()) {
                 Text("No embedded captions detected. Load a subtitle file below.",
                     color = PickerTextSecondary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
@@ -120,6 +128,7 @@ fun SubtitleSettingsBottomSheet(
                 }
             }
         }
+    }
     }
 }
 

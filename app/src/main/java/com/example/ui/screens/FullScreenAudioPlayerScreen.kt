@@ -49,6 +49,7 @@ fun FullScreenAudioPlayerScreen(
     onLyricsTap: () -> Unit = {}, onBack: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier,
     lyricsMessage: String? = null, lyricsLoading: Boolean = false, lyricsRetryable: Boolean = false,
     onRetryLyrics: () -> Unit = {},
+    lyricsOffsetMs: Long = 0L, onLyricsOffsetChange: ((Long) -> Unit)? = null,
     shuffleEnabled: Boolean = false, repeatMode: Int = 0,
     onToggleShuffle: () -> Unit = {}, onCycleRepeat: () -> Unit = {},
 ) {
@@ -106,7 +107,8 @@ fun FullScreenAudioPlayerScreen(
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (showLyrics) {
                             FocusedLyricsView(track, lyricsText, activeLyricLineIndex, lyricsMessage, lyricsLoading,
-                                lyricsRetryable, onRetryLyrics, isPlaying = isPlaying)
+                                lyricsRetryable, onRetryLyrics, isPlaying = isPlaying,
+                                offsetMs = lyricsOffsetMs, onOffsetChange = onLyricsOffsetChange)
                         } else {
                             AudioTrackThumbnail(track, modifier = Modifier.size(artSize),
                                 shape = RoundedCornerShape(20.dp))

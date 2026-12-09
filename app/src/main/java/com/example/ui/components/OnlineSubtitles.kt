@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalHiPalette
 import com.example.util.FreeSubtitles
 import com.example.util.FreeSubtitles.Problem
 import com.example.util.PublicSubtitleSearch
@@ -48,18 +49,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-private val SheetText = Color.White
-private val SheetTextSecondary = Color(0xFFBDBDBD)
-private val SheetAccent = Color(0xFF66B6FF)
-private val SheetError = Color(0xFFFF8A80)
+// Colours follow the theme selected in the app, like the rest of the subtitle sheet.
+private val SheetText: Color @Composable get() = LocalHiPalette.current.textPrimary
+private val SheetTextSecondary: Color @Composable get() = LocalHiPalette.current.textSecondary
+private val SheetAccent: Color @Composable get() = LocalHiPalette.current.primary
+private val SheetError: Color @Composable get() = if (LocalHiPalette.current.isDark) Color(0xFFFF8A80) else Color(0xFFC62828)
 
 /**
- * Free online subtitles inside the (always dark) subtitle sheet: no API key
+ * Free online subtitles inside the subtitle sheet: no API key
  * and no account. Every step shows its busy state, can be stopped, and ends
  * in a result or a short explanation.
  */
 @Composable
-internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit) {
+internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit, onLoaded: () -> Unit = {}) {
     var open by remember(videoTitle) { mutableStateOf(false) }
     if (!open) {
         OutlinedButton(
@@ -154,7 +156,7 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit) {
     val showEpisodeFields = chosen?.series == true || season.isNotEmpty() || episode.isNotEmpty()
 
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+        HorizontalDivider(color = SheetTextSecondary.copy(alpha = 0.2f))
         Text("Online subtitles · free, no account", color = SheetText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(title, { title = it }, label = { Text("Movie or series title") }, singleLine = true,
             enabled = !busy, colors = fieldColors, modifier = Modifier.fillMaxWidth())
@@ -167,7 +169,8 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = ::search, enabled = !busy && title.isNotBlank()) { Text("Search") }
+            Button(onClick = ::search, enabled = !busy && title.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = SheetAccent, contentColor = LocalHiPalette.current.surface)) { Text("Search") }
             TextButton(onClick = { job?.cancel(); open = false }, colors = ButtonDefaults.textButtonColors(contentColor = SheetTextSecondary)) {
                 Text("Close")
             }
@@ -177,7 +180,7 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit) {
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = SheetAccent)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, color = SheetTextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = { job?.cancel() }) { Text("Stop") }
+                TextButton(onClick = { job?.cancel() }, colors = ButtonDefaults.textButtonColors(contentColor = SheetAccent)) { Text("Stop") }
             }
         }
         message?.let { Text(it, color = if (messageIsError) SheetError else SheetTextSecondary, fontSize = 13.sp) }
@@ -190,12 +193,14 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit) {
                     enabled = !busy,
                     onClick = { if (item.imdbId != chosen?.imdbId) step("Finding subtitles…") { loadSubtitles(item) } },
                     label = { Text(item.name + (item.year.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""), maxLines = 1) },
-                    colors = FilterChipDefaults.filterChipColors(labelColor = SheetTextSecondary, selectedLabelColor = SheetText,
-                        selectedContainerColor = SheetAccent.copy(alpha = 0.25f)),
+                    colors = FilterChipDefaults.filterChipColors(labelColor = SheetText, selectedLabelColor = SheetText,
+                        selectedContainerColor = SheetAccent.copy(alpha = 0.25f),
+                        disabledLabelColor = SheetTextSecondary, disabledSelectedContainerColor = SheetAccent.copy(alpha = 0.15f)),
                 )
             }
         }
-        if (chosen?.series == true && !busy) TextButton(onClick = { chosen?.let { target -> step("Finding subtitles…") { loadSubtitles(target) } } }) {
+        if (chosen?.series == true && !busy) TextButton(onClick = { chosen?.let { target -> step("Finding subtitles…") { loadSubtitles(target) } } },
+            colors = ButtonDefaults.textButtonColors(contentColor = SheetAccent)) {
             Text("Show subtitles for season ${season.ifBlank { "1" }}, episode ${episode.ifBlank { "1" }}")
         }
 
@@ -207,6 +212,7 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit) {
                         kotlin.coroutines.coroutineContext.ensureActive()
                         load(Uri.fromFile(file))
                         show("${subtitle.languageName} subtitles loaded.")
+                        onLoaded() // Close the sheet so the subtitles are visible on the video.
                     }
                 }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -222,6 +228,7 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit) {
                     kotlin.coroutines.coroutineContext.ensureActive()
                     load(Uri.fromFile(file))
                     show("Captions loaded.")
+                    onLoaded()
                 }
             }.padding(vertical = 8.dp)) {
                 Text(match.title, color = SheetText, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -229,6 +236,6 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit) {
             }
         }
         if (!busy && message != null && results.isEmpty() && archiveResults.isEmpty()) TextButton(onClick = ::searchArchive,
-            colors = ButtonDefaults.textButtonColors(contentColor = SheetTextSecondary)) { Text("Try public-domain captions") }
+            colors = ButtonDefaults.textButtonColors(contentColor = SheetAccent)) { Text("Try public-domain captions") }
     }
 }

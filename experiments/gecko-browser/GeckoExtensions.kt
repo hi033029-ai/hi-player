@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.browser.gecko
 
 import android.os.Handler
@@ -6,6 +8,7 @@ import androidx.annotation.MainThread
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,6 +92,7 @@ internal object GeckoAddonLinks {
  */
 internal object GeckoAddons {
     class Prompt(val name: String, val details: String, internal val result: GeckoResult<WebExtension.PermissionPromptResponse>)
+    /** An extension's own page (popup, settings or a page it opened), shown as a tab in the browser's extension panel. */
     class Page(val extensionId: String, val title: String, val session: GeckoSession)
 
     var extensions by mutableStateOf(emptyList<WebExtension>()); private set
@@ -95,7 +103,16 @@ internal object GeckoAddons {
     var status by mutableStateOf<String?>(null)
     var notice by mutableStateOf<String?>(null)
     var prompt by mutableStateOf<Prompt?>(null); private set
-    var page by mutableStateOf<Page?>(null); private set
+    /** Open extension tabs, oldest first; one per extension. They stay open while hidden. */
+    val pages = mutableStateListOf<Page>()
+    /** The extension tab shown beside the web page, or null when the panel is hidden. */
+    var shownId by mutableStateOf<String?>(null); private set
+    val page: Page? get() = pages.firstOrNull { it.extensionId == shownId }
+    /** The panel covers the whole browser instead of sharing it with the page. */
+    var panelExpanded by mutableStateOf(false)
+    /** Long-press menu target, and the extension waiting for remove confirmation. */
+    var manageTarget by mutableStateOf<WebExtension?>(null)
+    var removalTarget by mutableStateOf<WebExtension?>(null)
     var showManager by mutableStateOf(false)
     /** Opens a website in a browser tab; supplied by the browser shell. */
     var openWebPage: ((String) -> Unit)? = null
@@ -257,7 +274,7 @@ internal object GeckoAddons {
         val controller = runtime?.webExtensionController ?: return
         if (busy) return
         busy = true
-        if (page?.extensionId == extension.id) closePage()
+        closePage(extension.id)
         controller.uninstall(extension).accept({ busy = false; status = "${name(extension)} was removed."; refresh() },
             { busy = false; status = "Could not remove ${name(extension)}."; refresh() })
     }
@@ -265,6 +282,12 @@ internal object GeckoAddons {
     /** The extension's own button: opens its popup, or runs its action on the current page. */
     @MainThread
     fun open(extension: WebExtension) {
+        manageTarget = null
+        // Its tab is already open: switch to it, or hide the panel when it is showing.
+        if (pages.any { it.extensionId == extension.id }) {
+            if (shownId == extension.id) hidePanel() else shownId = extension.id
+            return
+        }
         val action = actions[extension.id]
         when {
             action != null -> action.click()
@@ -282,21 +305,39 @@ internal object GeckoAddons {
 
     private fun newSession(extension: WebExtension, opened: Boolean): GeckoSession? {
         val engine = runtime ?: return null
-        closePage()
+        closePage(extension.id)
         val session = GeckoSession()
         session.contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onCloseRequest(source: GeckoSession) { if (page?.session === source) closePage() }
+            override fun onCloseRequest(source: GeckoSession) { pages.firstOrNull { it.session === source }?.let { closePage(it.extensionId) } }
         }
         if (opened) session.open(engine)
-        page = Page(extension.id, name(extension), session)
+        pages.add(Page(extension.id, name(extension), session))
+        // Keep memory bounded: the oldest hidden extension tab closes first.
+        while (pages.size > MAX_PAGES) closePage(pages.first { it.extensionId != extension.id }.extensionId)
+        shownId = extension.id
         showManager = false
+        manageTarget = null
         return session
     }
 
+    private const val MAX_PAGES = 4
+
     @MainThread
-    fun closePage() {
-        val current = page ?: return
-        page = null
+    fun show(extensionId: String) { if (pages.any { it.extensionId == extensionId }) shownId = extensionId }
+
+    /** Hides the panel; its extension tabs stay open and come back from the extensions button. */
+    @MainThread
+    fun hidePanel() { shownId = null; panelExpanded = false }
+
+    /** Closes one extension tab (the shown one by default) and shows the next open one, if any. */
+    @MainThread
+    fun closePage(extensionId: String? = shownId) {
+        val current = pages.firstOrNull { it.extensionId == extensionId } ?: return
+        pages.remove(current)
+        if (shownId == extensionId) {
+            shownId = pages.lastOrNull()?.extensionId
+            if (shownId == null) panelExpanded = false
+        }
         runCatching { current.session.close() }
     }
 
@@ -329,7 +370,7 @@ internal object GeckoAddons {
             if (session == null) actions[extension.id] = action
         }
         override fun onTogglePopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? {
-            if (page?.extensionId == extension.id) { closePage(); return null }
+            if (shownId == extension.id) { hidePanel(); return null }
             return newSession(extension, opened = true)?.let { GeckoResult.fromValue(it) }
         }
         override fun onOpenPopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? =
@@ -342,7 +383,7 @@ internal object GeckoAddons {
             // welcome pages) open in the extension sheet. Gecko opens the returned session.
             val url = createDetails.url
             if (url != null && GeckoFeatureBridge.validWebUrl(url)) {
-                openWebPage?.let { open -> page?.let { closePage() }; open(url); return null }
+                openWebPage?.let { open -> pages.firstOrNull { it.extensionId == source.id }?.let { closePage(it.extensionId) }; open(url); return null }
             }
             return newSession(source, opened = false)?.let { GeckoResult.fromValue(it) }
         }
@@ -360,7 +401,13 @@ internal fun GeckoExtensionsHost() {
             confirmButton = { TextButton(onClick = { GeckoAddons.respond(true) }) { Text("Install") } },
             dismissButton = { TextButton(onClick = { GeckoAddons.respond(false) }) { Text("Cancel") } })
     }
-    GeckoAddons.page?.let { page -> GeckoExtensionPage(page) }
+    GeckoAddons.manageTarget?.let { extension -> GeckoExtensionQuickManage(extension) }
+    GeckoAddons.removalTarget?.let { extension ->
+        AlertDialog(onDismissRequest = { GeckoAddons.removalTarget = null }, title = { Text("Remove ${GeckoAddons.name(extension)}?") },
+            text = { Text("Its settings and saved data in this browser are deleted.") },
+            confirmButton = { TextButton(onClick = { GeckoAddons.removalTarget = null; GeckoAddons.remove(extension) }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { GeckoAddons.removalTarget = null }) { Text("Cancel") } })
+    }
     if (GeckoAddons.showManager) GeckoExtensionsManager { GeckoAddons.showManager = false }
     GeckoAddons.notice?.let { message ->
         AlertDialog(onDismissRequest = { GeckoAddons.notice = null }, title = { Text("Extensions") },
@@ -369,36 +416,136 @@ internal fun GeckoExtensionsHost() {
     }
 }
 
+/**
+ * Puts the browser and the shown extension tab side by side: the extension on the
+ * right on wide screens, above the page on phones, or over everything when expanded.
+ * The page keeps its place in the tree, so showing or hiding the panel never reloads it.
+ */
 @Composable
-private fun GeckoExtensionPage(page: GeckoAddons.Page) {
+internal fun GeckoExtensionSplit(modifier: Modifier, content: @Composable (Modifier) -> Unit) {
+    BoxWithConstraints(modifier) {
+        val shown = GeckoAddons.page
+        val expanded = GeckoAddons.panelExpanded
+        val wide = maxWidth >= 600.dp || maxWidth > maxHeight
+        val panelWidth = minOf(420.dp, maxWidth * 0.45f)
+        val panelHeight = maxHeight * 0.5f
+        val inset = when {
+            shown == null || expanded -> PaddingValues(0.dp)
+            wide -> PaddingValues(end = panelWidth)
+            else -> PaddingValues(top = panelHeight)
+        }
+        content(Modifier.fillMaxSize().padding(inset))
+        if (shown != null) GeckoExtensionPanel(shown, wide, when {
+            expanded -> Modifier.fillMaxSize()
+            wide -> Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxHeight()
+            else -> Modifier.align(Alignment.TopCenter).fillMaxWidth().height(panelHeight)
+        })
+    }
+}
+
+@Composable
+private fun GeckoExtensionPanel(page: GeckoAddons.Page, wide: Boolean, modifier: Modifier) {
     val palette = LocalHiPalette.current
-    Dialog(onDismissRequest = { GeckoAddons.closePage() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(palette.background).safeDrawingPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { GeckoAddons.closePage() }) { Text("Close") }
-                Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = palette.textPrimary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // Back closes the panel's own state first: full size, then the panel itself.
+    androidx.activity.compose.BackHandler { if (GeckoAddons.panelExpanded) GeckoAddons.panelExpanded = false else GeckoAddons.hidePanel() }
+    Column(modifier.background(palette.background)) {
+        Row(Modifier.fillMaxWidth().background(palette.surface).padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            // One tab per open extension page; tap to switch, long-press to manage.
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                for (open in GeckoAddons.pages) {
+                    val selected = open.extensionId == page.extensionId
+                    val extension = GeckoAddons.extensions.firstOrNull { it.id == open.extensionId }
+                    Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) palette.selectionSurface else androidx.compose.ui.graphics.Color.Transparent)
+                        .combinedClickable(onClickLabel = "Show ${open.title}", onLongClickLabel = "Manage ${open.title}", role = Role.Tab,
+                            onLongClick = { extension?.let { GeckoAddons.manageTarget = it } },
+                            onClick = { GeckoAddons.show(open.extensionId) })
+                        .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (extension != null) ExtensionIcon(extension, 22.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(open.title, color = if (selected) palette.textPrimary else palette.textSecondary, fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+                    }
+                }
             }
-            HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.15f))
-            // A page an extension opens as a tab is opened by Gecko just after we hand
-            // it over; attaching a view to an unopened session would start a second runtime.
-            var ready by remember(page.session) { mutableStateOf(page.session.isOpen) }
-            LaunchedEffect(page.session) {
-                var waited = 0
-                while (!page.session.isOpen && waited < 10_000) { kotlinx.coroutines.delay(50); waited += 50 }
-                if (page.session.isOpen) ready = true
-                else { GeckoAddons.closePage(); GeckoAddons.notice = "The extension page could not be opened." }
+            IconButton(onClick = { GeckoAddons.panelExpanded = !GeckoAddons.panelExpanded }) {
+                Icon(if (GeckoAddons.panelExpanded) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull, tint = palette.textSecondary,
+                    contentDescription = if (GeckoAddons.panelExpanded) "Show beside the page" else "Full size")
             }
-            if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else androidx.compose.runtime.key(page.session) {
-                AndroidView(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    factory = { context -> GeckoView(context).also { it.setSession(page.session) } },
-                    onRelease = { view -> runCatching { view.releaseSession() } },
-                )
+            IconButton(onClick = { GeckoAddons.hidePanel() }) {
+                Icon(if (wide && !GeckoAddons.panelExpanded) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Default.KeyboardArrowUp,
+                    contentDescription = "Hide extension panel", tint = palette.textSecondary)
+            }
+            IconButton(onClick = { GeckoAddons.closePage(page.extensionId) }) {
+                Icon(Icons.Default.Close, contentDescription = "Close ${page.title}", tint = palette.textSecondary)
             }
         }
+        HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.15f))
+        // A page an extension opens as a tab is opened by Gecko just after we hand
+        // it over; attaching a view to an unopened session would start a second runtime.
+        var ready by remember(page.session) { mutableStateOf(page.session.isOpen) }
+        LaunchedEffect(page.session) {
+            var waited = 0
+            while (!page.session.isOpen && waited < 10_000) { kotlinx.coroutines.delay(50); waited += 50 }
+            if (page.session.isOpen) ready = true
+            else { GeckoAddons.closePage(page.extensionId); GeckoAddons.notice = "The extension page could not be opened." }
+        }
+        if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else androidx.compose.runtime.key(page.session) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                factory = { context -> GeckoView(context).also { it.setSession(page.session) } },
+                onRelease = { view -> runCatching { view.releaseSession() } },
+            )
+        }
     }
+}
+
+/** Long-press menu for one extension: open, settings, on/off, private tabs and remove. */
+@Composable
+private fun GeckoExtensionQuickManage(extension: WebExtension) {
+    val palette = LocalHiPalette.current
+    val meta = extension.metaData
+    val busy = GeckoAddons.busy
+    fun close() { GeckoAddons.manageTarget = null }
+    AlertDialog(onDismissRequest = ::close,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExtensionIcon(extension, 32.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(GeckoAddons.name(extension), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (meta.enabled) TextButton(onClick = { close(); GeckoAddons.open(extension) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (GeckoAddons.pages.any { it.extensionId == extension.id }) "Show its tab" else "Open", Modifier.fillMaxWidth())
+                }
+                if (meta.enabled && meta.optionsPageUrl != null) TextButton(onClick = { close(); GeckoAddons.openOptions(extension) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Settings", Modifier.fillMaxWidth())
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Turned on", Modifier.weight(1f), color = palette.textPrimary)
+                    Switch(checked = meta.enabled, enabled = !busy, onCheckedChange = { GeckoAddons.setEnabled(extension, it); close() })
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Run in private tabs", Modifier.weight(1f), color = palette.textPrimary)
+                    Switch(checked = meta.allowedInPrivateBrowsing, enabled = !busy && meta.enabled,
+                        onCheckedChange = { GeckoAddons.setPrivate(extension, it); close() })
+                }
+                TextButton(onClick = { close(); GeckoAddons.removalTarget = extension }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text("Remove", Modifier.fillMaxWidth())
+                }
+                TextButton(onClick = { close(); GeckoAddons.showManager = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Manage all extensions", Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = ::close) { Text("Close") } })
 }
 
 @Composable
@@ -486,9 +633,11 @@ internal fun GeckoExtensionsManager(onBrowse: (() -> Unit)? = null, onDismiss: (
                             Text(it, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (enabled && GeckoAddons.actions.containsKey(extension.id)) TextButton(onClick = { GeckoAddons.open(extension) }) { Text("Open") }
-                            if (enabled && meta.optionsPageUrl != null) TextButton(onClick = { GeckoAddons.openOptions(extension) }) { Text("Settings") }
-                            TextButton(enabled = !busy, onClick = { removal = extension }) { Text("Remove") }
+                            // Extension tabs show in the browser, so leave the manager (and settings) first.
+                            if (enabled && GeckoAddons.actions.containsKey(extension.id)) TextButton(onClick = { onDismiss(); onBrowse?.invoke(); GeckoAddons.open(extension) }) { Text("Open") }
+                            if (enabled && meta.optionsPageUrl != null) TextButton(onClick = { onDismiss(); onBrowse?.invoke(); GeckoAddons.openOptions(extension) }) { Text("Settings") }
+                            TextButton(enabled = !busy, onClick = { removal = extension },
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Remove") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Run in private tabs", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
@@ -538,7 +687,9 @@ internal fun GeckoExtensionsHomeSection() {
             for (extension in active) {
                 Column(
                     Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
-                        .clickable(onClickLabel = "Open ${GeckoAddons.name(extension)}", role = Role.Button) { GeckoAddons.open(extension) }
+                        .combinedClickable(onClickLabel = "Open ${GeckoAddons.name(extension)}", role = Role.Button,
+                            onLongClickLabel = "Manage ${GeckoAddons.name(extension)}",
+                            onLongClick = { GeckoAddons.manageTarget = extension }) { GeckoAddons.open(extension) }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -575,7 +726,9 @@ internal fun GeckoExtensionActions(onDismiss: () -> Unit) {
             val badge = GeckoAddons.actions[extension.id]?.badgeText?.takeIf { it.isNotBlank() }
             Column(
                 Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
-                    .clickable(onClickLabel = "Open ${GeckoAddons.name(extension)}", role = Role.Button) { onDismiss(); GeckoAddons.open(extension) }
+                    .combinedClickable(onClickLabel = "Open ${GeckoAddons.name(extension)}", role = Role.Button,
+                        onLongClickLabel = "Manage ${GeckoAddons.name(extension)}",
+                        onLongClick = { onDismiss(); GeckoAddons.manageTarget = extension }) { onDismiss(); GeckoAddons.open(extension) }
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -583,10 +736,14 @@ internal fun GeckoExtensionActions(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Text(GeckoAddons.name(extension), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 badge?.let { Text(it, fontSize = 11.sp, maxLines = 1) }
+                if (GeckoAddons.pages.any { it.extensionId == extension.id })
+                    Text("Open", fontSize = 11.sp, maxLines = 1, color = LocalHiPalette.current.primary)
             }
         }
         TextButton(onClick = { onDismiss(); GeckoAddons.showManager = true }) { Text("Manage") }
     }
+    if (active.isNotEmpty()) Text("Tap to open in a tab beside the page. Long-press to manage or remove.",
+        style = MaterialTheme.typography.bodySmall, color = LocalHiPalette.current.textSecondary)
 }
 
 /** Address-bar button that opens the extensions card: each extension's button, then Manage. */
@@ -596,9 +753,18 @@ internal fun GeckoExtensionsToolbarButton() {
     val palette = LocalHiPalette.current
     var open by remember { mutableStateOf(false) }
     val count = GeckoAddons.extensions.count { it.metaData.enabled }
+    val hiddenTabs = if (GeckoAddons.shownId == null) GeckoAddons.pages.size else 0
     IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
-        Icon(Icons.Default.Extension, tint = palette.textSecondary, modifier = Modifier.size(20.dp),
-            contentDescription = if (count == 0) "Extensions" else "Extensions, $count on")
+        Box {
+            Icon(Icons.Default.Extension, tint = if (hiddenTabs > 0) palette.primary else palette.textSecondary, modifier = Modifier.size(20.dp),
+                contentDescription = when {
+                    hiddenTabs > 0 -> "Extensions, $hiddenTabs open in the background"
+                    count == 0 -> "Extensions"
+                    else -> "Extensions, $count on"
+                })
+            // A dot: an extension tab is still open behind the page.
+            if (hiddenTabs > 0) Box(Modifier.align(Alignment.TopEnd).size(7.dp).clip(CircleShape).background(palette.primary))
+        }
     }
     if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = palette.surface, contentColor = palette.textPrimary) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

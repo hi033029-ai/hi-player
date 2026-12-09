@@ -25,7 +25,8 @@ internal data class LyricsResult(val text: String? = null, val message: String =
 
 /** Real provider results only; no generated lyrics or first-result-without-matching fallback. */
 internal class LyricsRepository(context: Context) {
-    private val cache = File(context.cacheDir, "audio_lyrics_v1")
+    // v2: earlier versions could keep a match of a different-length recording, whose timing never lined up.
+    private val cache = File(context.cacheDir, "audio_lyrics_v2").also { File(context.cacheDir, "audio_lyrics_v1").deleteRecursively() }
     private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
     private val limit = 512 * 1024
 
@@ -44,13 +45,20 @@ internal class LyricsRepository(context: Context) {
         val query = LyricsQuery.from(track.title, track.artist)
         if (query.title.isBlank()) return@withContext LyricsResult(message = "This file has no song title to search")
         var networkError = false
+        val candidates = mutableListOf<JSONObject>()
         suspend fun json(url: String): String? = try { request(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { networkError = true; null }
+        fun synced(obj: JSONObject) = obj.optString("syncedLyrics").takeUnless { it == "null" }.orEmpty()
+            .takeIf { LyricsText.parse(it).timed.isNotEmpty() }
+        // How far the provider's recording is from this file, in seconds; unknown counts as far.
+        fun lengthGap(obj: JSONObject): Double {
+            val seconds = obj.optDouble("duration", 0.0)
+            return if (track.durationMs > 0 && seconds > 0) kotlin.math.abs(track.durationMs / 1000.0 - seconds) else 30.0
+        }
         fun result(obj: JSONObject?): LyricsResult? {
             if (obj == null) return null
             if (obj.optBoolean("instrumental")) return LyricsResult(message = "Instrumental track — no lyrics", retryable = false)
-            val synced = obj.optString("syncedLyrics").takeUnless { it == "null" }.orEmpty()
             val plain = obj.optString("plainLyrics").takeUnless { it == "null" }.orEmpty()
-            val text = synced.takeIf { LyricsText.parse(it).timed.isNotEmpty() } ?: plain.takeIf { it.isNotBlank() } ?: return null
+            val text = synced(obj) ?: plain.takeIf { it.isNotBlank() } ?: return null
             runCatching {
                 cache.mkdirs()
                 stored.writeText(text)
@@ -62,17 +70,22 @@ internal class LyricsRepository(context: Context) {
             val url = "https://lrclib.net/api/get".toHttpUrl().newBuilder().addQueryParameter("track_name", query.title).addQueryParameter("artist_name", query.artist)
             if (track.durationMs > 0) url.addQueryParameter("duration", (track.durationMs / 1000).toString())
             val obj = json(url.build().toString())?.let { runCatching { JSONObject(it) }.getOrNull() }
-            result(obj)?.let { return@withContext it }
+            // The exact lookup matches the length within a couple of seconds; take it when timed.
+            if (obj != null && (obj.optBoolean("instrumental") || (synced(obj) != null && lengthGap(obj) <= 3.0))) result(obj)?.let { return@withContext it }
+            if (obj != null) candidates += obj
         }
         val searches = listOf("${query.artist} ${query.title}".trim(), query.title).distinct()
         for (search in searches) {
             val url = "https://lrclib.net/api/search".toHttpUrl().newBuilder().addQueryParameter("q", search).build()
             val array = json(url.toString())?.let { runCatching { JSONArray(it) }.getOrNull() } ?: continue
-            val best = (0 until array.length()).mapNotNull { i -> array.optJSONObject(i) }
-                .map { obj -> obj to query.score(obj.optString("trackName"), obj.optString("artistName"), track.durationMs, obj.optDouble("duration", 0.0)) }
-                .filter { it.second >= 0.6 }.sortedByDescending { it.second }
-            for ((obj, _) in best) result(obj)?.let { return@withContext it }
+            candidates += (0 until array.length()).mapNotNull { i -> array.optJSONObject(i) }
+                .filter { obj -> query.score(obj.optString("trackName"), obj.optString("artistName"), track.durationMs, obj.optDouble("duration", 0.0)) >= 0.6 }
+            if (candidates.any { synced(it) != null && lengthGap(it) <= 3.0 }) break
         }
+        // Timed lyrics from the recording closest in length first: a radio edit or a video
+        // version with a longer intro puts every line out of step with the singing.
+        val ranked = candidates.sortedWith(compareBy<JSONObject>({ if (synced(it) != null) 0 else 1 }, { lengthGap(it) }))
+        for (obj in ranked) result(obj)?.let { return@withContext it }
         if (query.artist.isNotBlank()) {
             val url = "https://api.lyrics.ovh/v1".toHttpUrl().newBuilder().addPathSegment(query.artist).addPathSegment(query.title).build()
             val text = json(url.toString())?.let { runCatching { JSONObject(it).optString("lyrics").takeUnless { it == "null" } }.getOrNull() }

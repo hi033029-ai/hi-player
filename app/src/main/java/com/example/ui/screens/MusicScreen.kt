@@ -805,6 +805,7 @@ private fun MusicPlaybackSurface(
     val lyricsRetryable by musicViewModel.lyricsRetryable.collectAsStateWithLifecycle()
     val lyricsEnabled by musicViewModel.lyricsEnabled.collectAsStateWithLifecycle()
     val currentLyricLineIndex by musicViewModel.currentLyricLineIndex.collectAsStateWithLifecycle()
+    val lyricsOffsetMs by musicViewModel.lyricsOffsetMs.collectAsStateWithLifecycle()
     val isFullScreenPlayerOpen by musicViewModel.isFullScreenPlayerOpen.collectAsStateWithLifecycle()
     val eqState by musicViewModel.equalizerState.collectAsStateWithLifecycle()
     val shuffleEnabled by musicViewModel.shuffleEnabled.collectAsStateWithLifecycle()
@@ -830,6 +831,8 @@ private fun MusicPlaybackSurface(
                     lyricsRetryable = lyricsRetryable,
                     onRetryLyrics = { currentTrack?.let(musicViewModel::fetchAndSyncLyrics) },
                     activeLyricLineIndex = currentLyricLineIndex,
+                    lyricsOffsetMs = lyricsOffsetMs,
+                    onLyricsOffsetChange = musicViewModel::setLyricsOffset,
                     onTogglePlay = { musicViewModel.togglePlayPause() },
                     onNext = { musicViewModel.playNext() },
                     onPrevious = { musicViewModel.playPrevious() },
