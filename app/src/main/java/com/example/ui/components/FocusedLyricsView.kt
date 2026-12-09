@@ -107,16 +107,17 @@ fun FocusedLyricsView(
     }
 }
 
-/** Moves timed lyrics half a second at a time; the value is kept for this song. */
+/** Moves timed lyrics a quarter second at a time, for every song (it is kept). */
 @Composable
 private fun LyricsTimingControl(offsetMs: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier) {
+    fun seconds(ms: Long) = (Math.abs(ms) / 1000.0).let { if (it == Math.floor(it * 10) / 10) "%.1f".format(it) else "%.2f".format(it) }
     val label = when {
         offsetMs == 0L -> "Lyrics timing"
-        offsetMs > 0 -> "Lyrics %.1f s earlier".format(offsetMs / 1000f)
-        else -> "Lyrics %.1f s later".format(-offsetMs / 1000f)
+        offsetMs > 0 -> "${seconds(offsetMs)} s earlier · all songs"
+        else -> "${seconds(offsetMs)} s later · all songs"
     }
     Row(modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.TextButton(onClick = { onChange(offsetMs - 500L) }, enabled = offsetMs > -15_000L,
+        androidx.compose.material3.TextButton(onClick = { onChange(offsetMs - STEP_MS) }, enabled = offsetMs > -15_000L,
             colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Later") }
         Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp,
             modifier = Modifier.weight(1f, fill = false).padding(horizontal = 2.dp).then(
@@ -124,7 +125,9 @@ private fun LyricsTimingControl(offsetMs: Long, onChange: (Long) -> Unit, modifi
                 if (offsetMs != 0L) Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.12f))
                     .clickable(onClickLabel = "Reset lyrics timing") { onChange(0L) }.padding(horizontal = 8.dp, vertical = 6.dp) else Modifier),
             maxLines = 2, textAlign = TextAlign.Center)
-        androidx.compose.material3.TextButton(onClick = { onChange(offsetMs + 500L) }, enabled = offsetMs < 15_000L,
+        androidx.compose.material3.TextButton(onClick = { onChange(offsetMs + STEP_MS) }, enabled = offsetMs < 15_000L,
             colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Earlier") }
     }
 }
+
+private const val STEP_MS = 250L

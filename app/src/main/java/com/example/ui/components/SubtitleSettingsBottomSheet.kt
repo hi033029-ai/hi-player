@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -117,19 +119,34 @@ fun SubtitleSettingsBottomSheet(
             Text("Imported subtitle synchronization", color = PickerTextPrimary, fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             Text("Applies to imported SRT/VTT files, not embedded tracks.", color = PickerTextSecondary, fontSize = 12.sp)
+            // Subtitles that show before the words are spoken need "Later"; half-second
+            // steps for a different release, tenth-second steps to fine-tune.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center) {
+                SyncStep("−0.5", "Show imported subtitles half a second earlier", subtitleOffsetMs > -10_000L) {
+                    onSubtitleOffsetChange((subtitleOffsetMs - 500L).coerceAtLeast(-10_000L)) }
                 IconButton(onClick = { onSubtitleOffsetChange((subtitleOffsetMs - 100L).coerceAtLeast(-10_000L)) },
                     enabled = subtitleOffsetMs > -10_000L) {
                     Icon(Icons.Default.Remove, contentDescription = "Show imported subtitles earlier", tint = PickerTextPrimary)
                 }
-                Text(String.format(Locale.getDefault(), "%+.1f s", subtitleOffsetMs / 1000f),
-                    color = PickerTextPrimary, modifier = Modifier.padding(horizontal = 12.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(String.format(Locale.getDefault(), "%+.1f s", subtitleOffsetMs / 1000f), color = PickerTextPrimary)
+                    Text(when {
+                        subtitleOffsetMs > 0 -> "later"
+                        subtitleOffsetMs < 0 -> "earlier"
+                        else -> "as in file"
+                    }, color = PickerTextSecondary, fontSize = 11.sp)
+                }
                 IconButton(onClick = { onSubtitleOffsetChange((subtitleOffsetMs + 100L).coerceAtMost(10_000L)) },
                     enabled = subtitleOffsetMs < 10_000L) {
                     Icon(Icons.Default.Add, contentDescription = "Show imported subtitles later", tint = PickerTextPrimary)
                 }
+                SyncStep("+0.5", "Show imported subtitles half a second later", subtitleOffsetMs < 10_000L) {
+                    onSubtitleOffsetChange((subtitleOffsetMs + 500L).coerceAtMost(10_000L)) }
             }
+            if (subtitleOffsetMs != 0L) androidx.compose.material3.TextButton(onClick = { onSubtitleOffsetChange(0L) },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                colors = ButtonDefaults.textButtonColors(contentColor = PickerAccent)) { Text("Reset timing") }
         }
     }
     }
@@ -145,4 +162,11 @@ private fun SubtitleTrackRow(label: String, selected: Boolean, onClick: () -> Un
         Spacer(Modifier.width(12.dp))
         Text(label, color = PickerTextPrimary, fontSize = 14.sp)
     }
+}
+
+@Composable
+private fun SyncStep(label: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(onClick = onClick, enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(contentColor = PickerAccent),
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = description }) { Text(label) }
 }

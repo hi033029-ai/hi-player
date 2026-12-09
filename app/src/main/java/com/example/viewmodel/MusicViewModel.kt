@@ -123,19 +123,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val lyricsLoading = _lyricsLoading.asStateFlow()
     private val _lyricsRetryable = MutableStateFlow(false)
     val lyricsRetryable = _lyricsRetryable.asStateFlow()
-    /** User timing fix for the current song: positive shows lines sooner. Saved per song. */
-    private val _lyricsOffsetMs = MutableStateFlow(0L)
+    /**
+     * Lyrics timing for every song: positive shows lines sooner, negative later. Lines that
+     * run early on one song usually run early on all of them (Bluetooth earbuds play the
+     * sound a little after the player's clock), so one setting fixes the whole library.
+     */
+    private val _lyricsOffsetMs = MutableStateFlow(musicPrefs.getLong(LYRICS_OFFSET_KEY, 0L).coerceIn(-15_000L, 15_000L))
     val lyricsOffsetMs = _lyricsOffsetMs.asStateFlow()
 
-    // A hash, so no file path is stored in preferences.
-    private fun lyricsOffsetKey(uri: Uri) = "lyrics_offset_" + java.security.MessageDigest.getInstance("SHA-256")
-        .digest(uri.toString().toByteArray()).take(12).joinToString("") { "%02x".format(it) }
-
     fun setLyricsOffset(offsetMs: Long) {
-        val uri = lyricsTrackUri ?: return
         val value = offsetMs.coerceIn(-15_000L, 15_000L)
         _lyricsOffsetMs.value = value
-        musicPrefs.edit().apply { if (value == 0L) remove(lyricsOffsetKey(uri)) else putLong(lyricsOffsetKey(uri), value) }.apply()
+        musicPrefs.edit().putLong(LYRICS_OFFSET_KEY, value).apply()
         updateSyncedLyrics(exoPlayer?.currentPosition ?: _currentPositionMs.value)
     }
 
@@ -161,7 +160,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         lyricsSyncJob?.cancel()
         val generation = ++lyricsGeneration
         lyricsTrackUri = track.uri
-        _lyricsOffsetMs.value = musicPrefs.getLong(lyricsOffsetKey(track.uri), 0L)
         _activeSubtitle.value = null
         _lyricsText.value = null
         _currentLyricLineIndex.value = -1
@@ -221,7 +219,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun clearLyrics() {
         lyricsGeneration++
         lyricsTrackUri = null
-        _lyricsOffsetMs.value = 0L
         lyricsFetchJob?.cancel()
         lyricsSyncJob?.cancel()
         lyricsLines = emptyList()
@@ -599,5 +596,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         com.example.player.HiMediaSessionService.detachPlayer(exoPlayer)
         exoPlayer?.release()
         exoPlayer = null
+    }
+
+    private companion object {
+        const val LYRICS_OFFSET_KEY = "lyrics_offset_all_v1"
     }
 }
