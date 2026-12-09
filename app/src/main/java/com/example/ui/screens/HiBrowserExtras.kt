@@ -144,7 +144,13 @@ internal object HiBrowserTools {
                     val value = barcode.rawValue?.trim()
                     if (value.isNullOrBlank()) onError("That QR code is empty") else onResult(value)
                 }
-                .addOnFailureListener { onError("Couldn't start the QR scanner. Check Google Play services.") }
+                .addOnFailureListener { error ->
+                    // The scanner is a Play services module that is fetched on first use.
+                    val downloading = (error as? com.google.mlkit.common.MlKitException)?.errorCode ==
+                        com.google.mlkit.common.MlKitException.UNAVAILABLE
+                    onError(if (downloading) "Google Play services is still downloading the QR scanner. Try again in a minute."
+                        else "Couldn't start the QR scanner. Check that Google Play services is up to date.")
+                }
         }.onFailure { onError("The QR scanner isn't available on this device") }
     }
 

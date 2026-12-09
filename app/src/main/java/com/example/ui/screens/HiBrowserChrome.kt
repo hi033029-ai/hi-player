@@ -359,6 +359,8 @@ internal data class HiMenuAction(
     val enabled: Boolean = true,
     val checked: Boolean? = null,
     val imageUrl: String? = null,
+    /** Shown when an unavailable action is tapped, so the tap is never silently ignored. */
+    val disabledReason: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -375,8 +377,12 @@ internal fun HiBrowserMenuSheet(
 ) {
     val palette = LocalHiPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = androidx.compose.ui.platform.LocalContext.current
     fun run(action: HiMenuAction) {
-        if (!action.enabled) return
+        if (!action.enabled) {
+            action.disabledReason?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+            return
+        }
         // Commit the selected action before removing the sheet from composition.
         // Dismissing first can dispose the captured action during the same frame
         // on newer Compose runtimes, leaving bookmark and tab actions unapplied.
@@ -424,7 +430,7 @@ internal fun HiBrowserMenuSheet(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 bottomRow.forEach { action ->
-                    IconButton(onClick = { run(action) }, enabled = action.enabled) {
+                    IconButton(onClick = { run(action) }, enabled = action.enabled || action.disabledReason != null) {
                         Icon(
                             action.icon,
                             contentDescription = action.label,
@@ -483,7 +489,7 @@ private fun HiMenuTile(item: HiMenuAction, onClick: () -> Unit, modifier: Modifi
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .background(if (item.checked == true) palette.primary.copy(alpha = 0.12f) else Color.Transparent)
-            .clickable(enabled = item.enabled, onClick = onClick)
+            .clickable(enabled = item.enabled || item.disabledReason != null, onClick = onClick)
             .padding(top = 14.dp, bottom = 10.dp, start = 4.dp, end = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

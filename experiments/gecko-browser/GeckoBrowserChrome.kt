@@ -1,5 +1,5 @@
 package com.example.browser.gecko
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Download; import androidx.compose.material.icons.filled.Delete
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -68,6 +68,7 @@ internal fun GeckoBrowserChrome(
     var clearing by remember { mutableStateOf(false) }
     var clearFailed by remember { mutableStateOf(false) }
     var qrNotice by remember { mutableStateOf<String?>(null) }
+    var shareFailed by remember { mutableStateOf(false) }
     var bookmarkEntries by remember(store) { mutableStateOf(store.bookmarks()) }
     @Suppress("UNUSED_VARIABLE") val coordinatorRevision = coordinator.revision
     val current = coordinator.activeSnapshot
@@ -169,8 +170,14 @@ internal fun GeckoBrowserChrome(
             ),
             onSetDefaultBrowser = null,
             tools = listOf(
-                HiMenuAction("Find in page", Icons.Default.FindInPage, enabled = onPage) { find.open(coordinator.activeId, current.url) },
-                *if (services != null) arrayOf(HiMenuAction("Share page", Icons.Default.Share, enabled = onPage) { services.contextActions.offer(coordinator.activeId, current.url, null) }) else emptyArray(),
+                HiMenuAction("Find in page", Icons.Default.FindInPage, enabled = onPage, disabledReason = "Open a website to search its text") { find.open(coordinator.activeId, current.url) },
+                // Opens Android's share sheet straight away (no extra link dialog).
+                HiMenuAction("Share page", Icons.Default.Share, enabled = bookmarkUrl.isNotEmpty(), disabledReason = "Open a website to share it") {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, bookmarkUrl)
+                        .apply { current.title.takeIf { it.isNotBlank() }?.let { putExtra(android.content.Intent.EXTRA_SUBJECT, it) } }
+                    shareFailed = runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share page")) }.isFailure
+                },
                 HiMenuAction("Scan QR code", Icons.Default.QrCodeScanner) {
                     showMenu = false
                     HiBrowserTools.scanQrCode(
@@ -193,17 +200,17 @@ internal fun GeckoBrowserChrome(
                 *if (account != null) arrayOf(HiMenuAction(if (account.signedIn()) "HiOne account · signed in" else "Sign in to HiOne with Google", Icons.Default.AccountCircle, imageUrl = account.photoUrl()) { account.openAccount() }) else emptyArray(),
                 HiMenuAction("New private tab", Icons.Default.VisibilityOff) { coordinator.open(true) },
                 HiMenuAction("Settings", Icons.Default.Settings) { onSettings() },
-                *if (services != null) arrayOf(HiMenuAction("Clear browsing data", Icons.Default.History) { showClearData = true }) else emptyArray(),
+                *if (services != null) arrayOf(HiMenuAction("Clear browsing data", Icons.Default.Delete) { showClearData = true }) else emptyArray(),
             ),
             bottomRow = listOf(
-                HiMenuAction("Back", Icons.Default.ArrowBack, enabled = coordinator.canGoBack) { coordinator.back() },
-                HiMenuAction("Forward", Icons.Default.ArrowForward, enabled = coordinator.canGoForward) { coordinator.forward() },
-                HiMenuAction(if (saved) "Remove bookmark" else "Add bookmark", if (saved) Icons.Default.Star else Icons.Default.StarBorder, enabled = bookmarkUrl.isNotEmpty(), checked = saved) {
+                HiMenuAction("Back", Icons.Default.ArrowBack, enabled = coordinator.canGoBack, disabledReason = "No earlier page in this tab") { coordinator.back() },
+                HiMenuAction("Forward", Icons.Default.ArrowForward, enabled = coordinator.canGoForward, disabledReason = "No later page in this tab") { coordinator.forward() },
+                HiMenuAction(if (saved) "Remove bookmark" else "Add bookmark", if (saved) Icons.Default.Star else Icons.Default.StarBorder, enabled = bookmarkUrl.isNotEmpty(), checked = saved, disabledReason = "Open a website to bookmark it") {
                     if (saved) removeBookmark(bookmarkUrl)
                     else addBookmark(HiBrowserEntry(current.title.ifBlank { bookmarkUrl }, bookmarkUrl))
                 },
                 HiMenuAction("Exit browser", Icons.Default.PowerSettingsNew) { onExit() },
-                HiMenuAction("Reload", Icons.Default.Refresh, enabled = onPage) { coordinator.reload() },
+                HiMenuAction("Reload", Icons.Default.Refresh, enabled = onPage, disabledReason = "Open a website to reload it") { coordinator.reload() },
             ),
             onDismiss = { showMenu = false },
         )
@@ -236,6 +243,12 @@ internal fun GeckoBrowserChrome(
         title = { androidx.compose.material3.Text("Could not update history") },
         text = { androidx.compose.material3.Text("Please try again.") },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { clearFailed = false }) { androidx.compose.material3.Text("OK") } },
+    )
+    if (shareFailed) com.example.ui.theme.AppAlertDialog(
+        onDismissRequest = { shareFailed = false },
+        title = { androidx.compose.material3.Text("Couldn't share page") },
+        text = { androidx.compose.material3.Text("No app is available to share this page.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { shareFailed = false }) { androidx.compose.material3.Text("OK") } },
     )
     qrNotice?.let { notice -> com.example.ui.theme.AppAlertDialog(
         onDismissRequest = { qrNotice = null },
