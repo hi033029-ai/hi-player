@@ -75,7 +75,9 @@ internal fun createGeckoClearDataController(
     return GeckoClearDataController(
         purgeTabs = { coordinator.controller.purgeHistory() },
         clearHistory = coordinator::clearHistory,
-        clearIcons = { completion -> HiSiteIcons.clearSavedAndWait(appContext, completion) },
+        clearIcons = { completion ->
+            com.example.ui.screens.WebPagePreviews.clearSaved(appContext) { HiSiteIcons.clearSavedAndWait(appContext, completion) }
+        },
         clearRouting = { completion -> clearPrivateRouting(); worker.execute {
             val success = runCatching { SecureWebSessions.clearRoutingAndWait(appContext) }.getOrDefault(false)
             main.post { completion(success) }

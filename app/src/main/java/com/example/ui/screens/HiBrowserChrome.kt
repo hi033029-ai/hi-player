@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -163,10 +164,14 @@ internal fun HiBrowserToolbar(
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
     onDownloads: (() -> Unit)? = null,
+    /** Browser engines with add-ons put their extensions button in the address bar. */
+    extensionsButton: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalHiPalette.current
     val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
+    // The page's full address when editing started; shown in full for copying until edited.
+    var pageLink by remember { mutableStateOf("") }
     var providerMenu by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(TextFieldValue(hiBrowserDisplayAddress(address))) }
     val imeVisible = hiImeVisible()
@@ -192,8 +197,12 @@ internal fun HiBrowserToolbar(
     }
 
     val barHeight = if (focused || onDownloads == null) 56.dp else 48.dp
+    Column(modifier.fillMaxWidth().background(palette.background)) {
+    if (focused && pageLink.isNotBlank() && field.text == pageLink) {
+        HiBrowserPageLinkCard(pageLink, Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
+    }
     Row(
-        modifier = modifier.fillMaxWidth().background(palette.background).padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -301,12 +310,14 @@ internal fun HiBrowserToolbar(
                         .onFocusChanged {
                             if (it.isFocused && !focused) {
                                 field = TextFieldValue(address, selection = TextRange(0, address.length))
+                                pageLink = address
                             }
                             focused = it.isFocused
                             onFocusChange(it.isFocused)
                         },
                 )
             }
+            if (!focused) extensionsButton?.invoke()
             when {
                 focused && field.text.isNotEmpty() -> IconButton(onClick = {
                     field = TextFieldValue("")
@@ -348,6 +359,34 @@ internal fun HiBrowserToolbar(
             IconButton(onClick = onMenu) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Browser menu", tint = palette.textPrimary)
             }
+        }
+    }
+    }
+}
+
+/** The full page address, wrapped so it can be read and copied whole. */
+@Composable
+private fun HiBrowserPageLinkCard(link: String, modifier: Modifier = Modifier) {
+    val palette = LocalHiPalette.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember(link) { mutableStateOf(false) }
+    Row(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(palette.surface)
+            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(if (copied) "Link copied" else "Page link", color = if (copied) palette.primary else palette.textTertiary, fontSize = 11.sp)
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(link, color = palette.textPrimary, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        IconButton(onClick = {
+            clipboard.setText(androidx.compose.ui.text.AnnotatedString(link))
+            copied = true
+        }) {
+            Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                contentDescription = if (copied) "Link copied" else "Copy link", tint = palette.primary)
         }
     }
 }

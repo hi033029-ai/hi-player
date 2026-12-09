@@ -51,12 +51,65 @@ import java.util.concurrent.Executors
 internal object WebPagePreviews {
     val pages = androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap>()
     private val order = LinkedHashSet<String>()
+    private val io = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "hi-tab-previews").apply { priority = Thread.MIN_PRIORITY }
+    }
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
     fun save(url: String, image: ImageBitmap) {
         order.remove(url)
         order.add(url)
         if (order.size > 24) order.first().let { order.remove(it); pages.remove(it) }
         pages[url] = image
     }
+
+    /**
+     * Also keeps a small JPEG in the app cache so tab cards still show their page
+     * after the app restarts. Callers never pass private tabs. Files are named by
+     * a hash, never by the address.
+     */
+    fun store(context: Context, url: String, bitmap: Bitmap) {
+        save(url, bitmap.asImageBitmap())
+        val dir = directory(context)
+        io.execute {
+            runCatching {
+                dir.mkdirs()
+                val target = File(dir, fileName(url))
+                val temp = File(dir, target.name + ".tmp")
+                temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 72, it) }
+                if (!temp.renameTo(target)) temp.delete()
+                dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(48)?.forEach { it.delete() }
+            }
+        }
+    }
+
+    /** Loads saved previews for [urls] that are not in memory yet. */
+    fun loadSaved(context: Context, urls: Collection<String>) {
+        val missing = urls.filter { it.isNotBlank() && it !in pages }.distinct()
+        if (missing.isEmpty()) return
+        val dir = directory(context)
+        io.execute {
+            for (url in missing) {
+                val file = File(dir, fileName(url))
+                val bitmap = if (file.isFile) runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() else null
+                if (bitmap != null) main.post { if (url !in pages) save(url, bitmap.asImageBitmap()) }
+            }
+        }
+    }
+
+    /** Clear browsing data: forget every preview, in memory and on disk. */
+    fun clearSaved(context: Context, completion: () -> Unit) {
+        val dir = directory(context)
+        main.post { pages.clear(); order.clear() }
+        io.execute {
+            runCatching { dir.deleteRecursively() }
+            main.post(completion)
+        }
+    }
+
+    private fun directory(context: Context) = File(context.applicationContext.cacheDir, "tab_previews_v1")
+    private fun fileName(url: String) = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        .joinToString("") { "%02x".format(it) } + ".jpg"
 }
 
 internal object HiSiteIcons {

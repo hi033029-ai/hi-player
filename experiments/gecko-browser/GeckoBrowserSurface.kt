@@ -19,7 +19,7 @@ internal object GeckoTabPreviews {
             if (bitmap != null && controller.activeId == id && currentUrl() == url && view.isAttachedToWindow) {
                 val width = minOf(360, bitmap.width)
                 val height = (bitmap.height.toLong() * width / bitmap.width).toInt().coerceIn(1, 640)
-                com.example.ui.screens.WebPagePreviews.save(url, android.graphics.Bitmap.createScaledBitmap(bitmap, width, height, true).asImageBitmap())
+                com.example.ui.screens.WebPagePreviews.store(view.context, url, android.graphics.Bitmap.createScaledBitmap(bitmap, width, height, true))
             }
         }, { }) }
     }

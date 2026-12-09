@@ -588,3 +588,21 @@ internal fun GeckoExtensionActions(onDismiss: () -> Unit) {
         TextButton(onClick = { onDismiss(); GeckoAddons.showManager = true }) { Text("Manage") }
     }
 }
+
+/** Address-bar button that opens the extensions card: each extension's button, then Manage. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun GeckoExtensionsToolbarButton() {
+    val palette = LocalHiPalette.current
+    var open by remember { mutableStateOf(false) }
+    val count = GeckoAddons.extensions.count { it.metaData.enabled }
+    IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
+        Icon(Icons.Default.Extension, tint = palette.textSecondary, modifier = Modifier.size(20.dp),
+            contentDescription = if (count == 0) "Extensions" else "Extensions, $count on")
+    }
+    if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = palette.surface, contentColor = palette.textPrimary) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GeckoExtensionActions(onDismiss = { open = false })
+        }
+    }
+}

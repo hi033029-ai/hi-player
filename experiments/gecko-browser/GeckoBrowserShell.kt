@@ -85,6 +85,9 @@ internal fun GeckoBrowserShell(
         if (!snapshot.loading && !snapshot.awaitingFirstPaint && snapshot.error == null && !activeTab.privateTab) {
             kotlinx.coroutines.delay(350)
             capturePage()
+            // Pages keep drawing (images, fonts) after load; refresh the tab card once more.
+            kotlinx.coroutines.delay(2_000)
+            capturePage()
         }
     }
     val secureUrl = secureRouting?.route(activeId)
@@ -255,6 +258,7 @@ internal fun GeckoBrowserShell(
                 onShowTabs = { capturePage(); focusManager.clearFocus(force = true); showTabs = true },
                 onMenu = { focusManager.clearFocus(force = true); onMenu() },
                 onDownloads = onDownloads,
+                extensionsButton = { GeckoExtensionsToolbarButton() },
             ) }
         }
     }
@@ -272,6 +276,11 @@ internal fun GeckoBrowserShell(
     }
     if (permissionUi != null) GeckoPermissionDialog(permissionUi)
     GeckoExtensionsHost()
+    val previewContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(showTabs) {
+        if (showTabs) com.example.ui.screens.WebPagePreviews.loadSaved(previewContext,
+            coordinator.tabs.filterNot { it.privateTab }.mapNotNull { coordinator.snapshots[it.id]?.url })
+    }
     if (showTabs && permissionUi?.request == null) {
         HiBrowserTabSwitcher(
             tabs = coordinator.tabs.map { tab ->
