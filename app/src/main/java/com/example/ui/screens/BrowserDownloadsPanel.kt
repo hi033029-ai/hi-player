@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.*
 import com.example.ui.theme.AppDropdownMenu as DropdownMenu
 import com.example.ui.theme.AppAlertDialog as AlertDialog
@@ -26,8 +30,9 @@ import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.hiContainerBorder
 
 @Composable
-internal fun BrowserDownloadsPanel(downloads: List<BrowserDownload>, query: String, onPlay: (Long) -> Unit) =
-    BrowserDownloadsPanel(downloads, query, onCancelGecko = null, onPlay = onPlay)
+internal fun BrowserDownloadsPanel(downloads: List<BrowserDownload>, query: String, onPlay: (Long) -> Unit,
+                                   onPlayFile: ((String) -> Unit)? = null) =
+    BrowserDownloadsPanel(downloads, query, onCancelGecko = null, onPlay = onPlay, onPlayFile = onPlayFile)
 
 @Composable
 internal fun BrowserDownloadsPanel(
@@ -37,6 +42,8 @@ internal fun BrowserDownloadsPanel(
     onPlay: (Long) -> Unit,
     onPauseGecko: ((Long) -> Unit)? = null,
     onResumeGecko: ((Long) -> Unit)? = null,
+    /** Plays a file extracted from a downloaded archive (a content or file Uri). */
+    onPlayFile: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
@@ -87,6 +94,8 @@ internal fun BrowserDownloadsPanel(
             }
         }
     }
+
+    ArchiveExtractionDialogs(onPlayFile)
 
     rename?.let { download ->
         AlertDialog(
@@ -291,6 +300,14 @@ private fun DownloadRowActions(
 ) {
     val context = LocalContext.current
     var menu by remember(download.id) { mutableStateOf(false) }
+    var unsupported by remember(download.id) { mutableStateOf(false) }
+    if (unsupported) AlertDialog(
+        onDismissRequest = { unsupported = false },
+        title = { Text("Can't extract ${com.example.filemanager.ArchiveFormats.label(download.fileName)} files yet") },
+        text = { Text("HiOne can extract ZIP files. You can open this file with another app instead.") },
+        confirmButton = { TextButton(onClick = { unsupported = false; BrowserDownloads.open(context, download.id) }) { Text("Open with…", color = palette.primary) } },
+        dismissButton = { TextButton(onClick = { unsupported = false }) { Text("Cancel", color = palette.textSecondary) } },
+    )
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -333,13 +350,23 @@ private fun DownloadRowActions(
                     if (canRetry) resumeDownload() else BrowserDownloads.removeFromList(context, download.id)
                 }
             }
-            BrowserDownloadStatus.COMPLETED -> DownloadActionButton(
-                Icons.Default.PlayCircle,
-                "Open downloaded file",
-                palette.surfaceBorder,
-                palette.textPrimary,
-            ) {
-                if (download.isVideo) onPlay() else BrowserDownloads.open(context, download.id)
+            BrowserDownloadStatus.COMPLETED -> when {
+                // Videos and songs play in HiOne; archives extract here. Other files use another app.
+                download.isVideo || download.isCompletedAudio -> DownloadActionButton(
+                    Icons.Default.PlayCircle, "Play ${download.fileName}", palette.surfaceBorder, palette.textPrimary, onPlay,
+                )
+                com.example.filemanager.ArchiveFormats.isArchive(download.fileName, download.mimeType) -> {
+                    val extracting = DownloadExtractions.state.collectAsState().value[download.id] is DownloadExtractions.State.Running
+                    if (extracting) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(22.dp), color = palette.primary, strokeWidth = 2.dp)
+                    } else DownloadActionButton(Icons.Default.Unarchive, "Extract ${download.fileName}", palette.surfaceBorder, palette.textPrimary) {
+                        if (com.example.filemanager.ArchiveFormats.canExtract(download.fileName, download.mimeType)) DownloadExtractions.start(context, download)
+                        else unsupported = true
+                    }
+                }
+                else -> DownloadActionButton(Icons.AutoMirrored.Filled.OpenInNew, "Open ${download.fileName}", palette.surfaceBorder, palette.textPrimary) {
+                    BrowserDownloads.open(context, download.id)
+                }
             }
         }
 
@@ -352,7 +379,7 @@ private fun DownloadRowActions(
                 onDismissRequest = { menu = false },
                 modifier = Modifier.background(palette.surfaceElevated, RoundedCornerShape(12.dp)),
             ) {
-                if (download.isVideo && download.downloadedBytes > 0 &&
+                if ((download.isVideo || download.isCompletedAudio) && download.downloadedBytes > 0 &&
                     (download.status == BrowserDownloadStatus.COMPLETED || (!download.isActive && !download.ephemeral))
                 ) {
                     DropdownMenuItem(
@@ -456,5 +483,88 @@ private fun DownloadActionButton(
         onClick = onClick,
     ) {
         Icon(icon, contentDescription = description, tint = tint)
+    }
+}
+
+/** Progress and results for archives extracted from this list. Stopping keeps what was written. */
+@Composable
+private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?) {
+    val palette = LocalHiPalette.current
+    val states by DownloadExtractions.state.collectAsState()
+    var hidden by remember { mutableStateOf(setOf<Long>()) }
+    val (id, state) = states.entries.firstOrNull { it.key !in hidden || it.value is DownloadExtractions.State.Finished }
+        ?.toPair() ?: return
+    val muted = if (palette.isDark) palette.textSecondary else palette.textPrimary.copy(alpha = .68f)
+    when (state) {
+        is DownloadExtractions.State.Running -> AlertDialog(
+            onDismissRequest = { hidden = hidden + id },
+            title = { Text("Extracting ${state.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.primary, trackColor = palette.surfaceBorder)
+                    Text(if (state.files == 0) "Starting…" else "${state.files} ${if (state.files == 1) "file" else "files"} extracted", color = palette.textPrimary)
+                    if (state.current.isNotBlank()) Text(state.current, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { hidden = hidden + id }) { Text("Hide", color = palette.primary) } },
+            dismissButton = { TextButton(onClick = { DownloadExtractions.cancel(id) }) { Text("Stop", color = palette.textSecondary) } },
+        )
+        is DownloadExtractions.State.Finished -> {
+            val close = { DownloadExtractions.dismiss(id); hidden = hidden - id }
+            when (val result = state.result) {
+                is com.example.filemanager.ArchiveExtractResult.Done -> AlertDialog(
+                    onDismissRequest = close,
+                    title = { Text("Extracted ${result.files} ${if (result.files == 1) "file" else "files"}") },
+                    text = {
+                        Column(Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Saved in ${result.folder}.", color = palette.textPrimary)
+                            if (result.skipped > 0) Text(
+                                "${result.skipped} ${if (result.skipped == 1) "item was" else "items were"} skipped because they couldn't be saved safely.",
+                                color = muted, fontSize = 13.sp,
+                            )
+                            if (result.media.isNotEmpty() && onPlayFile != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text("Play", color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                result.media.take(20).forEach { item ->
+                                    Row(
+                                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable(onClickLabel = "Play ${item.name}") { close(); onPlayFile(item.uri) }
+                                            .padding(horizontal = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(if (item.video) Icons.Default.Movie else Icons.Default.MusicNote, contentDescription = null, tint = palette.primary)
+                                        Text(item.name, color = palette.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                                if (result.media.size > 20) Text("More files are in the folder.", color = muted, fontSize = 13.sp)
+                            } else if (result.media.isEmpty()) {
+                                Text("There were no videos or songs in it. Open the folder from Files.", color = muted, fontSize = 13.sp)
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = close) { Text("Done", color = palette.primary) } },
+                )
+                is com.example.filemanager.ArchiveExtractResult.Failed -> AlertDialog(
+                    onDismissRequest = close,
+                    title = { Text("Couldn't extract ${state.name}") },
+                    text = {
+                        val reason = when (result.reason) {
+                            com.example.filemanager.ArchiveExtractResult.Reason.UNSUPPORTED -> "HiOne can extract ZIP files only. Open this file with another app instead."
+                            com.example.filemanager.ArchiveExtractResult.Reason.PASSWORD -> "This ZIP is password-protected, which HiOne can't open yet."
+                            com.example.filemanager.ArchiveExtractResult.Reason.DAMAGED -> "The file looks incomplete or damaged. Try downloading it again."
+                            com.example.filemanager.ArchiveExtractResult.Reason.NO_SPACE -> "Your phone ran out of storage. Free up some space, then try again."
+                            com.example.filemanager.ArchiveExtractResult.Reason.STORAGE -> "HiOne couldn't read the file or save into your Download folder. Check storage access, then try again."
+                        }
+                        val partial = if (result.filesWritten > 0 && result.folder != null)
+                            " ${result.filesWritten} ${if (result.filesWritten == 1) "file was" else "files were"} already saved in ${result.folder}." else ""
+                        Text(reason + partial, color = palette.textPrimary)
+                    },
+                    confirmButton = { TextButton(onClick = close) { Text("OK", color = palette.primary) } },
+                )
+            }
+        }
     }
 }

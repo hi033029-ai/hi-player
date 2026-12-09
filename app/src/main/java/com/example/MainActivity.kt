@@ -595,16 +595,24 @@ class MainActivity : FragmentActivity() {
                                                             if (uri.scheme == "content" || uri.scheme == "file") {
                                                                 val localDownload = com.example.downloads.BrowserDownloads.playbackItem(this@MainActivity, uri)
                                                                 val mimeType = localDownload?.mimeType ?: runCatching { contentResolver.getType(uri) }.getOrNull() ?: "video/*"
-                                                                playerViewModel.playVideo(
-                                                                    localDownload ?: VideoItem(
-                                                                        uri = uri,
-                                                                        title = uri.lastPathSegment ?: "Downloaded video",
-                                                                        path = url,
-                                                                        mimeType = mimeType,
-                                                                        folderName = "Downloads",
+                                                                val audioTrack = com.example.downloads.BrowserDownloads.audioItem(this@MainActivity, uri)
+                                                                if (audioTrack != null) {
+                                                                    // A downloaded or extracted song opens in the music player; Back returns here.
+                                                                    musicViewModel.playTrack(audioTrack, listOf(audioTrack))
+                                                                    musicViewModel.openFullScreenPlayer()
+                                                                    navigateTab(NavTab.MUSIC)
+                                                                } else {
+                                                                    playerViewModel.playVideo(
+                                                                        localDownload ?: VideoItem(
+                                                                            uri = uri,
+                                                                            title = com.example.downloads.BrowserDownloads.displayName(this@MainActivity, uri) ?: "Downloaded video",
+                                                                            path = url,
+                                                                            mimeType = mimeType,
+                                                                            folderName = "Downloads",
+                                                                        )
                                                                     )
-                                                                )
-                                                                currentScreen = AppScreen.Player
+                                                                    currentScreen = AppScreen.Player
+                                                                }
                                                             } else {
                                                                 val result = StreamUrlClassifier.classify(url)
                                                                 when {

@@ -2005,7 +2005,7 @@ fun HiBrowserScreen(
                 entriesVersion++
             },
             downloadsContent = { query ->
-                BrowserDownloadsPanel(downloads, query, onPlay = { id -> BrowserDownloads.playInPlayer(context, id, onPlayDirectMedia) })
+                BrowserDownloadsPanel(downloads, query, onPlay = { id -> BrowserDownloads.playInPlayer(context, id, onPlayDirectMedia) }, onPlayFile = onPlayDirectMedia)
             },
             onDismiss = { librarySection = null },
         )

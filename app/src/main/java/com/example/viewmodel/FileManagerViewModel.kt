@@ -1147,6 +1147,11 @@ class FileManagerViewModel internal constructor(application: Application, val ro
     }
 
     private fun extractArchiveInternal(item: FileItem, context: Context, targetDir: File) {
+        // Only ZIP is supported. Say so instead of making an empty folder and calling it done.
+        if (!com.example.filemanager.ArchiveFormats.canExtract(item.name) && !item.name.lowercase(Locale.ROOT).endsWith(".apk")) {
+            Toast.makeText(context, "HiOne can extract ZIP files only. Open this ${com.example.filemanager.ArchiveFormats.label(item.name)} file with another app.", Toast.LENGTH_LONG).show()
+            return
+        }
         viewModelScope.launch {
             val totalFiles = withContext(Dispatchers.IO) { countArchiveFiles(item.file) }
             _extractingProgress.value = ExtractionProgress(
@@ -1154,17 +1159,23 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                 completed = 0,
                 currentItemName = item.name
             )
+            var failure: String? = null
+            var folderName = item.name.substringBeforeLast(".")
+            var written = 0
             val success = withContext(Dispatchers.IO) {
                 try {
                     val baseName = item.name.substringBeforeLast(".")
                     val destDir = uniqueExtractionDirectory(targetDir, baseName)
+                    folderName = destDir.name
                     if (!destDir.exists()) destDir.mkdirs()
 
                     if (item.name.lowercase(Locale.ROOT).endsWith(".zip") || item.name.lowercase(Locale.ROOT).endsWith(".apk")) {
                         val buffer = ByteArray(8192)
                         var completed = 0
                         val destinationRoot = destDir.canonicalFile
-                        ZipInputStream(BufferedInputStream(FileInputStream(item.file))).use { zis ->
+                        // Names without the UTF-8 flag use the classic ZIP code page, so they never fail to decode.
+                        val names = runCatching { java.nio.charset.Charset.forName("IBM437") }.getOrDefault(Charsets.UTF_8)
+                        ZipInputStream(BufferedInputStream(FileInputStream(item.file)), names).use { zis ->
                             var entry: ZipEntry? = zis.nextEntry
                             while (entry != null) {
                                 val outFile = File(destDir, entry.name)
@@ -1190,6 +1201,7 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                                         }
                                     }
                                     completed++
+                                    written = completed
                                     _extractingProgress.value = ExtractionProgress(
                                         total = totalFiles,
                                         completed = completed,
@@ -1202,27 +1214,32 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                         }
                         true
                     } else {
-                        // Create extract directory marker for non-zip
-                        destDir.mkdirs()
-                        _extractingProgress.value = ExtractionProgress(
-                            total = 1,
-                            completed = 1,
-                            currentItemName = item.name
-                        )
-                        true
+                        false
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    // Only the kind of problem is kept; no names or paths are logged.
+                    failure = when {
+                        e is java.util.zip.ZipException && e.message.orEmpty().contains("encrypt", true) ->
+                            "This ZIP is password-protected, which HiOne can't open yet."
+                        e.message.orEmpty().contains("ENOSPC") || e.message.orEmpty().contains("No space", true) ->
+                            "Your phone ran out of storage. Free up some space, then try again."
+                        e is SecurityException && e.message == "Archive entry escapes destination" ->
+                            "This ZIP tried to save files outside its folder, so HiOne stopped."
+                        e is SecurityException || e is java.io.FileNotFoundException ->
+                            "HiOne couldn't save here. Check storage access, then try again."
+                        else -> "The file looks incomplete or damaged. Try downloading it again."
+                    }
                     false
                 }
             }
 
             _extractingProgress.value = null
+            refreshCurrentDirectory(silent = true)
             if (success) {
-                Toast.makeText(context, "Successfully extracted archive!", Toast.LENGTH_SHORT).show()
-                refreshCurrentDirectory(silent = true)
+                Toast.makeText(context, "Extracted to “$folderName”", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "Extraction completed with system viewer", Toast.LENGTH_SHORT).show()
+                val kept = if (written > 0) " $written ${if (written == 1) "file was" else "files were"} already extracted to “$folderName”." else ""
+                Toast.makeText(context, "Couldn't extract. ${failure.orEmpty()}$kept", Toast.LENGTH_LONG).show()
             }
         }
     }

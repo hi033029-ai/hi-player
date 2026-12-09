@@ -765,6 +765,29 @@ internal object BrowserDownloads {
             path = published.toString(), folderName = entry.saveLocation)
     }
 
+    /** The file's own name, for titles; null when the provider doesn't say. */
+    fun displayName(context: Context, uri: Uri): String? = runCatching {
+        if (uri.scheme == "file") return@runCatching uri.lastPathSegment
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /** A downloaded song, or one extracted from a downloaded archive, as a music-player track. */
+    fun audioItem(context: Context, uri: Uri): com.example.model.AudioItem? {
+        downloads.value.firstOrNull { it.savedUri == uri.toString() }?.let { entry ->
+            return CompletedAudioLibrary.read(context, entry)
+        }
+        val name = displayName(context, uri) ?: return null
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            ?: com.example.filemanager.DownloadArchiveExtractor.mimeOf(name)
+        if (!mime.startsWith("audio/")) return null
+        return com.example.model.AudioItem(
+            id = -(uri.toString().hashCode().toLong() and 0x7fffffffL) - 1L, uri = uri,
+            title = name.substringBeforeLast('.', name), album = "Download", path = uri.toString(), mimeType = mime,
+        )
+    }
+
     private fun deletePublished(context: Context, uri: Uri) { runCatching { context.contentResolver.delete(uri, null, null) } }
 
     fun playInPlayer(context: Context, id: Long, onPlay: (String) -> Unit) {
