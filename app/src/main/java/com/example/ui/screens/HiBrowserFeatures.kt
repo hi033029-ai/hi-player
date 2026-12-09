@@ -57,9 +57,10 @@ internal class HiBrowserStore(context: Context) {
         get() = prefs.getBoolean("page_skipper", true)
         set(value) { prefs.edit().putBoolean("page_skipper", value).apply() }
 
+    /** Retired: HiOne doesn't skip or block YouTube ads. Users can add an extension for that. */
     var youtubeAdSkip: Boolean
-        get() = prefs.getBoolean("youtube_ad_skip", true)
-        set(value) { prefs.edit().putBoolean("youtube_ad_skip", value).apply() }
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") value) = Unit
 
     /** Detect website video candidates for explicit user-selected playback only. */
     var videoHandoff: Boolean
@@ -304,7 +305,8 @@ internal object HiBrowserFilterEngine {
     fun shouldBlock(uri: Uri, enabled: Boolean, pageHost: String? = null, mainFrame: Boolean = true): Boolean {
         if (!enabled) return false
         val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
-        if (BuildConfig.PLAY_STORE_BUILD && (isYoutubeHost(host) || isYoutubeHost(pageHost))) return false
+        // YouTube is a normal website here: no built-in blocking in any build (extensions may add their own).
+        if (isYoutubeHost(host) || isYoutubeHost(pageHost)) return false
         BrowserAdvancedRules.decision(host, pageHost)?.let { return it }
         val blocks = blockIndex
         var path: String? = null
@@ -393,7 +395,7 @@ internal object HiBrowserFilterEngine {
     }
 
     fun cosmeticCss(host: String?, enabled: Boolean): String {
-        if (!enabled || (BuildConfig.PLAY_STORE_BUILD && isYoutubeHost(host))) return ""
+        if (!enabled || isYoutubeHost(host)) return ""
         val data = hostSelectors
         val hostCss = generateSequence(host?.lowercase()?.removePrefix("www.")) { value ->
             val dot = value.indexOf('.')

@@ -845,7 +845,7 @@ fun HiBrowserScreen(
     }
 
     fun injectCosmeticCss(view: WebView, url: String) {
-        if (BuildConfig.PLAY_STORE_BUILD && isYoutubeHost(Uri.parse(url).host)) return
+        if (isYoutubeHost(Uri.parse(url).host)) return
         if (BrowserAdvancedRules.paused(Uri.parse(url).host)) return
         val css = HiBrowserFilterEngine.cosmeticCss(runCatching { Uri.parse(url).host }.getOrNull(), adBlockFlag.enabled)
         if (css.isNotBlank()) view.evaluateJavascript(
@@ -1518,7 +1518,7 @@ fun HiBrowserScreen(
                                         return true
                                     }
                                     if (request.isForMainFrame && uri.scheme in setOf("http", "https") &&
-                                        !(BuildConfig.PLAY_STORE_BUILD && isHiBrowserYoutube(uri.toString())) &&
+                                        !isHiBrowserYoutube(uri.toString()) &&
                                         store.adBlock && !(isPopupChild && request.method.equals("GET", ignoreCase = true) &&
                                             approvedPopupGet(tabId, uri.toString(), consume = false)) &&
                                         (BrowserVideoPolicy.isAdUrl(uri.toString()) ||

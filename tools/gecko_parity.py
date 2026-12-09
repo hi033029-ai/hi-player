@@ -60,18 +60,16 @@ def augment_parity(result):
                         val css = HiBrowserFilterEngine.cosmeticCss(pageHost, protectionEnabled)
                         JSONObject().put("css", css.takeIf { it.length <= 300_000 } ?: "")
                             // The ad shield removes invisible click-hijack links that open ad tabs.
-                            // Play builds skip only YouTube, matching the existing YouTube guard.
-                            .put("adBlock", protectionEnabled && !(BuildConfig.PLAY_STORE_BUILD &&
-                                com.example.ui.screens.isYoutubeHost(pageHost)))
+                            // YouTube is left alone in every build.
+                            .put("adBlock", protectionEnabled && !com.example.ui.screens.isYoutubeHost(pageHost))
                             .put("skipSpeed", site?.skipSpeed ?: 30)
                             .put("autoContinue", site?.autoContinue ?: true)
-                            // Countdown skipping is on in every build; Play builds leave YouTube alone.
-                            .put("pageSkipper", prefs.pageSkipper && !authPage && !(BuildConfig.PLAY_STORE_BUILD &&
-                                com.example.ui.screens.isYoutubeHost(pageHost)))
+                            // Countdown skipping is on in every build, except on YouTube.
+                            .put("pageSkipper", prefs.pageSkipper && !authPage && !com.example.ui.screens.isYoutubeHost(pageHost))
                             .put("pageSkipperPref", prefs.pageSkipper)
                             // A tap that lands on an invisible ad layer is passed on to the real control beneath.
                             .put("clickGuard", (protectionEnabled || prefs.popupBlock) && !authPage &&
-                                !BrowserAdvancedRules.paused(pageHost))
+                                !BrowserAdvancedRules.paused(pageHost) && !com.example.ui.screens.isYoutubeHost(pageHost))
                     }''', 'per-site helper configuration')
     key = 'main/compatibility/Patched_GeckoBrowserChrome.kt'
     result[key] = replace_once(result[key], 'import androidx.compose.material.icons.Icons', '''import android.content.Intent

@@ -70,8 +70,9 @@ internal object BrowserAdvancedRules {
         if (name !in setOf("hibrowser_adblock.js", "hibrowser_youtube.js", "hibrowser_page_skipper.js")) return script
         val rules = json(state).getJSONObject("sites").toString()
         val adScript = name != "hibrowser_page_skipper.js"
-        val youtubeGuard = if (BuildConfig.PLAY_STORE_BUILD)
-            "if(/(^|\\.)(youtube\\.com|youtube-nocookie\\.com|youtu\\.be)$/.test(h.toLowerCase().replace(/\\.$/,'')) || /(^|\\.)(youtube\\.com|youtube-nocookie\\.com|youtu\\.be)$/.test(location.hostname.toLowerCase().replace(/\\.$/,'')))return;" else ""
+        // Every build leaves YouTube alone.
+        val youtubeGuard =
+            "if(/(^|\\.)(youtube\\.com|youtube-nocookie\\.com|youtu\\.be)$/.test(h.toLowerCase().replace(/\\.$/,'')) || /(^|\\.)(youtube\\.com|youtube-nocookie\\.com|youtu\\.be)$/.test(location.hostname.toLowerCase().replace(/\\.$/,'')))return;"
         return "(function(){var rules=$rules;var h=location.hostname;try{h=top.location.hostname||h;}catch(e){try{h=new URL(document.referrer).hostname||h;}catch(ignore){}}" + youtubeGuard + "var p=rules[h.toLowerCase().replace(/\\.$/, '')]||{};" +
             (if (adScript) "if(p.pause)return;" else "window.__hiSkipOptions={speed:p.speed||30,autoContinue:p.continue!==false};") + script + "\n})();"
     }

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.example.model.StreamUrlClassifier
 import org.json.JSONArray
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,24 +20,32 @@ class HiBrowserFeaturesTest {
     fun bundledUrlRulesCanBlockRequestsAndBeDisabled() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         HiBrowserFilterEngine.load(context)
-        val adEndpoint = Uri.parse("https://www.youtube.com/youtubei/v1/player/ad_break")
+        val adEndpoint = Uri.parse("https://pagead2.googlesyndication.com/pagead/ads")
 
-        assertTrue(HiBrowserFilterEngine.shouldBlock(adEndpoint, enabled = true))
-        assertFalse(HiBrowserFilterEngine.shouldBlock(adEndpoint, enabled = false))
-        assertFalse(
-            HiBrowserFilterEngine.shouldBlock(
-                Uri.parse("https://www.youtube.com/youtubei/v1/player/next"),
-                enabled = true,
-            ),
-        )
+        assertTrue(HiBrowserFilterEngine.shouldBlock(adEndpoint, enabled = true, mainFrame = false))
+        assertFalse(HiBrowserFilterEngine.shouldBlock(adEndpoint, enabled = false, mainFrame = false))
     }
 
     @Test
-    fun youtubeLayeredRequestRulesHaveExactHostBoundaries() {
+    fun youtubeIsNeverBlockedByBuiltInProtection() {
         HiBrowserFilterEngine.load(ApplicationProvider.getApplicationContext())
         listOf(
+            "https://www.youtube.com/youtubei/v1/player/ad_break",
             "https://www.youtube.com/pagead/interaction/",
             "https://m.youtube.com/pagead/ads",
+        ).forEach { url ->
+            assertFalse(url, HiBrowserFilterEngine.shouldBlock(Uri.parse(url), enabled = true, mainFrame = false))
+        }
+        // Third-party requests made by a YouTube page are left alone too.
+        assertFalse(HiBrowserFilterEngine.shouldBlock(Uri.parse("https://securepubads.g.doubleclick.net/ads"),
+            enabled = true, pageHost = "m.youtube.com", mainFrame = false))
+        assertEquals("", HiBrowserFilterEngine.cosmeticCss("m.youtube.com", enabled = true))
+    }
+
+    @Test
+    fun layeredRequestRulesHaveExactHostBoundaries() {
+        HiBrowserFilterEngine.load(ApplicationProvider.getApplicationContext())
+        listOf(
             "https://doubleclick.net/ads",
             "https://securepubads.g.doubleclick.net/ads",
             "https://pagead2.googlesyndication.com/pagead/ads",
