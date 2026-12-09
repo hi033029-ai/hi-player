@@ -194,6 +194,9 @@ internal fun GeckoBrowserShell(
                 },
                 bottomInset = with(density) { barHeightPx.toDp() }.coerceAtLeast(72.dp),
                 extensions = { GeckoExtensionsHomeSection() },
+                // Re-read each time the start page shows: visits are counted as pages finish loading.
+                frequentSites = remember(home, activeId, shortcutRevision) { store.frequentSites() },
+                onForgetFrequentSite = { store.forgetFrequentSite(it); shortcutRevision++ },
             )
         } else {
             pageContent(coordinator.controller)

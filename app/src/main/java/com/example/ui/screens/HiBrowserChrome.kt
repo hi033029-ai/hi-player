@@ -107,6 +107,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -859,9 +860,13 @@ internal fun HiBrowserHome(
     bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     /** Browser engines that support add-ons show their extensions row here. */
     extensions: (@Composable () -> Unit)? = null,
+    /** Sites visited often (see HiBrowserStore.frequentSites); empty hides the section. */
+    frequentSites: List<HiBrowserEntry> = emptyList(),
+    onForgetFrequentSite: (String) -> Unit = {},
 ) {
     val palette = LocalHiPalette.current
     var editing by remember { mutableStateOf(false) }
+    var editingFrequent by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
@@ -875,22 +880,11 @@ internal fun HiBrowserHome(
                 .padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(72.dp))
             Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = rememberHiPlayerLogoPainter(),
-                        contentDescription = null,
-                        colorFilter = com.example.ui.components.HiOneLogoTint(),
-                        modifier = Modifier.size(44.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("HiBrowser", color = palette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                }
+                Text("HiBrowser", color = palette.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().semantics { heading() })
                 if (isPrivate) {
                     Spacer(Modifier.height(14.dp))
                     Row(
@@ -988,6 +982,39 @@ internal fun HiBrowserHome(
                 Spacer(Modifier.height(24.dp))
                 extensions()
             }
+            // Sites already in Quick links aren't repeated here.
+            val shortcutHosts = remember(shortcuts) { shortcuts.mapNotNull { hostOf(it.second) }.toSet() }
+            val frequent = remember(frequentSites, shortcutHosts) {
+                frequentSites.filterNot { hostOf(it.url) in shortcutHosts }.take(8)
+            }
+            LaunchedEffect(frequent.isEmpty()) { if (frequent.isEmpty()) editingFrequent = false }
+            if (!isPrivate && frequent.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("browser_frequent_sites")) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Frequently visited", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f).semantics { heading() })
+                        TextButton(onClick = { editingFrequent = !editingFrequent }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(if (editingFrequent) "Done" else "Edit", color = palette.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    frequent.chunked(4).forEach { row ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { site ->
+                                HiShortcutTile(site.title, site.url, editingFrequent, Modifier.weight(1f)) {
+                                    if (editingFrequent) onForgetFrequentSite(site.url) else onVisit(site.url)
+                                }
+                            }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    AnimatedVisibility(visible = editingFrequent, enter = fadeIn(tween(150)), exit = fadeOut(tween(100))) {
+                        Text("Tap a site to remove it from this list", color = palette.textTertiary, fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
             Spacer(Modifier.height(bottomInset + 24.dp))
         }
     }
@@ -1001,6 +1028,10 @@ internal fun HiBrowserHome(
         )
     }
 }
+
+private fun hostOf(url: String): String? = runCatching {
+    java.net.URI(url).host?.lowercase()?.removePrefix("www.")?.removePrefix("m.")
+}.getOrNull()
 
 @Composable
 private fun HiBrowserBookmarkTile(

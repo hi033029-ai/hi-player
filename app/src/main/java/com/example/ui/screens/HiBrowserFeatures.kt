@@ -138,6 +138,7 @@ internal class HiBrowserStore(context: Context) {
 
     fun addHistory(entry: HiBrowserEntry) {
         if (entry.url.startsWith("http://") || entry.url.startsWith("https://")) synchronized(historyLock) {
+            countSiteVisit(entry.url)
             val current = history()
             if (current.firstOrNull() == entry) return
             write("history", listOf(entry) + current.filterNot { it.url == entry.url }.take(499))
@@ -151,12 +152,74 @@ internal class HiBrowserStore(context: Context) {
         }
     }
     fun removeHistory(url: String) = synchronized(historyLock) { write("history", history().filterNot { it.url == url }) }
-    fun clearHistory() = synchronized(historyLock) { write("history", emptyList()) }
+    fun clearHistory() = synchronized(historyLock) {
+        write("history", emptyList())
+        prefs.edit().remove(SITE_VISITS).apply()
+    }
     /** Run off the main thread when completion needs durable confirmation. */
     fun clearHistoryAndWait(): Boolean = synchronized(historyLock) {
         historyCache = emptyList()
-        prefs.edit().putString("history", "[]").commit()
+        prefs.edit().putString("history", "[]").remove(SITE_VISITS).commit()
     }
+
+    /**
+     * Sites the person keeps coming back to: opened in at least [FREQUENT_MIN_VISITS] separate
+     * visits (page loads within [VISIT_GAP_MS] of each other count once), most visited first.
+     * Only regular tabs reach [addHistory], so private browsing never shows up here.
+     */
+    fun frequentSites(limit: Int = 8): List<HiBrowserEntry> = synchronized(historyLock) {
+        val sites = siteVisits()
+        sites.keys().asSequence().mapNotNull { host ->
+            val site = sites.optJSONObject(host) ?: return@mapNotNull null
+            val visits = site.optInt("n")
+            if (visits < FREQUENT_MIN_VISITS) return@mapNotNull null
+            Triple(host, visits, site.optLong("t"))
+        }.sortedWith(compareByDescending<Triple<String, Int, Long>> { it.second }.thenByDescending { it.third })
+            .take(limit)
+            .map { (host, _, _) ->
+                val scheme = sites.optJSONObject(host)?.optString("s")?.takeIf { it == "http" } ?: "https"
+                HiBrowserEntry(siteLabel(host), "$scheme://$host/")
+            }.toList()
+    }
+
+    /** Removes a site from Frequently visited until it is visited often again. */
+    fun forgetFrequentSite(url: String) = synchronized(historyLock) {
+        val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() ?: return@synchronized
+        val sites = siteVisits()
+        sites.remove(host)
+        prefs.edit().putString(SITE_VISITS, sites.toString()).apply()
+    }
+
+    private fun siteVisits(): JSONObject = runCatching { JSONObject(prefs.getString(SITE_VISITS, "{}") ?: "{}") }
+        .getOrDefault(JSONObject())
+
+    private fun countSiteVisit(url: String) {
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return
+        if (uri.rawUserInfo != null) return
+        val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return
+        val now = System.currentTimeMillis()
+        val sites = siteVisits()
+        val site = sites.optJSONObject(host) ?: JSONObject()
+        val last = site.optLong("t", 0L)
+        if (now - last < VISIT_GAP_MS && last <= now) {
+            site.put("t", now)
+        } else {
+            site.put("n", site.optInt("n") + 1).put("t", now)
+        }
+        site.put("s", uri.scheme?.lowercase() ?: "https")
+        sites.put(host, site)
+        // Keep the most recently used sites only.
+        if (sites.length() > MAX_SITES) {
+            val oldest = sites.keys().asSequence().toList()
+                .sortedBy { sites.optJSONObject(it)?.optLong("t") ?: 0L }
+                .take(sites.length() - MAX_SITES)
+            oldest.forEach(sites::remove)
+        }
+        prefs.edit().putString(SITE_VISITS, sites.toString()).apply()
+    }
+
+    private fun siteLabel(host: String): String =
+        host.removePrefix("www.").removePrefix("m.").removePrefix("mobile.")
 
     fun shortcuts(): List<HiBrowserEntry> =
         if (prefs.contains("shortcuts")) read("shortcuts") else HI_BROWSER_DEFAULT_SHORTCUTS
@@ -182,6 +245,10 @@ internal class HiBrowserStore(context: Context) {
     }
 
     private companion object {
+        const val SITE_VISITS = "site_visits"
+        const val FREQUENT_MIN_VISITS = 3
+        const val VISIT_GAP_MS = 30 * 60 * 1000L
+        const val MAX_SITES = 200
         val historyLock = Any()
         @Volatile var historyCache: List<HiBrowserEntry>? = null
     }

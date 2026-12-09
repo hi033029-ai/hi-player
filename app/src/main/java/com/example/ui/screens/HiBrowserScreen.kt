@@ -1797,6 +1797,8 @@ fun HiBrowserScreen(
                     store.saveShortcuts(store.shortcuts().filterNot { it.url == url })
                     shortcutsVersion++
                 },
+                frequentSites = remember(entriesVersion) { store.frequentSites() },
+                onForgetFrequentSite = { store.forgetFrequentSite(it); entriesVersion++ },
                 modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
                 bottomInset = barHeightDp,
             )
