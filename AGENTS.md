@@ -11,7 +11,8 @@
 ## Authentication
 - Use Google's official Credential Manager flow and Firebase Authentication validation, not a fake account picker or decoded JWT as proof of authentication.
 - Never collect Google passwords or copy tokens/cookies between app authentication and WebView/browser sessions.
-- Google website authentication uses a supported Custom Tab. Website sessions remain separate from the Hi Player account.
+- In the Gecko HiBrowser, Google website sign-in (YouTube, Google) happens on Google's own pages inside HiBrowser, so site features such as YouTube Premium apply there. HiBrowser never reads, stores or fills the Google password itself. Third-party "Sign in with Google" (OAuth) and the WebView fallback use a supported Custom Tab. If Google rejects sign-in in HiBrowser, say so and offer the device browser only on the user's tap.
+- Website sessions remain separate from the Hi Player account; the phone's Google account and the app's Credential Manager sign-in are never turned into website sessions.
 - For a site explicitly sent to the device browser, retain its HTTPS-origin routing choice and supported browser provider, not its tokens/cookies or an assumed login result. Keep authenticated browsing there; do not silently fall back to a logged-out WebView. Private routing choices stay in memory. Script-only redirects must not auto-launch external browser activities.
 - Missing OAuth configuration must be shown as setup-required; never fabricate OAuth client identifiers or claim live sign-in is working before configured and tested.
 

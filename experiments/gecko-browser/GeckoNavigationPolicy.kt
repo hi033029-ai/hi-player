@@ -18,6 +18,12 @@ private val mobileAppHosts = setOf("app-va.tiktok.com", "app.tiktok.com", "app-m
 private val mobileAppRelay = Regex("snssdk[0-9]+\\.onelink\\.me")
 private val googleOAuthPath = Regex("(^|/)oauth2?(/|$)")
 
+/** Google's own sites (YouTube, Google search) sending someone to Google's login. */
+private fun isGoogleOwnedPage(url: String): Boolean = runCatching {
+    val host = URI(url).host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return@runCatching false
+    listOf("youtube.com", "google.com").any { host == it || host.endsWith(".$it") }
+}.getOrDefault(false)
+
 internal fun isAppPromotionLink(url: String?, sourceUrl: String? = null): Boolean {
     val raw = url?.trim()?.takeIf { it.isNotEmpty() } ?: return false
     val scheme = raw.substringBefore(':', missingDelimiterValue = "").lowercase(Locale.ROOT)
@@ -66,8 +72,9 @@ internal class GeckoNavigationPolicy(
                 // login pages can remain inside Gecko. A cross-site automatic
                 // sign-in redirect, including one from an HTTP page that cannot
                 // be used as a secure return URL, needs explicit consent.
+                // YouTube or Google sending someone to Google's own login is not cross-site.
                 val crossSiteRedirect = !userGesture &&
-                    currentUrl.isNotBlank() && !isGoogleAuthentication(currentUrl) &&
+                    currentUrl.isNotBlank() && !isGoogleAuthentication(currentUrl) && !isGoogleOwnedPage(currentUrl) &&
                     runCatching { URI(currentUrl).scheme?.lowercase(Locale.ROOT) in setOf("http", "https") }.getOrDefault(false)
                 return if (rejected || crossSiteRedirect) GeckoNavigationDecision.SecureSignIn(url, returnPage, userGesture)
                 else GeckoNavigationDecision.Allow

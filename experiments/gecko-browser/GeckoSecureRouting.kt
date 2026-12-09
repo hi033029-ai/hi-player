@@ -18,7 +18,8 @@ internal class GeckoSecureRouting(
     private val openWebsite: (String) -> Boolean,
     private val openExternal: (String) -> Boolean,
 ) {
-    internal data class Request(val tabId: Int, val url: String, val isPrivate: Boolean, val external: Boolean, val returnPage: String? = null, val rememberWebsite: Boolean = true)
+    internal data class Request(val tabId: Int, val url: String, val isPrivate: Boolean, val external: Boolean, val returnPage: String? = null, val rememberWebsite: Boolean = true,
+                                val googleRejected: Boolean = false)
     private val privateOrigins = mutableSetOf<String>()
     private val routes = mutableStateMapOf<Int, String>()
     var pending by mutableStateOf<Request?>(null)
@@ -54,10 +55,13 @@ internal class GeckoSecureRouting(
         // Even a script-initiated request needs an explicit tap before leaving Hi Browser.
         val returnPage = (decision as? GeckoNavigationDecision.SecureSignIn)?.returnPage
             ?.takeIf { SecureWebsitePolicy.originKey(it) != null }
+        // Google refused to sign in inside HiBrowser: explain, and leave only when the person agrees.
+        val rejected = SecureWebSessions.isGoogleAuthentication(url) &&
+            runCatching { URI(url).path.orEmpty().lowercase(Locale.ROOT).contains("/signin/rejected") }.getOrDefault(false)
         pending = Request(tabId, url, isPrivate, external, returnPage,
-            rememberWebsite = !SecureWebSessions.isGoogleAuthentication(url))
+            rememberWebsite = !SecureWebSessions.isGoogleAuthentication(url), googleRejected = rejected)
         failure = false
-        if (!isPrivate && decision is GeckoNavigationDecision.SecureSignIn &&
+        if (!isPrivate && !rejected && decision is GeckoNavigationDecision.SecureSignIn &&
             decision.userGesture && SecureWebSessions.isGoogleAuthentication(url)
         ) confirm()
     }

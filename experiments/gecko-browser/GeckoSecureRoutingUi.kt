@@ -13,11 +13,13 @@ internal fun GeckoSecureRoutingDialogs(routing: GeckoSecureRouting, activeId: In
     routing.pending?.takeIf { it.tabId == activeId }?.let { request ->
         AlertDialog(
             onDismissRequest = routing::dismiss,
-            title = { Text(if (request.external) "Open another app?" else "Website sign-in") },
-            text = { Text(if (request.external) "Open this link in another app?" else if (request.isPrivate)
+            title = { Text(if (request.external) "Open another app?" else if (request.googleRejected) "Google didn't allow sign-in here" else "Website sign-in") },
+            text = { Text(if (request.external) "Open this link in another app?" else if (request.googleRejected)
+                "Google stopped this sign-in in HiBrowser. You can sign in in your device browser instead, and that sign-in stays there. Your HiOne account is separate."
+                else if (request.isPrivate)
                 "Continue in your device browser to sign in. That browser may save your activity and account even though this tab is private. Your HiOne account is separate."
                 else "Finish signing in to this website in your device browser. Your HiOne account is managed separately.") },
-            confirmButton = { TextButton(onClick = routing::confirm) { Text(if (request.external) "Continue" else "Open secure browser") } },
+            confirmButton = { TextButton(onClick = routing::confirm) { Text(if (request.external) "Continue" else if (request.googleRejected) "Open device browser" else "Open secure browser") } },
             dismissButton = { TextButton(onClick = routing::dismiss) { Text("Cancel") } },
         )
     }

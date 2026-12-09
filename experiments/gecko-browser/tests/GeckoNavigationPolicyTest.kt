@@ -53,6 +53,14 @@ class GeckoNavigationPolicyTest {
         assertEquals(GeckoNavigationDecision.Allow,
             inBrowserGooglePolicy.decide(login, "https://example.org/page", true))
     }
+    @Test fun youtubeRedirectToGoogleLoginStaysInBrowser() {
+        val login = "https://accounts.google.com/ServiceLogin?service=youtube"
+        assertEquals(GeckoNavigationDecision.Allow, inBrowserGooglePolicy.decide(login, "https://m.youtube.com/watch?v=x", false))
+        assertEquals(GeckoNavigationDecision.Allow, inBrowserGooglePolicy.decide(login, "https://www.google.com/search?q=x", false))
+        // A look-alike host is still another site.
+        assertEquals(GeckoNavigationDecision.SecureSignIn(login, null),
+            inBrowserGooglePolicy.decide(login, "https://youtube.com.example.net/page", false))
+    }
     @Test fun savedSecureSiteRequiresUserGestureBeforeExternalLaunch() {
         assertEquals(GeckoNavigationDecision.SecureSite("https://secure.example/a", false),
             policy.decide("https://secure.example/a", "", false))
