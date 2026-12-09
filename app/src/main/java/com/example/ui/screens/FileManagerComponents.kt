@@ -211,7 +211,7 @@ fun ArchiveItemCard(
     val badgeTint = if (archive.isApk) {
         if (palette.isDark) Color(0xFF63D8AE) else Color(0xFF13734B)
     } else palette.secondary
-    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy", Locale.US) }
+    val dateFormat = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
     val dateStr = if (archive.lastModified > 0) dateFormat.format(Date(archive.lastModified)) else ""
 
     Card(
@@ -765,7 +765,7 @@ fun ArchiveInspectorBottomSheet(
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.primary,
-                            contentColor = if (palette.isDark) Color.Black else Color.White
+                            contentColor = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface)
                         )
                     ) {
                         Icon(
@@ -774,7 +774,7 @@ fun ArchiveInspectorBottomSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Extract Here", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("Extract here", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
             }
@@ -909,8 +909,8 @@ fun ArchiveDestinationPickerBottomSheet(
             Button(
                 onClick = onExtractHere,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = if (palette.isDark) Color.Black else Color.White)
-            ) { Text("Extract Here", fontWeight = FontWeight.Bold) }
+                colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface))
+            ) { Text("Extract here", fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -968,7 +968,7 @@ internal fun RecycleBinView(
             shape = RoundedCornerShape(12.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                Text("Recycle Bin", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Recycle bin", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     "Restore selected files or erase them permanently. Android automatically expires items moved using its trash confirmation.",

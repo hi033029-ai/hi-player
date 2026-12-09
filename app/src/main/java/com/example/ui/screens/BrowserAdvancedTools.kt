@@ -62,9 +62,14 @@ internal fun BrowserAdvancedTools(currentHost: String?, onSaved: () -> Unit) {
             Text("Pause ad blocking on this site", modifier = Modifier.weight(1f))
             Switch(checked = paused, onCheckedChange = { paused = it }, enabled = !busy)
         }
-        Text("Wait-page timer speed · ${speed}×")
-        Row(Modifier.horizontalScroll(rememberScrollState())) { listOf(1, 10, 30, 60).forEach { value ->
-            TextButton(enabled = !busy, onClick = { speed = value }) { Text(if (speed == value) "✓ $value×" else "$value×") }
+        Text("Wait-page timer speed")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1, 10, 30, 60).forEach { value ->
+            androidx.compose.material3.FilterChip(
+                selected = speed == value,
+                enabled = !busy,
+                onClick = { speed = value },
+                label = { Text("$value×") },
+            )
         } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Automatically continue supported wait pages", Modifier.weight(1f))

@@ -55,7 +55,7 @@ class PortableFileManagerViewModel(rootDir: File) : ViewModel() {
             .onSuccess { entries -> _uiState.value = _uiState.value.copy(entries = entries, isLoading = false) }
             .onFailure { e ->
                 _uiState.value = _uiState.value.copy(isLoading = false)
-                _events.value = FileManagerEvent.Error(e.message ?: "Could not read folder")
+                _events.value = FileManagerEvent.Error("Couldn't open this folder. Check that it still exists and try again.")
             }
     }
 
@@ -91,19 +91,19 @@ class PortableFileManagerViewModel(rootDir: File) : ViewModel() {
     fun createFolder(name: String) = viewModelScope.launch {
         FileOperations.createFolder(_uiState.value.currentDir, name)
             .onSuccess { refresh() }
-            .onFailure { _events.value = FileManagerEvent.Error(it.message ?: "Could not create folder") }
+            .onFailure { _events.value = FileManagerEvent.Error("Couldn't create the folder. Try a different name.") }
     }
 
     fun createFile(name: String) = viewModelScope.launch {
         FileOperations.createFile(_uiState.value.currentDir, name)
             .onSuccess { refresh() }
-            .onFailure { _events.value = FileManagerEvent.Error(it.message ?: "Could not create file") }
+            .onFailure { _events.value = FileManagerEvent.Error("Couldn't create the file. Try a different name.") }
     }
 
     fun rename(entry: FileEntry, newName: String) = viewModelScope.launch {
         FileOperations.rename(entry.file, newName)
             .onSuccess { refresh() }
-            .onFailure { _events.value = FileManagerEvent.Error(it.message ?: "Rename failed") }
+            .onFailure { _events.value = FileManagerEvent.Error("Couldn't rename it. Try a different name.") }
     }
 
     fun deleteSelected() = viewModelScope.launch {
@@ -118,7 +118,7 @@ class PortableFileManagerViewModel(rootDir: File) : ViewModel() {
             }
             .onFailure {
                 _uiState.value = _uiState.value.copy(progress = null)
-                _events.value = FileManagerEvent.Error(it.message ?: "Delete failed")
+                _events.value = FileManagerEvent.Error("Couldn't delete it. It may be in use or protected.")
             }
     }
 
@@ -162,7 +162,7 @@ class PortableFileManagerViewModel(rootDir: File) : ViewModel() {
             }
             .onFailure {
                 _uiState.value = _uiState.value.copy(progress = null)
-                _events.value = FileManagerEvent.Error(it.message ?: "Extraction failed")
+                _events.value = FileManagerEvent.Error("Couldn't extract the archive. It may be damaged or unsupported.")
             }
     }
 
@@ -181,7 +181,7 @@ class PortableFileManagerViewModel(rootDir: File) : ViewModel() {
             }
             .onFailure {
                 _uiState.value = _uiState.value.copy(progress = null)
-                _events.value = FileManagerEvent.Error(it.message ?: "Compression failed")
+                _events.value = FileManagerEvent.Error("Couldn't create the archive. Check free space and try again.")
             }
     }
 

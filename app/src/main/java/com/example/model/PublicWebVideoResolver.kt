@@ -103,12 +103,12 @@ object PublicWebVideoResolver {
                 }
 
                 PublicWebVideoResolution(
-                    errorMessage = "No public direct video source was found on this webpage. Paste an MP4/WebM/MKV, HLS (.m3u8), or DASH (.mpd) link instead."
+                    errorMessage = "This page has no video HiOne can play. Try a direct link to the video file."
                 )
             }
-        } catch (error: Exception) {
+        } catch (_: Exception) {
             PublicWebVideoResolution(
-                errorMessage = "Could not inspect this webpage: ${error.message ?: "network error"}"
+                errorMessage = "Couldn't check this page for a video. Check your connection and try again."
             )
         }
     }

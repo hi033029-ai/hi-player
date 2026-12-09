@@ -125,7 +125,7 @@ fun MusicEqualizerDialog(
 private fun PresetPill(name: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalHiPalette.current
     val shape = RoundedCornerShape(12.dp)
-    Box(modifier.height(34.dp).clip(shape)
+    Box(modifier.heightIn(min = 40.dp).clip(shape)
         .then(if (selected) Modifier.background(palette.primary) else Modifier.border(1.dp, palette.surfaceBorder, shape))
         .clickable(onClick = onClick)
         .semantics { role = Role.Button; this.selected = selected; contentDescription = "$name preset" },

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -71,7 +72,10 @@ internal fun MusicLibraryToolbar(
             }
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                 listOf("Custom", "Name", "Artist", "Duration", "Newest").forEach { option ->
-                    DropdownMenuItem(text = { Text(if (sort == option) "$option ✓" else option, fontSize = 11.sp) },
+                    DropdownMenuItem(text = { Text(option, fontSize = 13.sp) },
+                        trailingIcon = if (sort == option) {
+                            { Icon(Icons.Default.Check, contentDescription = "Selected", tint = palette.primary, modifier = Modifier.size(18.dp)) }
+                        } else null,
                         onClick = { onSort(option); sortMenu = false })
                 }
             }

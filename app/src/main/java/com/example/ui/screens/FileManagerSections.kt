@@ -299,9 +299,9 @@ fun ArchivesListView(
                     modifier = Modifier.size(54.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("No Archive Files Found", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("No archives found", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Supports .zip, .rar, .7z, .tar, .gz, .apk", color = palette.textSecondary, fontSize = 12.sp)
+                Text("ZIP, RAR, 7Z, TAR, GZ and APK files appear here", color = palette.textSecondary, fontSize = 12.sp)
             }
         }
     } else {
@@ -340,9 +340,9 @@ fun DocumentsListView(
                     modifier = Modifier.size(54.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("No Documents Found", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("No documents found", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Supports PDF, Word, TXT, Subtitles, Spreadsheets", color = palette.textSecondary, fontSize = 12.sp)
+                Text("PDF, Word, text, subtitle and spreadsheet files appear here", color = palette.textSecondary, fontSize = 12.sp)
             }
         }
     } else {

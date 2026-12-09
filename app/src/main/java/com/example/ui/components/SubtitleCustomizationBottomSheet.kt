@@ -143,7 +143,7 @@ fun SubtitleCustomizationBottomSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             // 2. FONT FAMILY CHOOSER
-            Text("Font Family", fontSize = 13.sp, color = HiTextPrimary, fontWeight = FontWeight.Bold)
+            Text("Font family", fontSize = 13.sp, color = HiTextPrimary, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -174,7 +174,7 @@ fun SubtitleCustomizationBottomSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             // 3. TEXT COLOR SWATCHES
-            Text("Text Color", fontSize = 13.sp, color = HiTextPrimary, fontWeight = FontWeight.Bold)
+            Text("Text color", fontSize = 13.sp, color = HiTextPrimary, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),

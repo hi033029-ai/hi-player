@@ -512,7 +512,7 @@ fun FileManagerScreen(
                     }
                 }
                 IconButton(onClick = { showRecycleBin = true }) {
-                    Icon(Icons.Default.Delete, contentDescription = "Recycle Bin", tint = palette.textPrimary)
+                    Icon(Icons.Default.Delete, contentDescription = "Recycle bin", tint = palette.textPrimary)
                 }
             },
             windowInsets = TopAppBarDefaults.windowInsets,
@@ -739,11 +739,11 @@ fun FileManagerScreen(
                             apkInstallCandidate = item
                         }
                     } else if (item.isArchive) {
-                        MenuActionRow(icon = Icons.Default.Unarchive, label = "Extract Here") {
+                        MenuActionRow(icon = Icons.Default.Unarchive, label = "Extract here") {
                             menuTargetItem = null
                             fileManagerViewModel.extractArchive(item, context)
                         }
-                        MenuActionRow(icon = Icons.Default.Download, label = "Extract To…") {
+                        MenuActionRow(icon = Icons.Default.Download, label = "Extract to…") {
                             menuTargetItem = null
                             fileManagerViewModel.beginExtractTo(item)
                         }
@@ -867,7 +867,9 @@ fun FileManagerScreen(
     // File / Folder Details Dialog (long-press -> Details)
     if (detailsItem != null) {
         val item = detailsItem!!
-        val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.US) }
+        // Follows the phone's language and 12/24-hour setting.
+        val dateFormat = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
+        val timeFormat = remember { android.text.format.DateFormat.getTimeFormat(context) }
         AlertDialog(
             modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { fileManagerViewModel.dismissDetails() },
@@ -891,7 +893,7 @@ fun FileManagerScreen(
                         DetailRow("Size", item.formattedSize)
                     }
                     if (item.lastModified > 0) {
-                        DetailRow("Modified", dateFormat.format(Date(item.lastModified)))
+                        DetailRow("Modified", Date(item.lastModified).let { "${dateFormat.format(it)}, ${timeFormat.format(it)}" })
                     }
                 }
             },
@@ -1064,7 +1066,7 @@ fun FileManagerScreen(
             confirmButton = {
                 Button(
                     onClick = { fileManagerViewModel.dismissDocumentPreview() },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = if (palette.isDark) Color.Black else Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface))
                 ) {
                     Text("Close")
                 }

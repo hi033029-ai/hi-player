@@ -424,7 +424,7 @@ class MainActivity : FragmentActivity() {
                                                 extraActions = {
                                                     if (currentTab == NavTab.FILE_MANAGER) {
                                                         IconButton(onClick = { recycleBinOpenRequest++ }) {
-                                                            Icon(Icons.Default.DeleteSweep, contentDescription = "Recycle Bin", tint = palette.textPrimary)
+                                                            Icon(Icons.Default.DeleteSweep, contentDescription = "Recycle bin", tint = palette.textPrimary)
                                                         }
                                                     }
                                                 }

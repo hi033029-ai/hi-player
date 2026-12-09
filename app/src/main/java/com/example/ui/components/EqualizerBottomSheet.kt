@@ -22,7 +22,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.HiPaletteScope
+import com.example.ui.theme.LocalHiPalette
+import com.example.ui.theme.contrastContentColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -41,19 +43,22 @@ fun EqualizerBottomSheet(
         "Dance", "Electronic", "Acoustic", "Podcast", "Movie")
     // The engine maps these five logical bands onto the device's actual bands.
     val bands = listOf("Low", "Low-mid", "Mid", "High-mid", "High")
-    val accent = Color(0xFF66B6FF)
+    val palette = LocalHiPalette.current
+    val accent = palette.primary
+    HiPaletteScope(palette) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         sheetMaxWidth = 560.dp,
-        containerColor = Color(0xFF202020),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.LightGray) },
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = palette.textTertiary) },
     ) {
         Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp).padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Equalizer", color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                Text("Equalizer", color = palette.textPrimary, fontSize = 18.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Done", color = accent) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -61,7 +66,8 @@ fun EqualizerBottomSheet(
                 presets.forEach { preset ->
                     FilterChip(selected = selectedPreset == preset, onClick = { onSelectPreset(preset) },
                         label = { Text(preset) }, colors = FilterChipDefaults.filterChipColors(
-                            labelColor = Color.White, selectedLabelColor = Color.Black,
+                            labelColor = palette.textPrimary,
+                            selectedLabelColor = contrastContentColor(accent, palette.surface),
                             selectedContainerColor = accent))
                 }
             }
@@ -71,18 +77,19 @@ fun EqualizerBottomSheet(
                     bands.forEachIndexed { index, label ->
                         val gain = customBandsDb.getOrElse(index) { 0f }
                         Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${if (gain > 0) "+" else ""}${gain.roundToInt()} dB", color = Color.White, fontSize = 11.sp)
+                            Text("${if (gain > 0) "+" else ""}${gain.roundToInt()} dB", color = palette.textPrimary, fontSize = 11.sp)
                             VerticalGainSlider(value = gain, min = -12f, max = 12f,
                                 onValueChange = { onCustomBandChange(index, it) }, label = "$label band gain",
-                                activeTop = accent, activeBottom = accent, track = Color.Gray,
+                                activeTop = accent, activeBottom = accent, track = palette.surfaceBorder,
                                 modifier = Modifier.width(48.dp).height(120.dp).padding(vertical = 4.dp))
-                            Text(label, color = Color.LightGray, fontSize = 11.sp)
+                            Text(label, color = palette.textSecondary, fontSize = 11.sp)
                         }
                     }
                 }
             } else {
-                Text("Select Custom to adjust the bands.", color = Color.LightGray, fontSize = 12.sp)
+                Text("Choose Custom to adjust each band.", color = palette.textSecondary, fontSize = 12.sp)
             }
         }
+    }
     }
 }

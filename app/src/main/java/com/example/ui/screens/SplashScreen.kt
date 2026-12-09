@@ -236,7 +236,7 @@ private fun TextSizeSetupView(
         ) {
             com.example.ui.components.HiPlayerLogoBadge(size = 58.dp)
             Spacer(modifier = Modifier.height(12.dp))
-            Text("Choose Text Size", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = com.example.ui.theme.LocalHiPalette.current.textPrimary)
+            Text("Choose text size", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = com.example.ui.theme.LocalHiPalette.current.textPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 "Set the size used throughout HiOne. You can change it later in Settings.",

@@ -1311,7 +1311,7 @@ fun PlayerScreen(
                             OutlinedButton(
                                 onClick = { videoPickerLauncher.launch("video/*") }
                             ) {
-                                Text("Open Local Video", color = Color.White)
+                                Text("Open local video", color = Color.White)
                             }
                         }
                     }

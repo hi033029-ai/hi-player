@@ -178,7 +178,7 @@ internal fun PlanSheetChip(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (isSelected) {
-                    if (palette.isDark) Color.Black else Color.White
+                    com.example.ui.theme.contrastContentColor(palette.primary, palette.surface)
                 } else palette.textSecondary,
                 modifier = Modifier.size(13.dp)
             )
@@ -187,7 +187,7 @@ internal fun PlanSheetChip(
                 fontSize = 11.5.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = if (isSelected) {
-                    if (palette.isDark) Color.Black else Color.White
+                    com.example.ui.theme.contrastContentColor(palette.primary, palette.surface)
                 } else palette.textPrimary
             )
         }
@@ -278,11 +278,11 @@ internal fun EmptyState(onBrowse: () -> Unit, onRefresh: () -> Unit = {}) {
                 onClick = { if (hasVideoAccess) onBrowse() else videoAccessLauncher.launch(if (Build.VERSION.SDK_INT >= 34) arrayOf(videoPermission, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else arrayOf(videoPermission)) },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.primary,
-                    contentColor = if (palette.isDark) Color.Black else Color.White
+                    contentColor = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface)
                 ),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text(if (hasVideoAccess) "Browse Storage" else "Allow access", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(if (hasVideoAccess) "Browse storage" else "Allow access", fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
@@ -355,7 +355,7 @@ fun ContinueWatchingCard(
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = "Resume",
-                        tint = if (palette.isDark) Color.Black else Color.White,
+                        tint = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface),
                         modifier = Modifier.size(16.dp)
                     )
                 }

@@ -130,17 +130,12 @@ fun HiNavigationBottomSheet(
                             ) {
                                 Text(
                                     text = "PRO",
-                                    color = if (palette.isDark) Color.Black else Color.White,
+                                    color = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface),
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
-                        Text(
-                        text = "Videos • Music • Browser • File Manager • Settings",
-                            fontSize = 10.5.sp,
-                            color = palette.textSecondary
-                        )
                     }
                 }
 

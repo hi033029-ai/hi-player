@@ -110,6 +110,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AppDialog as Dialog
@@ -550,6 +551,13 @@ private fun HiMenuTile(item: HiMenuAction, onClick: () -> Unit, modifier: Modifi
             .clip(RoundedCornerShape(18.dp))
             .background(if (item.checked == true) palette.primary.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(enabled = item.enabled || item.disabledReason != null, onClick = onClick)
+            .semantics {
+                // On/off actions (desktop site, ad blocking…) announce their state, not just a tint.
+                item.checked?.let { checked ->
+                    toggleableState = androidx.compose.ui.state.ToggleableState(checked)
+                    role = androidx.compose.ui.semantics.Role.Switch
+                }
+            }
             .padding(top = 14.dp, bottom = 10.dp, start = 4.dp, end = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

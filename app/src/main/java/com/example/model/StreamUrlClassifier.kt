@@ -114,7 +114,7 @@ object StreamUrlClassifier {
         if (isPlatformPage(host)) {
             return StreamUrlResult(
                 kind = StreamUrlKind.PLATFORM_PAGE,
-                errorMessage = "This is a platform page, not a direct video stream. Use the provider's official player or paste a direct MP4, HLS (.m3u8), or DASH (.mpd) stream URL."
+                errorMessage = "This site plays its videos in its own player. Open it in the browser, or use a direct link to the video file."
             )
         }
 

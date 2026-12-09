@@ -189,10 +189,10 @@ fun VideoItemCard(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(3.dp)
-                                .background(Color(0xFF16A34A), RoundedCornerShape(6.dp))
+                                .background(Color(0xFF15803D), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                         ) {
-                            Text("NEW", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text("New", color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -522,10 +522,10 @@ fun VideoGridCard(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
-                            .background(Color(0xFF16A34A), RoundedCornerShape(6.dp))
+                            .background(Color(0xFF15803D), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text("NEW", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text("New", color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 

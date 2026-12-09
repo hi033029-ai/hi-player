@@ -83,7 +83,7 @@ fun FetchSubtitleUrlDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = HiPrimaryCyan, contentColor = Color.Black),
                 modifier = Modifier.testTag("fetch_subtitle_button")
             ) {
-                Text("Fetch Subtitle")
+                Text("Fetch subtitle")
             }
         },
         dismissButton = {
