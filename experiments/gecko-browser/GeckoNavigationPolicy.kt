@@ -49,6 +49,12 @@ internal class GeckoNavigationPolicy(
 
     fun decide(url: String, currentUrl: String, userGesture: Boolean): GeckoNavigationDecision {
         if (isAppPromotionLink(url, currentUrl)) return GeckoNavigationDecision.Ignore
+        // "Add to Firefox" on addons.mozilla.org opens the signed package: install it
+        // through the extensions manager (which asks the user) instead of downloading it.
+        if (GeckoAddonLinks.isPackageLink(url)) GeckoAddonLinks.onPackageLink?.let { install ->
+            install(url)
+            return GeckoNavigationDecision.Ignore
+        }
         val uri = runCatching { URI(url) }.getOrNull() ?: return GeckoNavigationDecision.Block
         val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return GeckoNavigationDecision.Block
         if (scheme == "https" && isGoogleAuthentication(url)) {

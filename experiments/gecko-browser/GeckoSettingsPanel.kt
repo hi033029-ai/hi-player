@@ -53,7 +53,7 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
                 GeckoSettingsGroup("Account", "Website sessions stay separate from the HiOne account.") {
                     TextButton(onClick = onAccount) { Text("HiOne account and cloud media") }
                 }
-                GeckoSettingsGroup("Extensions", "Install and manage compatible Firefox add-ons from Mozilla.") { GeckoExtensions() }
+                GeckoSettingsGroup("Extensions", "Add Firefox add-ons from Mozilla, open them and change their settings.") { GeckoExtensions(onLeaveSettings = onDismiss) }
                 GeckoSettingsGroup("Appearance", "Webpage settings apply independently from app-wide text size.") {
                     Text("Webpage text · ${webpageZoom}%", style = MaterialTheme.typography.bodyMedium)
                     Slider(value = webpageZoom.toFloat(), valueRange = 80f..200f, steps = 11,

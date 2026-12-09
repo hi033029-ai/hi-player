@@ -735,6 +735,8 @@ internal fun HiBrowserHome(
     onRemoveShortcut: (String) -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    /** Browser engines that support add-ons show their extensions row here. */
+    extensions: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalHiPalette.current
     var editing by remember { mutableStateOf(false) }
@@ -855,6 +857,10 @@ internal fun HiBrowserHome(
                 ) {
                     Text("Tap a shortcut to remove it", color = palette.textTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }
+            }
+            if (extensions != null) {
+                Spacer(Modifier.height(24.dp))
+                extensions()
             }
             Spacer(Modifier.height(bottomInset + 24.dp))
         }

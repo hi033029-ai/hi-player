@@ -1,133 +1,546 @@
 package com.example.browser.gecko
 
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.MainThread
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.AppAlertDialog as AlertDialog
+import com.example.ui.theme.AppDialog as Dialog
+import com.example.ui.theme.LocalHiPalette
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import java.net.URI
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-private fun addonPackage(input: String): String? {
-    val value = input.trim()
-    val slug = Regex("[a-zA-Z0-9_-]{1,150}")
-    if (slug.matches(value)) return "https://addons.mozilla.org/api/v5/addons/addon/$value/"
-    val uri = runCatching { URI(value) }.getOrNull() ?: return null
-    if (uri.scheme != "https" || uri.host != "addons.mozilla.org" || uri.userInfo != null || uri.port != -1) return null
-    if (uri.path.startsWith("/firefox/downloads/") && uri.path.endsWith(".xpi")) return uri.toASCIIString()
-    val match = Regex("/(?:[A-Za-z-]+/)?(?:android|firefox)/addon/([a-zA-Z0-9_-]+)/?").matchEntire(uri.path)
-    return match?.groupValues?.get(1)?.let { addonPackage(it) }
+/** Mozilla add-on links only: no Android dependencies, so navigation policy tests can use it. */
+internal object GeckoAddonLinks {
+    const val BROWSE_URL = "https://addons.mozilla.org/android/"
+
+    /** The install address for a Mozilla add-on page link, package link or slug, else null. */
+    fun packageUrl(input: String): String? {
+        val value = input.trim()
+        val slug = Regex("[a-zA-Z0-9_-]{1,150}")
+        if (slug.matches(value)) return "https://addons.mozilla.org/api/v5/addons/addon/$value/"
+        val uri = runCatching { URI(value) }.getOrNull() ?: return null
+        if (!fromMozilla(uri)) return null
+        if (isPackage(uri)) return uri.toASCIIString()
+        val match = Regex("/(?:[A-Za-z-]+/)?(?:android|firefox)/addon/([a-zA-Z0-9_-]+)/?").matchEntire(uri.path.orEmpty())
+        return match?.groupValues?.get(1)?.let { packageUrl(it) }
+    }
+
+    /** True for a signed add-on package on addons.mozilla.org, as its "Add to Firefox" button opens. */
+    fun isPackageLink(url: String?): Boolean {
+        val uri = runCatching { URI(url ?: return false) }.getOrNull() ?: return false
+        return fromMozilla(uri) && isPackage(uri)
+    }
+
+    private fun fromMozilla(uri: URI) = uri.scheme == "https" && uri.host == "addons.mozilla.org" &&
+        uri.userInfo == null && uri.port == -1
+
+    private fun isPackage(uri: URI) = uri.path.orEmpty().let { it.startsWith("/firefox/downloads/") && it.endsWith(".xpi") }
+
+    /** Set while the browser is running; the navigation policy hands add-on packages here. */
+    @Volatile var onPackageLink: ((String) -> Unit)? = null
+}
+
+/**
+ * Installed Firefox add-ons for the whole browser. The install prompt, the extension
+ * popup/options page and the manager live here, so they work from any screen and
+ * not only while settings are open.
+ */
+internal object GeckoAddons {
+    class Prompt(val name: String, val details: String, internal val result: GeckoResult<WebExtension.PermissionPromptResponse>)
+    class Page(val extensionId: String, val title: String, val session: GeckoSession)
+
+    var extensions by mutableStateOf(emptyList<WebExtension>()); private set
+    val actions = mutableStateMapOf<String, WebExtension.Action>()
+    val icons = mutableStateMapOf<String, ImageBitmap>()
+    var busy by mutableStateOf(false); private set
+    var loaded by mutableStateOf(false); private set
+    var status by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<String?>(null)
+    var prompt by mutableStateOf<Prompt?>(null); private set
+    var page by mutableStateOf<Page?>(null); private set
+    var showManager by mutableStateOf(false)
+    /** Opens a website in a browser tab; supplied by the browser shell. */
+    var openWebPage: ((String) -> Unit)? = null
+
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = MainScope()
+    private var runtime: GeckoRuntime? = null
+
+    /** Called by the browser's tab engine with the real runtime; UI code never starts Gecko. */
+    @MainThread
+    fun attach(engine: GeckoRuntime) {
+        if (runtime != null) return
+        runtime = engine
+        engine.webExtensionController.promptDelegate = promptDelegate
+        GeckoAddonLinks.onPackageLink = { url -> main.post { install(url) } }
+        refresh()
+    }
+
+    fun name(extension: WebExtension) = extension.metaData.name?.takeIf { it.isNotBlank() } ?: extension.id
+
+    @MainThread
+    fun refresh() {
+        val controller = runtime?.webExtensionController ?: return
+        controller.list().accept({ list ->
+            val user = list.orEmpty().filterNot { it.isBuiltIn }
+            extensions = user
+            loaded = true
+            val ids = user.map { it.id }.toSet()
+            actions.keys.retainAll(ids)
+            icons.keys.retainAll(ids)
+            user.forEach(::wire)
+        }, {
+            loaded = true
+            status = "Could not load extensions. Try again."
+        })
+    }
+
+    private fun wire(extension: WebExtension) {
+        extension.setActionDelegate(actionDelegate)
+        extension.setTabDelegate(tabDelegate)
+        if (extension.id !in icons) runCatching {
+            extension.metaData.icon.getBitmap(96).accept({ bitmap ->
+                if (bitmap != null) icons[extension.id] = bitmap.asImageBitmap()
+            }, { })
+        }
+    }
+
+    /** Looks up a link or name typed by the user, then installs it. */
+    fun installFromInput(input: String) {
+        val url = GeckoAddonLinks.packageUrl(input)
+        if (url == null) { status = "Paste a link from addons.mozilla.org, or the add-on's short name."; return }
+        if (busy) return
+        if (!url.startsWith("https://addons.mozilla.org/api/v5/")) { install(url); return }
+        busy = true
+        status = "Looking up the extension…"
+        scope.launch {
+            val packageUrl = try {
+                withContext(Dispatchers.IO) { compatiblePackage(url) }
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (_: Exception) { null }
+            busy = false
+            if (packageUrl == null) status = "No Android version of that add-on was found. Check the name or link and your connection."
+            else install(packageUrl)
+        }
+    }
+
+    private fun compatiblePackage(apiUrl: String): String? {
+        val connection = java.net.URL(apiUrl).openConnection() as javax.net.ssl.HttpsURLConnection
+        try {
+            connection.connectTimeout = 10000
+            connection.readTimeout = 15000
+            if (connection.responseCode != 200) return null
+            val metadata = connection.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }
+            val version = metadata.getJSONObject("current_version")
+            if (!version.getJSONObject("compatibility").has("android")) return null
+            val fileUrl = version.getJSONObject("file").getString("url")
+            return fileUrl.takeIf(GeckoAddonLinks::isPackageLink)
+        } finally { connection.disconnect() }
+    }
+
+    @MainThread
+    fun install(packageUrl: String) {
+        val controller = runtime?.webExtensionController ?: return
+        if (busy) { notice = "Another extension change is still running. Try again when it finishes."; return }
+        busy = true
+        status = "Downloading the extension…"
+        controller.install(packageUrl, WebExtensionController.INSTALLATION_METHOD_MANAGER).accept({ extension ->
+            busy = false
+            val added = extension?.let { "${name(it)} was added." } ?: "Extension added."
+            status = added
+            if (!showManager) notice = "$added Find it on the browser home screen or in Page tools."
+            refresh()
+        }, { error ->
+            busy = false
+            val code = (error as? WebExtension.InstallException)?.code
+            val message = when (code) {
+                WebExtension.InstallException.ErrorCodes.ERROR_USER_CANCELED -> "Installation cancelled."
+                WebExtension.InstallException.ErrorCodes.ERROR_NETWORK_FAILURE -> "Could not download the extension. Check your connection and try again."
+                WebExtension.InstallException.ErrorCodes.ERROR_INCOMPATIBLE,
+                WebExtension.InstallException.ErrorCodes.ERROR_UNSUPPORTED_ADDON_TYPE -> "This extension doesn't work in this browser."
+                WebExtension.InstallException.ErrorCodes.ERROR_BLOCKLISTED,
+                WebExtension.InstallException.ErrorCodes.ERROR_SOFT_BLOCKED -> "Mozilla has blocked this extension."
+                WebExtension.InstallException.ErrorCodes.ERROR_SIGNEDSTATE_REQUIRED,
+                WebExtension.InstallException.ErrorCodes.ERROR_CORRUPT_FILE,
+                WebExtension.InstallException.ErrorCodes.ERROR_INCORRECT_HASH -> "This extension isn't signed by Mozilla, so it can't be added."
+                else -> "The extension could not be added. Try again."
+            }
+            status = message
+            if (!showManager && code != WebExtension.InstallException.ErrorCodes.ERROR_USER_CANCELED) notice = message
+        })
+    }
+
+    @MainThread
+    fun setEnabled(extension: WebExtension, enabled: Boolean) {
+        val controller = runtime?.webExtensionController ?: return
+        if (busy) return
+        busy = true
+        val action = if (enabled) controller.enable(extension, WebExtensionController.EnableSource.USER)
+            else controller.disable(extension, WebExtensionController.EnableSource.USER)
+        action.accept({ busy = false; status = null; refresh() },
+            { busy = false; status = "Could not ${if (enabled) "turn on" else "turn off"} ${name(extension)}."; refresh() })
+    }
+
+    @MainThread
+    fun setPrivate(extension: WebExtension, allowed: Boolean) {
+        val controller = runtime?.webExtensionController ?: return
+        if (busy) return
+        busy = true
+        controller.setAllowedInPrivateBrowsing(extension, allowed).accept({ busy = false; refresh() },
+            { busy = false; status = "Could not change private tab access for ${name(extension)}."; refresh() })
+    }
+
+    @MainThread
+    fun remove(extension: WebExtension) {
+        val controller = runtime?.webExtensionController ?: return
+        if (busy) return
+        busy = true
+        if (page?.extensionId == extension.id) closePage()
+        controller.uninstall(extension).accept({ busy = false; status = "${name(extension)} was removed."; refresh() },
+            { busy = false; status = "Could not remove ${name(extension)}."; refresh() })
+    }
+
+    /** The extension's own button: opens its popup, or runs its action on the current page. */
+    @MainThread
+    fun open(extension: WebExtension) {
+        val action = actions[extension.id]
+        when {
+            action != null -> action.click()
+            extension.metaData.optionsPageUrl != null -> openOptions(extension)
+            else -> notice = "${name(extension)} works on its own while you browse. It has no menu or settings page."
+        }
+    }
+
+    @MainThread
+    fun openOptions(extension: WebExtension) {
+        val url = extension.metaData.optionsPageUrl ?: return
+        val session = newSession(extension, opened = true) ?: return
+        session.loadUri(url)
+    }
+
+    private fun newSession(extension: WebExtension, opened: Boolean): GeckoSession? {
+        val engine = runtime ?: return null
+        closePage()
+        val session = GeckoSession()
+        session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCloseRequest(source: GeckoSession) { if (page?.session === source) closePage() }
+        }
+        if (opened) session.open(engine)
+        page = Page(extension.id, name(extension), session)
+        showManager = false
+        return session
+    }
+
+    @MainThread
+    fun closePage() {
+        val current = page ?: return
+        page = null
+        runCatching { current.session.close() }
+    }
+
+    fun respond(grant: Boolean) {
+        val pending = prompt ?: return
+        prompt = null
+        pending.result.complete(WebExtension.PermissionPromptResponse(grant, false, false))
+    }
+
+    private val promptDelegate = object : WebExtensionController.PromptDelegate {
+        override fun onInstallPromptRequest(extension: WebExtension, permissions: Array<String>, origins: Array<String>,
+            dataCollectionPermissions: Array<String>): GeckoResult<WebExtension.PermissionPromptResponse> {
+            if (prompt != null) return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(false, false, false))
+            val details = buildString {
+                extension.metaData.description?.takeIf { it.isNotBlank() }?.let { appendLine(it); appendLine() }
+                if (permissions.isNotEmpty()) appendLine("It can:\n" + permissions.joinToString("\n") { "• $it" }).also { appendLine() }
+                if (origins.isNotEmpty()) appendLine("Websites it can read and change:\n" + origins.joinToString("\n") { "• $it" }).also { appendLine() }
+                if (dataCollectionPermissions.isNotEmpty()) appendLine("Data it collects:\n" + dataCollectionPermissions.joinToString("\n") { "• $it" })
+                if (isBlank()) append("This extension asks for no special permissions.")
+            }.trim()
+            val result = GeckoResult<WebExtension.PermissionPromptResponse>()
+            prompt = Prompt(name(extension), details, result)
+            return result
+        }
+    }
+
+    private val actionDelegate = object : WebExtension.ActionDelegate {
+        override fun onBrowserAction(extension: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
+            if (session == null) actions[extension.id] = action
+        }
+        override fun onTogglePopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? {
+            if (page?.extensionId == extension.id) { closePage(); return null }
+            return newSession(extension, opened = true)?.let { GeckoResult.fromValue(it) }
+        }
+        override fun onOpenPopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? =
+            newSession(extension, opened = true)?.let { GeckoResult.fromValue(it) }
+    }
+
+    private val tabDelegate = object : WebExtension.TabDelegate {
+        override fun onNewTab(source: WebExtension, createDetails: WebExtension.CreateTabDetails): GeckoResult<GeckoSession>? {
+            // A website address opens as a normal browser tab; extension pages (dashboards,
+            // welcome pages) open in the extension sheet. Gecko opens the returned session.
+            val url = createDetails.url
+            if (url != null && GeckoFeatureBridge.validWebUrl(url)) {
+                openWebPage?.let { open -> page?.let { closePage() }; open(url); return null }
+            }
+            return newSession(source, opened = false)?.let { GeckoResult.fromValue(it) }
+        }
+        override fun onOpenOptionsPage(source: WebExtension) { openOptions(source) }
+    }
+}
+
+/** Dialogs shared by every browser screen: install permission, extension pages and the manager. */
+@Composable
+internal fun GeckoExtensionsHost() {
+    GeckoAddons.prompt?.let { request ->
+        AlertDialog(onDismissRequest = { GeckoAddons.respond(false) },
+            title = { Text("Add ${request.name}?") },
+            text = { Text(request.details, Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { GeckoAddons.respond(true) }) { Text("Add") } },
+            dismissButton = { TextButton(onClick = { GeckoAddons.respond(false) }) { Text("Cancel") } })
+    }
+    GeckoAddons.page?.let { page -> GeckoExtensionPage(page) }
+    if (GeckoAddons.showManager) GeckoExtensionsManager { GeckoAddons.showManager = false }
+    GeckoAddons.notice?.let { message ->
+        AlertDialog(onDismissRequest = { GeckoAddons.notice = null }, title = { Text("Extensions") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { GeckoAddons.notice = null }) { Text("OK") } })
+    }
 }
 
 @Composable
-internal fun GeckoExtensions() {
-    val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
-    val manager = remember(context) { GeckoRuntimeHolder.get(context).webExtensionController }
-    var entries by remember { mutableStateOf(emptyList<WebExtension>()) }
-    var input by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var installing by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var request by remember { mutableStateOf<GeckoResult<WebExtension.PermissionPromptResponse>?>(null) }
-    var description by remember { mutableStateOf("") }
+private fun GeckoExtensionPage(page: GeckoAddons.Page) {
+    val palette = LocalHiPalette.current
+    Dialog(onDismissRequest = { GeckoAddons.closePage() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(palette.background).safeDrawingPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { GeckoAddons.closePage() }) { Text("Close") }
+                Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = palette.textPrimary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.15f))
+            // A page an extension opens as a tab is opened by Gecko just after we hand
+            // it over; attaching a view to an unopened session would start a second runtime.
+            var ready by remember(page.session) { mutableStateOf(page.session.isOpen) }
+            LaunchedEffect(page.session) {
+                var waited = 0
+                while (!page.session.isOpen && waited < 10_000) { kotlinx.coroutines.delay(50); waited += 50 }
+                if (page.session.isOpen) ready = true
+                else { GeckoAddons.closePage(); GeckoAddons.notice = "The extension page could not be opened." }
+            }
+            if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else androidx.compose.runtime.key(page.session) {
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    factory = { context -> GeckoView(context).also { it.setSession(page.session) } },
+                    onRelease = { view -> runCatching { view.releaseSession() } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionIcon(extension: WebExtension, size: androidx.compose.ui.unit.Dp) {
+    val palette = LocalHiPalette.current
+    val icon = GeckoAddons.icons[extension.id]
+    Box(Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(palette.surfaceElevated), contentAlignment = Alignment.Center) {
+        if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(size * 0.75f))
+        else Icon(Icons.Default.Extension, contentDescription = null, tint = palette.primary, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/** Full-screen list of installed add-ons with add, open, settings, on/off and remove. */
+@Composable
+internal fun GeckoExtensionsManager(onBrowse: (() -> Unit)? = null, onDismiss: () -> Unit) {
+    val palette = LocalHiPalette.current
+    LaunchedEffect(Unit) { GeckoAddons.status = null; GeckoAddons.refresh() }
+    var input by rememberSaveable { mutableStateOf("") }
     var removal by remember { mutableStateOf<WebExtension?>(null) }
-    fun respond(grant: Boolean) {
-        val pending = request
-        request = null
-        pending?.complete(WebExtension.PermissionPromptResponse(grant, false, false))
-    }
-    fun refresh() {
-        busy = true
-        manager.list().accept({ list -> entries = list.orEmpty().filterNot { it.isBuiltIn }; busy = false },
-            { status = "Could not load extensions. Try again."; busy = false })
-    }
-    fun failed() { installing = false; busy = false; status = "Extension change was cancelled or could not be completed." }
-    DisposableEffect(manager) {
-        val previous = manager.promptDelegate
-        val delegate = object : WebExtensionController.PromptDelegate {
-            override fun onInstallPromptRequest(extension: WebExtension, permissions: Array<String>, origins: Array<String>,
-                dataCollectionPermissions: Array<String>): GeckoResult<WebExtension.PermissionPromptResponse> {
-                if (!installing || request != null) return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(false, false, false))
-                description = buildString {
-                    appendLine(extension.metaData?.name ?: extension.id)
-                    if (permissions.isNotEmpty()) appendLine("Permissions\n" + permissions.joinToString("\n"))
-                    if (origins.isNotEmpty()) appendLine("Website access\n" + origins.joinToString("\n"))
-                    if (dataCollectionPermissions.isNotEmpty()) appendLine("Data collection\n" + dataCollectionPermissions.joinToString("\n"))
-                }
-                return GeckoResult<WebExtension.PermissionPromptResponse>().also { request = it }
+    val busy = GeckoAddons.busy
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(palette.background).safeDrawingPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss) { Text("Back") }
+                Text("Extensions", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
             }
-        }
-        manager.promptDelegate = delegate
-        refresh()
-        onDispose { installing = false; respond(false); if (manager.promptDelegate === delegate) manager.promptDelegate = previous }
-    }
-    OutlinedTextField(input, { input = it }, singleLine = true, enabled = !busy,
-        label = { Text("Mozilla add-on link or slug") }, placeholder = { Text("ublock-origin") }, modifier = Modifier.fillMaxWidth())
-    Row {
-        TextButton(enabled = !busy && addonPackage(input) != null, onClick = {
-            val url = addonPackage(input) ?: return@TextButton
-            busy = true; installing = true; status = "Checking extension…"
-            scope.launch {
-                val packageUrl = try {
-                    if (!url.startsWith("https://addons.mozilla.org/api/v5/")) url else withContext(Dispatchers.IO) {
-                        val connection = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
-                        try {
-                            connection.connectTimeout = 10000
-                            connection.readTimeout = 15000
-                            val metadata = connection.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }
-                            val version = metadata.getJSONObject("current_version")
-                            require(version.getJSONObject("compatibility").has("android"))
-                            val fileUrl = version.getJSONObject("file").getString("url")
-                            require(fileUrl.startsWith("https://addons.mozilla.org/firefox/downloads/"))
-                            fileUrl
-                        } finally { connection.disconnect() }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(20.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Add an extension", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                    Text("Browse Mozilla's add-ons site and tap “Add to Firefox”. Only add-ons signed by Mozilla can be added.",
+                        style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    Button(onClick = {
+                        val open = GeckoAddons.openWebPage
+                        if (open == null) GeckoAddons.status = "Open the browser first, then try again."
+                        else { onDismiss(); onBrowse?.invoke(); open(GeckoAddonLinks.BROWSE_URL) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Find extensions") }
+                    OutlinedTextField(input, { input = it }, singleLine = true, enabled = !busy,
+                        label = { Text("Add-on link or name") }, placeholder = { Text("ublock-origin") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(enabled = !busy && input.isNotBlank(), onClick = { GeckoAddons.installFromInput(input) },
+                        modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Working…" else "Add from link") }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    GeckoAddons.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary) }
+                }
+                Text("Installed", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                if (!GeckoAddons.loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (GeckoAddons.extensions.isEmpty()) Text("No extensions yet. Tap Find extensions to add one, such as an ad blocker or dark mode.",
+                    style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                for (extension in GeckoAddons.extensions) {
+                    val meta = extension.metaData
+                    val enabled = meta.enabled
+                    Column(Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(20.dp)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ExtensionIcon(extension, 44.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(GeckoAddons.name(extension), style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                                Text(listOfNotNull(meta.version.takeIf { it.isNotBlank() }?.let { "Version $it" }, if (enabled) null else "Turned off").joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                            }
+                            Switch(checked = enabled, enabled = !busy, onCheckedChange = { GeckoAddons.setEnabled(extension, it) })
+                        }
+                        meta.description?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (enabled && GeckoAddons.actions.containsKey(extension.id)) TextButton(onClick = { GeckoAddons.open(extension) }) { Text("Open") }
+                            if (enabled && meta.optionsPageUrl != null) TextButton(onClick = { GeckoAddons.openOptions(extension) }) { Text("Settings") }
+                            TextButton(enabled = !busy, onClick = { removal = extension }) { Text("Remove") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Run in private tabs", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                            Switch(checked = meta.allowedInPrivateBrowsing, enabled = !busy && enabled,
+                                onCheckedChange = { GeckoAddons.setPrivate(extension, it) })
+                        }
                     }
-                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
-                } catch (_: Exception) {
-                    failed()
-                    status = "Could not find a compatible Android add-on. Check the Mozilla link and your connection."
-                    return@launch
                 }
-                manager.install(packageUrl, WebExtensionController.INSTALLATION_METHOD_MANAGER).accept({
-                installing = false; input = ""; status = "Extension installed."; refresh()
-            }, { failed() })
+                Spacer(Modifier.height(24.dp))
             }
-        }) { Text("Install") }
-        TextButton(enabled = !busy, onClick = { refresh() }) { Text("Refresh list") }
-    }
-    if (status.isNotEmpty()) Text(status)
-    for (extension in entries) {
-        val enabled = extension.metaData?.enabled == true
-        Text(extension.metaData?.name ?: extension.id)
-        Row {
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                val action = if (enabled) manager.disable(extension, WebExtensionController.EnableSource.USER)
-                    else manager.enable(extension, WebExtensionController.EnableSource.USER)
-                action.accept({ status = ""; refresh() }, { failed() })
-            }) { Text(if (enabled) "Disable" else "Enable") }
-            TextButton(enabled = !busy, onClick = { removal = extension }) { Text("Remove") }
         }
     }
-    if (request != null) AlertDialog(onDismissRequest = { respond(false) }, title = { Text("Allow this extension?") },
-        text = { Text(description, Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = { respond(true) }) { Text("Allow and install") } },
-        dismissButton = { TextButton(onClick = { respond(false) }) { Text("Cancel") } })
     removal?.let { extension ->
-        AlertDialog(onDismissRequest = { removal = null }, title = { Text("Remove extension?") },
-            text = { Text(extension.metaData?.name ?: extension.id) },
-            confirmButton = { TextButton(onClick = {
-                removal = null; busy = true
-                manager.uninstall(extension).accept({ status = "Extension removed."; refresh() }, { failed() })
-            }) { Text("Remove") } }, dismissButton = { TextButton(onClick = { removal = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { removal = null }, title = { Text("Remove ${GeckoAddons.name(extension)}?") },
+            text = { Text("Its settings and saved data in this browser are deleted.") },
+            confirmButton = { TextButton(onClick = { removal = null; GeckoAddons.remove(extension) }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { removal = null }) { Text("Cancel") } })
+    }
+}
+
+/** Browser settings entry: a summary that opens the full manager. */
+@Composable
+internal fun GeckoExtensions(onLeaveSettings: () -> Unit = {}) {
+    var managing by remember { mutableStateOf(false) }
+    val count = GeckoAddons.extensions.size
+    Text(when {
+        !GeckoAddons.loaded -> "Loading extensions…"
+        count == 0 -> "No extensions added yet."
+        else -> GeckoAddons.extensions.joinToString(", ") { GeckoAddons.name(it) }
+    }, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Button(onClick = { managing = true }) { Text(if (count == 0) "Add extensions" else "Manage extensions") }
+    if (managing) GeckoExtensionsManager(onBrowse = onLeaveSettings) { managing = false }
+}
+
+/** Browser home: one tap opens an extension; the last tile adds or manages them. */
+@Composable
+internal fun GeckoExtensionsHomeSection() {
+    val palette = LocalHiPalette.current
+    val active = GeckoAddons.extensions.filter { it.metaData.enabled }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Extensions", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { GeckoAddons.showManager = true }) { Text("Manage") }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (extension in active) {
+                Column(
+                    Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
+                        .clickable(onClickLabel = "Open ${GeckoAddons.name(extension)}", role = Role.Button) { GeckoAddons.open(extension) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ExtensionIcon(extension, 48.dp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(GeckoAddons.name(extension), color = palette.textPrimary, fontSize = 12.sp, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
+            }
+            Column(
+                Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
+                    .clickable(onClickLabel = "Add extensions", role = Role.Button) { GeckoAddons.showManager = true }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(palette.surfaceElevated), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = palette.primary)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Add extension", color = palette.textPrimary, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+/** Page tools: the extensions' own buttons for the page that is open. */
+@Composable
+internal fun GeckoExtensionActions(onDismiss: () -> Unit) {
+    val active = GeckoAddons.extensions.filter { it.metaData.enabled }
+    Text("Extensions", style = MaterialTheme.typography.titleMedium)
+    if (active.isEmpty()) TextButton(onClick = { onDismiss(); GeckoAddons.showManager = true }) { Text("Add extensions") }
+    else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (extension in active) {
+            val badge = GeckoAddons.actions[extension.id]?.badgeText?.takeIf { it.isNotBlank() }
+            Column(
+                Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
+                    .clickable(onClickLabel = "Open ${GeckoAddons.name(extension)}", role = Role.Button) { onDismiss(); GeckoAddons.open(extension) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ExtensionIcon(extension, 40.dp)
+                Spacer(Modifier.height(4.dp))
+                Text(GeckoAddons.name(extension), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                badge?.let { Text(it, fontSize = 11.sp, maxLines = 1) }
+            }
+        }
+        TextButton(onClick = { onDismiss(); GeckoAddons.showManager = true }) { Text("Manage") }
     }
 }

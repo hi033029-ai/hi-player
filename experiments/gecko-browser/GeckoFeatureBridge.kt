@@ -50,6 +50,7 @@ internal object GeckoFeatureBridge {
         check(Looper.myLooper() == Looper.getMainLooper())
         this.context = context.applicationContext
         this.runtime = runtime
+        GeckoAddons.attach(runtime)
         if (store == null) store = HiBrowserStore(context.applicationContext)
         clients[session] = Client(page, media, reader, playback)
         extension?.let { session.webExtensionController.setMessageDelegate(it, delegate, APP) }

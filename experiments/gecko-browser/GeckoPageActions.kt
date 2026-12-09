@@ -50,6 +50,8 @@ internal fun GeckoPageToolsSheet(
     if (visible) ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Page tools", style = MaterialTheme.typography.titleLarge)
+            GeckoExtensionActions(onDismiss)
+            HorizontalDivider()
             TextButton(
                 enabled = safePageUrl.isNotEmpty() && !HiBrowserTools.isTranslatedPage(safePageUrl),
                 onClick = {

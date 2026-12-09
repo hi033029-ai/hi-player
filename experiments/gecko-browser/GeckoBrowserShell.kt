@@ -153,6 +153,22 @@ internal fun GeckoBrowserShell(
         if (onNavigate != null) onNavigate(url) else coordinator.load(url)
     }
 
+    // Extensions open websites (Mozilla's add-on site, links from their menus) in a
+    // regular tab: the current one when it is an empty home page, else a new tab.
+    val latestNavigate by androidx.compose.runtime.rememberUpdatedState(onNavigate)
+    androidx.compose.runtime.DisposableEffect(coordinator) {
+        val open: (String) -> Unit = open@{ url ->
+            secureRouting?.leaveTab(coordinator.activeId)
+            val current = coordinator.activeSnapshot.url
+            if (current.isNotBlank() && current.substringBefore('#') != "about:blank") {
+                if (runCatching { coordinator.open(false) }.getOrDefault(false) != true) return@open
+            }
+            latestNavigate?.invoke(url) ?: coordinator.load(url)
+        }
+        GeckoAddons.openWebPage = open
+        onDispose { if (GeckoAddons.openWebPage === open) GeckoAddons.openWebPage = null }
+    }
+
     Box(modifier.fillMaxSize().background(LocalHiPalette.current.background).imePadding()) {
         if (secureUrl != null && secureRouting != null) {
             GeckoSecureSitePage(secureRouting, activeId) { coordinator.load(it) }
@@ -171,6 +187,7 @@ internal fun GeckoBrowserShell(
                     shortcutRevision++
                 },
                 bottomInset = with(density) { barHeightPx.toDp() }.coerceAtLeast(72.dp),
+                extensions = { GeckoExtensionsHomeSection() },
             )
         } else {
             pageContent(coordinator.controller)
@@ -254,6 +271,7 @@ internal fun GeckoBrowserShell(
         )
     }
     if (permissionUi != null) GeckoPermissionDialog(permissionUi)
+    GeckoExtensionsHost()
     if (showTabs && permissionUi?.request == null) {
         HiBrowserTabSwitcher(
             tabs = coordinator.tabs.map { tab ->
