@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.BrowserPageSkeleton
 import com.example.ui.screens.BrowserFindBar
@@ -207,6 +208,9 @@ internal fun GeckoBrowserShell(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = bottomOffset))
             }
         }
+        // The app tabs arrow (right) sits on the same line as this toolbar arrow (left).
+        val arrowBottom = with(density) { (barHeightPx * (1f - barHiddenFraction)).toDp() } + 8.dp
+        SideEffect { GeckoArrowRow.bottom = arrowBottom }
         if (!snapshot.fullscreen && !home && secureUrl == null && !editing) {
             val palette = LocalHiPalette.current
             val toolbarOffset = with(density) { (barHeightPx * (1f - barHiddenFraction)).toDp() }
@@ -310,4 +314,9 @@ internal fun GeckoBrowserShell(
             onDismiss = { showTabs = false },
         )
     }
+}
+
+/** Where the browser's bottom arrows sit, so the app tabs arrow lines up with the toolbar arrow. */
+internal object GeckoArrowRow {
+    var bottom by androidx.compose.runtime.mutableStateOf(88.dp)
 }

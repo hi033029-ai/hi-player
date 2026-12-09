@@ -207,7 +207,8 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
             BrowserTabBackPolicy.BackAction.EXIT_BROWSER -> latest.onBack()
         }
     }
-    BrowserNavigationHost(modifier = arguments.modifier.fillMaxSize(), enabled = !fullscreen && !arguments.isInPictureInPicture, navigation = arguments.appNavigation) {
+    BrowserNavigationHost(modifier = arguments.modifier.fillMaxSize(), enabled = !fullscreen && !arguments.isInPictureInPicture, navigation = arguments.appNavigation,
+        revealButtonBottom = { GeckoArrowRow.bottom }) {
         Box(Modifier.fillMaxSize().then(if (fullscreen || arguments.isInPictureInPicture) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))) {
             GeckoBrowserChrome(
                 coordinator = coordinator, store = owner.store,
@@ -220,7 +221,8 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
                 },
                 onSettings = { showSettings = true }, onExit = { owner.release(); latest.onBack() },
                 onNavigate = ::navigate, onVideoBack = {
-                    if (mini || activeSession == null) false else {
+                    // YouTube runs its own player: Back goes back there instead of shrinking the video.
+                    if (mini || activeSession == null || com.example.ui.screens.isHiBrowserYoutube(coordinator.activeSnapshot.url)) false else {
                         if (fullscreen) coordinator.exitFullScreen()
                         mini = GeckoFeatureBridge.mediaCommand(activeSession, "mini-enter")
                         mini

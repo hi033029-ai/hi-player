@@ -33,6 +33,8 @@ internal fun BrowserNavigationHost(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     revealButtonBottomInset: androidx.compose.ui.unit.Dp = 88.dp,
+    /** When set, the Show app tabs arrow follows this height (read at layout, so animation is cheap). */
+    revealButtonBottom: (() -> androidx.compose.ui.unit.Dp)? = null,
     navigation: @Composable () -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -86,8 +88,10 @@ internal fun BrowserNavigationHost(
         if (available) {
             if (!visible) IconButton(
                 onClick = ::reveal,
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
-                    .padding(end = 8.dp, bottom = revealButtonBottomInset),
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().then(
+                    if (revealButtonBottom != null) Modifier.padding(end = 8.dp).offset {
+                        androidx.compose.ui.unit.IntOffset(0, -revealButtonBottom().roundToPx())
+                    } else Modifier.padding(end = 8.dp, bottom = revealButtonBottomInset)),
                 colors = arrowColors,
             ) {
                 Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Show app tabs")
