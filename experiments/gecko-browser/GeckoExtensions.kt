@@ -103,6 +103,29 @@ internal object GeckoAddons {
     private val main = Handler(Looper.getMainLooper())
     private val scope = MainScope()
     private var runtime: GeckoRuntime? = null
+    private var activeTab: java.lang.ref.WeakReference<GeckoSession>? = null
+    private var reportedTab: java.lang.ref.WeakReference<GeckoSession>? = null
+
+    /**
+     * The browser tab extensions see as active. Gecko only learns it from
+     * setTabActive (as Firefox does on every tab switch); without it an
+     * extension's button and popup have no tab and do nothing.
+     */
+    @MainThread
+    fun setActiveTab(session: GeckoSession?) {
+        activeTab = session?.let { java.lang.ref.WeakReference(it) }
+        reportActiveTab()
+    }
+
+    private fun reportActiveTab() {
+        val controller = runtime?.webExtensionController ?: return
+        val session = activeTab?.get()?.takeIf { it.isOpen }
+        val previous = reportedTab?.get()
+        if (previous === session) return
+        if (previous != null && previous.isOpen) runCatching { controller.setTabActive(previous, false) }
+        reportedTab = session?.let { java.lang.ref.WeakReference(it) }
+        if (session != null) runCatching { controller.setTabActive(session, true) }
+    }
 
     /** Called by the browser's tab engine with the real runtime; UI code never starts Gecko. */
     @MainThread
@@ -111,6 +134,7 @@ internal object GeckoAddons {
         runtime = engine
         engine.webExtensionController.promptDelegate = promptDelegate
         GeckoAddonLinks.onPackageLink = { url -> main.post { install(url) } }
+        reportActiveTab()
         refresh()
     }
 
@@ -184,9 +208,9 @@ internal object GeckoAddons {
         status = "Downloading the extension…"
         controller.install(packageUrl, WebExtensionController.INSTALLATION_METHOD_MANAGER).accept({ extension ->
             busy = false
-            val added = extension?.let { "${name(it)} was added." } ?: "Extension added."
+            val added = extension?.let { "${name(it)} is installed." } ?: "Extension installed."
             status = added
-            if (!showManager) notice = "$added Find it on the browser home screen or in Page tools."
+            notice = added
             refresh()
         }, { error ->
             busy = false
@@ -286,13 +310,14 @@ internal object GeckoAddons {
         override fun onInstallPromptRequest(extension: WebExtension, permissions: Array<String>, origins: Array<String>,
             dataCollectionPermissions: Array<String>): GeckoResult<WebExtension.PermissionPromptResponse> {
             if (prompt != null) return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(false, false, false))
-            val details = buildString {
-                extension.metaData.description?.takeIf { it.isNotBlank() }?.let { appendLine(it); appendLine() }
-                if (permissions.isNotEmpty()) appendLine("It can:\n" + permissions.joinToString("\n") { "• $it" }).also { appendLine() }
-                if (origins.isNotEmpty()) appendLine("Websites it can read and change:\n" + origins.joinToString("\n") { "• $it" }).also { appendLine() }
-                if (dataCollectionPermissions.isNotEmpty()) appendLine("Data it collects:\n" + dataCollectionPermissions.joinToString("\n") { "• $it" })
-                if (isBlank()) append("This extension asks for no special permissions.")
-            }.trim()
+            // One honest line instead of the full permission list.
+            val allSites = origins.any { it == "<all_urls>" || it.startsWith("*://*/") || it.startsWith("http://*/") || it.startsWith("https://*/") }
+            val details = when {
+                allSites -> "It can read and change data on websites you visit."
+                origins.isNotEmpty() -> "It can read and change data on ${origins.size} website${if (origins.size == 1) "" else "s"}."
+                permissions.isNotEmpty() -> "It can use some browser features."
+                else -> "It needs no special permissions."
+            } + if (dataCollectionPermissions.any { it != "none" }) " It may send some data to its developer." else ""
             val result = GeckoResult<WebExtension.PermissionPromptResponse>()
             prompt = Prompt(name(extension), details, result)
             return result
@@ -331,8 +356,8 @@ internal fun GeckoExtensionsHost() {
     GeckoAddons.prompt?.let { request ->
         AlertDialog(onDismissRequest = { GeckoAddons.respond(false) },
             title = { Text("Add ${request.name}?") },
-            text = { Text(request.details, Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton(onClick = { GeckoAddons.respond(true) }) { Text("Add") } },
+            text = { Text(request.details) },
+            confirmButton = { TextButton(onClick = { GeckoAddons.respond(true) }) { Text("Install") } },
             dismissButton = { TextButton(onClick = { GeckoAddons.respond(false) }) { Text("Cancel") } })
     }
     GeckoAddons.page?.let { page -> GeckoExtensionPage(page) }
@@ -340,7 +365,7 @@ internal fun GeckoExtensionsHost() {
     GeckoAddons.notice?.let { message ->
         AlertDialog(onDismissRequest = { GeckoAddons.notice = null }, title = { Text("Extensions") },
             text = { Text(message) },
-            confirmButton = { TextButton(onClick = { GeckoAddons.notice = null }) { Text("OK") } })
+            confirmButton = { TextButton(onClick = { GeckoAddons.notice = null }) { Text("Done") } })
     }
 }
 
@@ -386,6 +411,18 @@ private fun ExtensionIcon(extension: WebExtension, size: androidx.compose.ui.uni
     }
 }
 
+/** Well-known add-ons with Android versions, installed by their addons.mozilla.org short name. */
+internal object GeckoPopularAddons {
+    val list = listOf(
+        "uBlock Origin" to "ublock-origin",
+        "Dark Reader" to "darkreader",
+        "Privacy Badger" to "privacy-badger17",
+        "SponsorBlock" to "sponsorblock",
+        "Return YouTube Dislike" to "return-youtube-dislikes",
+        "Bitwarden" to "bitwarden-password-manager",
+    )
+}
+
 /** Full-screen list of installed add-ons with add, open, settings, on/off and remove. */
 @Composable
 internal fun GeckoExtensionsManager(onBrowse: (() -> Unit)? = null, onDismiss: () -> Unit) {
@@ -405,8 +442,15 @@ internal fun GeckoExtensionsManager(onBrowse: (() -> Unit)? = null, onDismiss: (
                 Column(Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(20.dp)).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Add an extension", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                    Text("Browse Mozilla's add-ons site and tap “Add to Firefox”. Only add-ons signed by Mozilla can be added.",
+                    Text("Tap Install, or find more on Mozilla's add-ons site. Only add-ons signed by Mozilla can be added.",
                         style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    val installedNames = GeckoAddons.extensions.map { GeckoAddons.name(it).lowercase() }
+                    GeckoPopularAddons.list.filter { (label, _) -> installedNames.none { it.startsWith(label.lowercase().substringBefore(' ')) } }.forEach { (label, slug) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                            OutlinedButton(enabled = !busy, onClick = { GeckoAddons.installFromInput(slug) }) { Text("Install") }
+                        }
+                    }
                     Button(onClick = {
                         val open = GeckoAddons.openWebPage
                         if (open == null) GeckoAddons.status = "Open the browser first, then try again."

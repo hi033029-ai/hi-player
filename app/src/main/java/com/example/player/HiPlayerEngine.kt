@@ -97,6 +97,8 @@ class HiPlayerEngine(
         const val BACK_BUFFER_MS = 15_000
         const val MAX_TARGET_BUFFER_BYTES = 192L * 1024 * 1024
         const val MIN_TARGET_BUFFER_BYTES = 32L * 1024 * 1024
+        const val EXTERNAL_SUBTITLE_ID = "hi-loaded-subtitle"
+        const val EXTERNAL_SUBTITLE_LABEL = "Loaded subtitles"
     }
 
     /**
@@ -172,6 +174,8 @@ class HiPlayerEngine(
     @Volatile var lastCodecOutputColor: String = "Unknown"
         private set
     private var externalSubtitleReadJob: Job? = null
+    /** Set when the user loads a subtitle file; its track is selected once Media3 reports it. */
+    private var selectExternalSubtitleWhenReady = false
     private var activeExternalSubtitleUri: Uri? = null
     private var activeExternalSubtitleMime: String? = null
     private var localProbeUri: Uri? = null
@@ -508,6 +512,9 @@ class HiPlayerEngine(
             if (text == null) { _playerError.value = "Could not read subtitle file."; return@launch }
             lastExternalSubtitleRawText = text
             lastExternalSubtitleMimeType = guessSubtitleMimeType(uri.toString())
+            // The user asked for this file: show it even if subtitles were turned off
+            // or the video's own subtitle matches the preferred language.
+            selectExternalSubtitleWhenReady = true
             reapplyExternalSubtitleWithOffset()
         }
     }
@@ -1369,7 +1376,8 @@ class HiPlayerEngine(
             val mimeType = activeExternalSubtitleMime ?: guessSubtitleMimeType(subtitleUri.toString())
             val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(subtitleUri)
                 .setMimeType(mimeType)
-                .setLanguage("en")
+                .setId(EXTERNAL_SUBTITLE_ID)
+                .setLabel(EXTERNAL_SUBTITLE_LABEL)
                 .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                 .build()
             mediaItemBuilder.setSubtitleConfigurations(listOf(subtitleConfig))
@@ -2011,6 +2019,13 @@ class HiPlayerEngine(
                 pendingBackendSubtitleIndex = null
                 selectSubtitleTrack(_availableSubtitleTracks.value.getOrNull(index))
             }
+        }
+        if (selectExternalSubtitleWhenReady) {
+            _availableSubtitleTracks.value.firstOrNull { it.id == EXTERNAL_SUBTITLE_ID || it.label.contains(EXTERNAL_SUBTITLE_LABEL) }
+                ?.let { track ->
+                    selectExternalSubtitleWhenReady = false
+                    selectSubtitleTrack(track)
+                }
         }
     }
 

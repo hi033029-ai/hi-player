@@ -116,6 +116,8 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
     val snapshot = coordinator.activeSnapshot
     val fullscreen = snapshot.fullscreen
     val activeSession = (coordinator.controller.activeSession() as? GeckoManagedTab)?.engine?.session
+    // Extensions act on the selected tab (popups, buttons, tabs.query); tell Gecko which it is.
+    LaunchedEffect(activeSession, snapshot.url, snapshot.loading) { GeckoAddons.setActiveTab(activeSession) }
     var mini by remember(activeSession, snapshot.url) { mutableStateOf(false) }
     DisposableEffect(activeSession, snapshot.url) {
         onDispose { activeSession?.let { GeckoFeatureBridge.mediaCommand(it, "mini-exit") } }

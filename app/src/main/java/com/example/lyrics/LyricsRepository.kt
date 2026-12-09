@@ -125,8 +125,14 @@ internal data class LyricsQuery(val title: String, val artist: String) {
         return titleScore * .8 + artistScore * .2
     }
     companion object {
+        private val siteName = Regex("""(?i)(?<![\p{L}\p{N}])(?:www\.)?[a-z0-9-]+\.(?:com|net|org|pk|pm|in|io|me|cc|to|info|co|xyz|site|live|fm)(?![\p{L}\p{N}])""")
+        // Download sites leave underscores and tags like "(mp3.pm)" or "[www.site.com]" in names.
         private fun clean(text: String) = text.replace(Regex("""\.(?:mp3|flac|m4a|aac|wav|ogg|opus)$""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""[\[(](?:official|lyrics?|audio|video|hd|hq|\d+\s*kbps).*?[\])]""", RegexOption.IGNORE_CASE), "").trim()
+            .replace('_', ' ')
+            .replace(Regex("""[\[(](?:official|lyrics?|audio|video|hd|hq|\d+\s*kbps).*?[\])]""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""[\[(][^\])]*(?:\.[a-z]{2,4}\b|mp3|kbps|download)[^\])]*[\])]""", RegexOption.IGNORE_CASE), "")
+            .replace(siteName, "")
+            .replace(Regex("""\s+"""), " ").trim().trim('-', '–', '—', ' ')
         private val leadingTrackNumber = Regex("""^(?:\d{1,3}\s*[.)_]\s*|\d{1,3}\s+[-–—]\s+|0\d\s+)(?=\S)""")
         fun normalize(text: String) = text.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
         fun from(rawTitle: String, rawArtist: String): LyricsQuery {

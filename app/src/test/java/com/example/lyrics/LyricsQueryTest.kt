@@ -33,4 +33,9 @@ class LyricsQueryTest {
         assertEquals(LyricsQuery("7 Rings", "Ariana Grande"), LyricsQuery.from("7 Rings", "Ariana Grande"))
         assertEquals(LyricsQuery("99 Problems", "Jay-Z"), LyricsQuery.from("99 Problems.mp3", "Jay-Z"))
     }
+    @Test fun downloadSiteNamesAreCleaned() {
+        assertEquals(LyricsQuery("Warriors", "Imagine Dragon"), LyricsQuery.from("Imagine_Dragon_-_Warriors_(mp3.pm)", "Unknown Artist"))
+        assertEquals(LyricsQuery("Believer", "Imagine Dragons"), LyricsQuery.from("Imagine Dragons - Believer [www.songs.pk].mp3", "<unknown>"))
+        assertEquals(LyricsQuery("Mr. Brightside", "The Killers"), LyricsQuery.from("Mr. Brightside", "The Killers"))
+    }
 }
