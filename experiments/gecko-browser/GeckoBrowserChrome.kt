@@ -58,7 +58,7 @@ internal fun GeckoBrowserChrome(
     modifier: Modifier = Modifier,
     onVideoBack: (() -> Boolean)? = null,
     pageContent: @Composable (GeckoTabController<GeckoView>) -> Unit = { GeckoBrowserSurface(it) }, account: GeckoAccountHooks? = null,
-) {
+) = GeckoPrivateTheme(coordinator.tabs.firstOrNull { it.id == coordinator.activeId }?.privateTab == true) {
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     var showClearData by remember { mutableStateOf(false) }
@@ -129,7 +129,7 @@ internal fun GeckoBrowserChrome(
     }
     if (services != null) {
         val fontScale = LocalConfiguration.current.fontScale
-        val appDark = com.example.ui.theme.LocalHiPalette.current.isDark
+        val appDark = (LocalAppPalette.current ?: com.example.ui.theme.LocalHiPalette.current).isDark
         LaunchedEffect(services.settings, fontScale, appDark) {
             services.settings.applySystemScale(fontScale, appDark)
         }

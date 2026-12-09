@@ -111,3 +111,15 @@
 -keepclassmembers interface androidx.media3.common.VideoFrameProcessor {
     public static *** REDRAW;
 }
+
+# Media3 FFmpeg (TrueHD, DTS, AC-3...) and dav1d (AV1) decoders are rebuilt for the
+# Gecko-aligned Media3 without consumer R8 rules. Their native libraries register
+# methods and read fields by Java class/member name in JNI_OnLoad, so renaming
+# these classes makes the library fail to load and every FFmpeg-only audio track
+# report "unsupported". Keep the names the native code looks up.
+-keep,includedescriptorclasses class androidx.media3.decoder.ffmpeg.** { *; }
+-keep,includedescriptorclasses class androidx.media3.decoder.av1.** { *; }
+-keep class androidx.media3.decoder.DecoderInputBuffer { *; }
+-keep class androidx.media3.decoder.SimpleDecoderOutputBuffer { *; }
+-keep class androidx.media3.decoder.VideoDecoderOutputBuffer { *; }
+-keep class androidx.media3.decoder.CryptoInfo { *; }

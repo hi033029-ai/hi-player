@@ -145,6 +145,33 @@ fun HiPlayerTheme(
     }
 }
 
+/** Pure-black palette that marks private (incognito) browser tabs. */
+val PrivateBrowsingPalette = HiThemePalette(
+    background = androidx.compose.ui.graphics.Color(0xFF000000),
+    surface = androidx.compose.ui.graphics.Color(0xFF111114),
+    surfaceElevated = androidx.compose.ui.graphics.Color(0xFF1B1B21),
+    surfaceBorder = visibleThemeBorder(androidx.compose.ui.graphics.Color(0xFF111114), androidx.compose.ui.graphics.Color.White, true),
+    primary = androidx.compose.ui.graphics.Color(0xFFC3B1FF),
+    secondary = androidx.compose.ui.graphics.Color(0xFFD6CCFF),
+    textPrimary = androidx.compose.ui.graphics.Color(0xFFF3F2F7),
+    textSecondary = androidx.compose.ui.graphics.Color(0xFFB6B4C2),
+    textTertiary = androidx.compose.ui.graphics.Color(0xFF928FA0),
+    isDark = true
+)
+
+/**
+ * Re-themes [content] with [palette] (colours only); density, text scale and
+ * metrics stay those of the surrounding [HiPlayerTheme]. [content] is always
+ * composed at the same place, so switching palettes keeps its state.
+ */
+@Composable
+fun HiPaletteScope(palette: HiThemePalette, content: @Composable () -> Unit) {
+    val colorScheme = remember(palette) { createColorScheme(palette) }
+    CompositionLocalProvider(LocalHiPalette provides palette) {
+        MaterialTheme(colorScheme = colorScheme, typography = Typography, shapes = HiShapes, content = content)
+    }
+}
+
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

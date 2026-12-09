@@ -5,9 +5,12 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -61,6 +64,39 @@ private class HdrRequestingVideoRenderer(
     context, codecAdapterFactory, mediaCodecSelector, allowedJoiningTimeMs, enableDecoderFallback,
     eventHandler, eventListener, DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
 ) {
+    // A download that is still growing is prepared again after each temporary end of file,
+    // and its video track can then arrive without the colour data (HiPlayerEngine keeps its
+    // known colours for the same reason). A decoder set up from that format would leave HDR
+    // until the next complete format, switching the screen's mode while the file downloads.
+    // Within one video, a format without transfer data keeps the HDR colours already seen.
+    private var heldColor: ColorInfo? = null
+    private var heldMime: String? = null
+    private var heldWidth = Format.NO_VALUE
+    private var heldGeneration = -1
+
+    override fun onInputFormatChanged(formatHolder: FormatHolder): DecoderReuseEvaluation? {
+        val format = formatHolder.format
+        if (format != null) {
+            val generation = com.example.player.HdrOutputSupport.streamGeneration
+            if (generation != heldGeneration) {
+                heldGeneration = generation
+                heldColor = null
+            }
+            val color = format.colorInfo
+            val transfer = color?.colorTransfer ?: Format.NO_VALUE
+            val held = heldColor
+            if (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG) {
+                heldColor = color
+                heldMime = format.sampleMimeType
+                heldWidth = format.width
+            } else if (transfer == Format.NO_VALUE && held != null && format.sampleMimeType == heldMime &&
+                (format.width <= 0 || format.width == heldWidth)) {
+                formatHolder.format = format.buildUpon().setColorInfo(held).build()
+            }
+        }
+        return super.onInputFormatChanged(formatHolder)
+    }
+
     override fun getMediaFormat(
         format: Format,
         codecMimeType: String,
