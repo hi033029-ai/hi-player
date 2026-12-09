@@ -6,10 +6,15 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
@@ -59,8 +64,7 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
         _message.value = null
         viewModelScope.launch {
             try {
-                val option = GetSignInWithGoogleOption.Builder(GoogleSignInConfiguration.clientId(activity)).build()
-                val response = credentials.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(option).build())
+                val response = requestGoogleCredential(activity, GoogleSignInConfiguration.clientId(activity))
                 val custom = response.credential as? CustomCredential
                     ?: error("Unexpected credential type")
                 require(custom.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
@@ -69,19 +73,61 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
                 // Parsing a JWT or choosing an Android account alone is NOT sign-in.
                 val result = checkNotNull(auth).signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await()
                 _profile.value = checkNotNull(result.user.toProfile())
-            } catch (_: GetCredentialCancellationException) {
-                // Account chooser cancellation is not a failure and changes no account.
+            } catch (cancelled: GetCredentialCancellationException) {
+                // Closing the chooser is not a failure and changes no account. Google also reports
+                // an account it couldn't re-confirm on this phone as "cancelled": say so instead
+                // of doing nothing.
+                if (cancelled.message.orEmpty().contains("reauth", ignoreCase = true)) {
+                    logFailure(cancelled)
+                    _message.value = "Google couldn't confirm that account on this phone. Open Android Settings > Accounts, " +
+                        "sign in to that Google account again, then retry. You can also choose another account."
+                }
             } catch (cancelled: CancellationException) { throw cancelled
-            } catch (_: NoCredentialException) {
+            } catch (error: NoCredentialException) {
+                logFailure(error)
                 _message.value = "No Google account is available. Add an account in Android settings and check Google Play services."
-            } catch (_: FirebaseNetworkException) {
+            } catch (error: GetCredentialInterruptedException) {
+                logFailure(error)
+                _message.value = "Google sign-in was interrupted. Please try again."
+            } catch (error: GetCredentialProviderConfigurationException) {
+                logFailure(error)
+                _message.value = "Google sign-in needs an up-to-date Google Play services. Update it from the Play Store, then retry."
+            } catch (error: FirebaseNetworkException) {
+                logFailure(error)
                 _message.value = "Google sign-in needs an internet connection. Please try again."
-            } catch (_: FirebaseAuthException) {
+            } catch (error: FirebaseAuthException) {
+                logFailure(error)
                 _message.value = "Google could not complete sign-in. Check the enabled Google provider, Web client ID, Android package and signing fingerprints."
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                logFailure(error)
                 _message.value = "Google sign-in couldn't finish. Check Google Play services and the app's OAuth setup, then retry."
             } finally { _busy.value = false }
         }
+    }
+
+    /**
+     * Google's recommended order: first the accounts already on this phone in Google's account
+     * sheet, then, if the phone has none it can use, the full "Sign in with Google" chooser, which
+     * can also add an account.
+     */
+    private suspend fun requestGoogleCredential(activity: Activity, clientId: String): GetCredentialResponse {
+        val deviceAccounts = GetGoogleIdOption.Builder()
+            .setServerClientId(clientId)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .build()
+        return try {
+            credentials.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(deviceAccounts).build())
+        } catch (_: NoCredentialException) {
+            val chooser = GetSignInWithGoogleOption.Builder(clientId).build()
+            credentials.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(chooser).build())
+        }
+    }
+
+    /** Type names only: never the message, token, account or e-mail. */
+    private fun logFailure(error: Exception) {
+        val type = (error as? GetCredentialException)?.type?.substringAfterLast('.')
+        android.util.Log.w("HiOneAuth", "Google sign-in failed: ${error.javaClass.simpleName}${type?.let { " ($it)" }.orEmpty()}")
     }
 
     fun deleteAccount() {

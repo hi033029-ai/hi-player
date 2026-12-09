@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Headphones
@@ -111,8 +112,10 @@ enum class OnboardingStep {
     SPLASH_LOGO,
     WELCOME_NOTE,
     PERMISSIONS,
-    TEXT_SIZE
 }
+
+/** Setup pages after the logo: welcome (look and text size), then permissions. */
+private const val SETUP_STEPS = 2
 
 @Composable
 fun SplashScreen(
@@ -136,11 +139,8 @@ fun SplashScreen(
             onFinish(selectedTheme, textSizeSp)
         }
     }
-    BackHandler(enabled = currentStep != OnboardingStep.SPLASH_LOGO && currentStep != OnboardingStep.WELCOME_NOTE) {
-        currentStep = when (currentStep) {
-            OnboardingStep.PERMISSIONS -> OnboardingStep.WELCOME_NOTE
-            else -> OnboardingStep.PERMISSIONS
-        }
+    BackHandler(enabled = currentStep == OnboardingStep.PERMISSIONS) {
+        currentStep = OnboardingStep.WELCOME_NOTE
     }
 
     // Only persisted settings gate entry. Branding must not impose an artificial wait.
@@ -185,6 +185,8 @@ fun SplashScreen(
                         WelcomeNoteView(
                             selectedTheme = selectedTheme,
                             onThemeSelected = { selectedTheme = it; onThemeChanged(it) },
+                            textSizeSp = textSizeSp,
+                            onTextSizeChanged = { textSizeSp = it },
                             playIntro = !introShown,
                             onIntroFinished = { introShown = true },
                             onContinue = {
@@ -201,89 +203,13 @@ fun SplashScreen(
                     OnboardingStep.PERMISSIONS -> {
                         PermissionsSetupView(
                             selectedTheme = selectedTheme,
-                            onComplete = {
-                                currentStep = OnboardingStep.TEXT_SIZE
-                            },
+                            onComplete = { finishOnce() },
                             onSkip = { finishOnce() },
                         )
                     }
-
-                    OnboardingStep.TEXT_SIZE -> {
-                        TextSizeSetupView(
-                            selectedTheme = selectedTheme,
-                            textSizeSp = textSizeSp,
-                            onTextSizeChanged = { textSizeSp = it },
-                            onBack = { currentStep = OnboardingStep.PERMISSIONS },
-                            onComplete = { finishOnce() }
-                        )
-                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TextSizeSetupView(
-    selectedTheme: AppThemeMode,
-    textSizeSp: Int,
-    onTextSizeChanged: (Int) -> Unit,
-    onBack: () -> Unit,
-    onComplete: () -> Unit
-) {
-    val accent = com.example.ui.theme.getPaletteForTheme(selectedTheme, androidx.compose.foundation.isSystemInDarkTheme()).primary
-    var footerHeight by remember { mutableStateOf(180.dp) }
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp)
-                .padding(bottom = footerHeight + 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            com.example.ui.components.HiPlayerLogoBadge(size = 58.dp)
-            Spacer(modifier = Modifier.height(12.dp))
-            Text("Choose text size", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = com.example.ui.theme.LocalHiPalette.current.textPrimary)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                "Set the size used throughout HiOne. You can change it later in Settings.",
-                fontSize = 13.sp,
-                color = com.example.ui.theme.LocalHiPalette.current.textSecondary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(18.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.LocalHiPalette.current.surface),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("HiOne preview", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = accent)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("Your library, player controls, folders, and settings will use this size.", fontSize = 14.sp, color = com.example.ui.theme.LocalHiPalette.current.textSecondary)
-                    Slider(
-                        value = textSizeSp.toFloat(),
-                        onValueChange = { onTextSizeChanged(it.roundToInt()) },
-                        valueRange = AppTextSize.sliderRange,
-                        steps = AppTextSize.SLIDER_STEPS,
-                        modifier = Modifier.fillMaxWidth().testTag("onboarding_text_size_slider")
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Small", fontSize = 11.sp, color = com.example.ui.theme.LocalHiPalette.current.textSecondary)
-                        Text(AppTextSize.label(textSizeSp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accent)
-                        Text("Large", fontSize = 11.sp, color = com.example.ui.theme.LocalHiPalette.current.textSecondary)
-                    }
-                }
-            }
-        }
-        OnboardingActions(
-            onHeightChanged = { footerHeight = it },
-            primaryLabel = "Enter HiOne", onPrimary = onComplete, accent = accent,
-            secondaryLabel = "Back", onSecondary = onBack, primaryTag = "onboarding_finish_button", step = 2,
-        )
     }
 }
 
@@ -363,6 +289,8 @@ private fun SplashLogoView(
 private fun WelcomeNoteView(
     selectedTheme: AppThemeMode,
     onThemeSelected: (AppThemeMode) -> Unit,
+    textSizeSp: Int,
+    onTextSizeChanged: (Int) -> Unit,
     playIntro: Boolean,
     onIntroFinished: () -> Unit,
     onContinue: () -> Unit,
@@ -395,6 +323,11 @@ private fun WelcomeNoteView(
                 fontSize = 14.sp, lineHeight = 20.sp, color = palette.textSecondary, textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 420.dp))
             Spacer(Modifier.height(20.dp))
+            BrightnessHighlight(Modifier.fillMaxWidth().widthIn(max = 720.dp).graphicsLayer {
+                val shown = ((intro.value - 0.35f) / 0.30f).coerceIn(0f, 1f)
+                alpha = shown; translationY = (1f - shown) * 16.dp.toPx()
+            })
+            Spacer(Modifier.height(10.dp))
             val features = listOf(
                 WelcomeFeatureItem(Icons.Default.Tv, "Videos & HDR", "Picture presets, and resume where you left off"),
                 WelcomeFeatureItem(Icons.Default.Headphones, "Music", "Background play, lyrics and equalizer"),
@@ -433,6 +366,26 @@ private fun WelcomeNoteView(
                 fontSize = 13.sp, color = palette.textSecondary)
             Spacer(Modifier.height(6.dp))
             com.example.ui.components.HorizontalThemeSelector(selectedTheme, onThemeSelected)
+            Spacer(Modifier.height(20.dp))
+            // Text size sits here rather than on its own page, so setup stays short.
+            Text("Text size", modifier = Modifier.align(Alignment.Start), fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp, color = palette.textPrimary)
+            Text("This page changes as you slide, so you can see the size.", modifier = Modifier.align(Alignment.Start),
+                fontSize = 13.sp, color = palette.textSecondary)
+            Spacer(Modifier.height(4.dp))
+            Slider(
+                value = textSizeSp.toFloat(),
+                onValueChange = { onTextSizeChanged(it.roundToInt()) },
+                valueRange = AppTextSize.sliderRange,
+                steps = AppTextSize.SLIDER_STEPS,
+                modifier = Modifier.fillMaxWidth().testTag("onboarding_text_size_slider")
+                    .semantics { contentDescription = "Text size, ${AppTextSize.label(textSizeSp)}" },
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Small", fontSize = 12.sp, color = palette.textSecondary)
+                Text(AppTextSize.label(textSizeSp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = palette.primary)
+                Text("Large", fontSize = 12.sp, color = palette.textSecondary)
+            }
             Spacer(Modifier.height(12.dp))
         }
         // Decoration never gates navigation: Continue and Skip remain usable while it animates.
@@ -464,6 +417,41 @@ private fun WelcomeNoteView(
             secondaryLabel = "Skip setup", onSecondary = onSkip, primaryTag = "welcome_continue_button",
             secondaryTag = "welcome_skip_button", step = 0,
         )
+    }
+}
+
+/** The new brightness boost gets its own card above the feature grid. */
+@Composable
+private fun BrightnessHighlight(modifier: Modifier = Modifier) {
+    val palette = com.example.ui.theme.LocalHiPalette.current
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(palette.primary.copy(alpha = 0.22f), palette.secondary.copy(alpha = 0.10f))))
+            .border(1.dp, palette.primary.copy(alpha = 0.35f), shape)
+            .semantics(mergeDescendants = true) {}
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(palette.primary.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.BrightnessHigh, contentDescription = null, tint = palette.primary, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Up to 200% brightness", fontWeight = FontWeight.Bold, color = palette.textPrimary, fontSize = 16.sp,
+                    modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                Text("NEW", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    color = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface),
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(palette.primary)
+                        .padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+            Text("Video too dark? In the player, swipe up on the left side past 100%, up to 200%, to brighten dark scenes.",
+                color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+        }
     }
 }
 
@@ -520,11 +508,39 @@ private fun PermissionsSetupView(
         list.toTypedArray()
     }
 
+    // Full storage access ("All files access", Android 11+) is a separate switch in Android
+    // Settings; it can't be granted from a dialog. Returning from Settings finishes setup either way.
+    val needsAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    val allFilesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        requesting = false
+        onComplete()
+    }
+    fun requestAllFilesThenFinish() {
+        if (!needsAllFiles || com.example.filemanager.StoragePermission.isGranted()) {
+            requesting = false
+            onComplete()
+            return
+        }
+        val pageForHiOne = com.example.filemanager.StoragePermission.buildRequestIntent(context)
+        try {
+            allFilesLauncher.launch(pageForHiOne)
+        } catch (_: android.content.ActivityNotFoundException) {
+            // Some phones only have the list of all apps.
+            try {
+                allFilesLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            } catch (error: Exception) {
+                requesting = false
+                permissionMessage = com.example.ui.feedback.UserFacingErrors.report("all_files_prompt", error,
+                    "Couldn't open storage settings. You can allow full storage access later from the Files tab.")
+            }
+        }
+    }
+
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
-        requesting = false
-        onComplete() // Declining permissions does not block entry; allow later from the library.
+        // Declining does not block entry; access can be allowed later from the library.
+        requestAllFilesThenFinish()
     }
 
     val accentColor = com.example.ui.theme.getPaletteForTheme(selectedTheme, androidx.compose.foundation.isSystemInDarkTheme()).primary
@@ -562,7 +578,7 @@ private fun PermissionsSetupView(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "Optional permissions",
+                text = "Allow access",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = com.example.ui.theme.LocalHiPalette.current.textPrimary,
@@ -572,7 +588,8 @@ private fun PermissionsSetupView(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Allow media access to scan your library and notifications for playback controls. You can choose Not now and grant access later.",
+                text = if (needsAllFiles) "For the best experience, allow full storage access so HiOne can find all your videos and music and work with your files. You can choose Not now and allow it later."
+                    else "Allow media access to scan your library and notifications for playback controls. You can choose Not now and allow it later.",
                 fontSize = 14.sp,
                 color = com.example.ui.theme.LocalHiPalette.current.textSecondary,
                 textAlign = TextAlign.Center,
@@ -581,10 +598,20 @@ private fun PermissionsSetupView(
 
             Spacer(modifier = Modifier.height(18.dp))
 
+            if (needsAllFiles) {
+                PermissionCard(
+                    icon = Icons.Default.Folder,
+                    title = "Full storage access",
+                    description = "Find every video and song, play downloads, open ZIP, RAR and 7z archives, and manage files. " +
+                        "Android opens a settings page: turn on \u201cAllow access to manage all files\u201d, then go back.",
+                    accentColor = accentColor
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             PermissionCard(
-                icon = Icons.Default.Folder,
-                title = "Storage & Media Access",
-                description = "Scan and playback 4K video files and audio from your device.",
+                icon = Icons.Default.Tv,
+                title = "Media access",
+                description = "Scan and play 4K video and audio from your device.",
                 accentColor = accentColor
             )
 
@@ -601,12 +628,12 @@ private fun PermissionsSetupView(
         }
         OnboardingActions(
             onHeightChanged = { footerHeight = it },
-            primaryLabel = if (requesting) "Opening permissions…" else "Allow permissions",
+            primaryLabel = if (requesting) "Opening permissions…" else "Allow access",
             onPrimary = {
                 val hasAll = permissionsToRequest.all {
                     androidx.core.content.ContextCompat.checkSelfPermission(context, it) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 }
-                if (hasAll) onComplete() else {
+                if (hasAll) { requesting = true; permissionMessage = null; requestAllFilesThenFinish() } else {
                     requesting = true
                     permissionMessage = null
                     try { launcher.launch(permissionsToRequest) }
@@ -703,11 +730,10 @@ private fun BoxScope.OnboardingActions(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         step?.let { current ->
-            // Three setup steps: welcome, permissions, text size.
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                contentDescription = "Step ${current + 1} of 3"
+                contentDescription = "Step ${current + 1} of $SETUP_STEPS"
             }, horizontalArrangement = Arrangement.Center) {
-                repeat(3) { i ->
+                repeat(SETUP_STEPS) { i ->
                     Box(Modifier.padding(horizontal = 4.dp).height(6.dp).width(if (i == current) 22.dp else 6.dp)
                         .clip(CircleShape).background(if (i == current) accent else
                             com.example.ui.theme.LocalHiPalette.current.textSecondary.copy(alpha = 0.35f)))
