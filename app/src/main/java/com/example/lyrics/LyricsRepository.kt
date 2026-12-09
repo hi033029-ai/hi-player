@@ -25,12 +25,14 @@ internal data class LyricsResult(val text: String? = null, val message: String =
 
 /** Real provider results only; no generated lyrics or first-result-without-matching fallback. */
 internal class LyricsRepository(context: Context) {
+    // Names a song from its sound when its tags and file name don't give a usable title.
+    private val recognizer = SongRecognizer(context.applicationContext, com.example.BuildConfig.ACOUSTID_CLIENT_KEY)
     // v2: earlier versions could keep a match of a different-length recording, whose timing never lined up.
     private val cache = File(context.cacheDir, "audio_lyrics_v2").also { File(context.cacheDir, "audio_lyrics_v1").deleteRecursively() }
     private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
     private val limit = 512 * 1024
 
-    suspend fun find(track: AudioItem): LyricsResult = withContext(Dispatchers.IO) {
+    suspend fun find(track: AudioItem, onStatus: (String) -> Unit = {}): LyricsResult = withContext(Dispatchers.IO) {
         val key = MessageDigest.getInstance("SHA-256").digest("${track.uri}|${track.sizeBytes}|${track.title}|${track.artist}|${track.durationMs}".toByteArray())
             .joinToString("") { "%02x".format(it) }
         val stored = File(cache, "$key.lrc")
@@ -43,9 +45,7 @@ internal class LyricsRepository(context: Context) {
             }
         }
         val query = LyricsQuery.from(track.title, track.artist)
-        if (query.title.isBlank()) return@withContext LyricsResult(message = "This file has no song title to search")
         var networkError = false
-        val candidates = mutableListOf<JSONObject>()
         suspend fun json(url: String): String? = try { request(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { networkError = true; null }
         fun synced(obj: JSONObject) = obj.optString("syncedLyrics").takeUnless { it == "null" }.orEmpty()
             .takeIf { LyricsText.parse(it).timed.isNotEmpty() }
@@ -66,12 +66,15 @@ internal class LyricsRepository(context: Context) {
             }
             return LyricsResult(text, "", false)
         }
+        /** Lyrics for one title/artist pair, best timed match first; null when none. */
+        suspend fun search(query: LyricsQuery): LyricsResult? {
+        val candidates = mutableListOf<JSONObject>()
         if (query.artist.isNotBlank()) {
             val url = "https://lrclib.net/api/get".toHttpUrl().newBuilder().addQueryParameter("track_name", query.title).addQueryParameter("artist_name", query.artist)
             if (track.durationMs > 0) url.addQueryParameter("duration", (track.durationMs / 1000).toString())
             val obj = json(url.build().toString())?.let { runCatching { JSONObject(it) }.getOrNull() }
             // The exact lookup matches the length within a couple of seconds; take it when timed.
-            if (obj != null && (obj.optBoolean("instrumental") || (synced(obj) != null && lengthGap(obj) <= 3.0))) result(obj)?.let { return@withContext it }
+            if (obj != null && (obj.optBoolean("instrumental") || (synced(obj) != null && lengthGap(obj) <= 3.0))) result(obj)?.let { return it }
             if (obj != null) candidates += obj
         }
         val searches = listOf("${query.artist} ${query.title}".trim(), query.title).distinct()
@@ -85,13 +88,45 @@ internal class LyricsRepository(context: Context) {
         // Timed lyrics from the recording closest in length first: a radio edit or a video
         // version with a longer intro puts every line out of step with the singing.
         val ranked = candidates.sortedWith(compareBy<JSONObject>({ if (synced(it) != null) 0 else 1 }, { lengthGap(it) }))
-        for (obj in ranked) result(obj)?.let { return@withContext it }
+        for (obj in ranked) result(obj)?.let { return it }
         if (query.artist.isNotBlank()) {
             val url = "https://api.lyrics.ovh/v1".toHttpUrl().newBuilder().addPathSegment(query.artist).addPathSegment(query.title).build()
             val text = json(url.toString())?.let { runCatching { JSONObject(it).optString("lyrics").takeUnless { it == "null" } }.getOrNull() }
-            if (!text.isNullOrBlank()) return@withContext result(JSONObject().put("plainLyrics", text))!!
+            if (!text.isNullOrBlank()) return result(JSONObject().put("plainLyrics", text))
         }
-        LyricsResult(message = if (networkError) "Could not load lyrics. Check your connection and retry." else "Lyrics not found for this track")
+        return null
+        }
+
+        if (query.title.isNotBlank()) search(query)?.let { return@withContext it }
+        // No usable name, or nothing found under it: recognise the song from its sound,
+        // then search again with the real title and artist. Local files only.
+        val local = track.uri.scheme == "content" || track.uri.scheme == "file"
+        var problem: SongRecognizer.Problem? = null
+        if (local && !networkError) {
+            if (!recognizer.available) problem = SongRecognizer.Problem.NOT_SET_UP
+            else {
+                onStatus("Recognising the song from its sound…")
+                val song = try { recognizer.identify(track.uri, track.durationMs) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: SongRecognizer.RecognitionException) { problem = e.problem; null }
+                    catch (_: Exception) { problem = SongRecognizer.Problem.UNREADABLE; null }
+                if (song != null) {
+                    onStatus("Recognised “${song.title}”. Searching lyrics…")
+                    val named = LyricsQuery.from(song.title, song.artist)
+                    if (named != query) search(named)?.let { return@withContext it }
+                    return@withContext LyricsResult(message = "Recognised “${song.title}”" +
+                        (song.artist.takeIf { it.isNotBlank() }?.let { " by $it" } ?: "") + ", but no lyrics were found for it")
+                }
+            }
+        }
+        LyricsResult(message = when {
+            networkError || problem == SongRecognizer.Problem.NETWORK -> "Could not load lyrics. Check your connection and retry."
+            query.title.isBlank() && problem == SongRecognizer.Problem.NOT_SET_UP ->
+                "This file has no song name, and song recognition isn't set up in this build"
+            query.title.isBlank() && problem == null -> "This file has no song name, and its sound didn't match a known song"
+            problem == SongRecognizer.Problem.SERVICE -> "Song recognition didn't respond properly. Try again later."
+            else -> "Lyrics not found for this track"
+        }, retryable = !(query.title.isBlank() && problem == SongRecognizer.Problem.NOT_SET_UP))
     }
 
     private suspend fun request(url: String): String? {

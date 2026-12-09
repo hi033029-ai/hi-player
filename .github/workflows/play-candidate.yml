@@ -23,6 +23,7 @@ jobs:
       STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
       KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
       KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+      HI_PLAYER_ACOUSTID_KEY: ${{ secrets.ACOUSTID_CLIENT_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

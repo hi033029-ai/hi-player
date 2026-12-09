@@ -171,7 +171,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _lyricsMessage.value = "Searching online lyrics…"
         lyricsFetchJob = viewModelScope.launch {
             try {
-                val result = lyricsRepository.find(track)
+                val result = lyricsRepository.find(track) { status ->
+                    // Progress for the slow step (song recognition); ignored once the song changes.
+                    if (generation == lyricsGeneration) _lyricsMessage.value = status
+                }
                 // A cancelled/slow old lookup must never replace the newly playing song.
                 if (generation != lyricsGeneration || _currentTrack.value?.uri != track.uri) return@launch
                 _lyricsText.value = result.text

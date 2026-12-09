@@ -20,6 +20,10 @@ val oneDriveClientId = providers.gradleProperty("HI_PLAYER_ONEDRIVE_CLIENT_ID")
   .orElse(providers.environmentVariable("HI_PLAYER_ONEDRIVE_CLIENT_ID")).orNull.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
 val dropboxAppKey = providers.gradleProperty("HI_PLAYER_DROPBOX_APP_KEY")
   .orElse(providers.environmentVariable("HI_PLAYER_DROPBOX_APP_KEY")).orNull.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+// AcoustID application key (acoustid.org/new-application) for naming songs by their sound.
+// Empty means song recognition shows as not set up; it is never invented.
+val acoustIdClientKey = providers.gradleProperty("HI_PLAYER_ACOUSTID_KEY")
+  .orElse(providers.environmentVariable("HI_PLAYER_ACOUSTID_KEY")).orNull.orEmpty().trim().filter { it.isLetterOrDigit() }
 val packagedAbis = providers.gradleProperty("HI_PLAYER_ABI_FILTERS").orNull
   ?.split(',')
   ?.map { it.trim() }
@@ -62,6 +66,7 @@ android {
     buildConfigField("boolean", "GOOGLE_DRIVE_ENABLED", googleDriveEnabled.toString())
     buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
     buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
+    buildConfigField("String", "ACOUSTID_CLIENT_KEY", "\"$acoustIdClientKey\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   installation {
