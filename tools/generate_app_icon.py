@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Generate the HiOne "Play folder" icon as SVG and Android vectors; no Gradle or APK tasks.
 
-Concept C picked by Khan: a folder with a play button cut out of it, deep teal
-on light cyan. One 108-unit master shape is reused for every surface.
+Concept C picked by Khan: a folder with a play button cut out of it, now a red
+folder on white. One 108-unit master shape is reused for every surface.
 """
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / 'app/src/main/res'
 
-BACKGROUND = '#8CE4F0'   # light cyan tile
-MARK = '#003E4D'         # deep teal folder
+BACKGROUND = '#FFFFFF'   # white tile
+MARK = '#E53935'         # red folder
 # Folder (x 22..86, y 30..82) with the play button as an even-odd hole.
 FOLDER = ('M22,38a8,8 0 0 1 8,-8h16l7,7h25a8,8 0 0 1 8,8v29a8,8 0 0 1 -8,8H30a8,8 0 0 1 -8,-8Z'
           'M48,49v20c0,1.6 1.7,2.5 3,1.7l15,-10c1.2,-0.8 1.2,-2.6 0,-3.4l-15,-10c-1.3,-0.8 -3,0.1 -3,1.7Z')

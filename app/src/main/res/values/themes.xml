@@ -7,7 +7,7 @@
     <style name="Theme.MyApplication.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/hi_startup_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenIconBackgroundColor">#8CE4F0</item>
+        <item name="windowSplashScreenIconBackgroundColor">#FFFFFF</item>
         <item name="postSplashScreenTheme">@style/Theme.MyApplication</item>
     </style>
     <style name="Theme.HiBrowser.Dark" parent="android:Theme.DeviceDefault.NoActionBar">

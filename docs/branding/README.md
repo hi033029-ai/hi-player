@@ -1,6 +1,6 @@
 # HiOne — Brand Mark
 
-"Play folder" (concept C picked by Khan): a folder with a play button cut out of it, deep teal `#003E4D` on light cyan `#8CE4F0`. It stands for the player and the file manager in one shape. This is an original drawing, not a trademark clearance.
+"Play folder" (concept C picked by Khan): a folder with a play button cut out of it, red `#E53935` on white `#FFFFFF`. It stands for the player and the file manager in one shape. This is an original drawing, not a trademark clearance.
 
 ## Master and generation
 
