@@ -89,6 +89,8 @@ internal object PlaybackBackendPolicy {
 
 @OptIn(UnstableApi::class)
 private const val SWIPE_SEEK_TOLERANCE_US = 3_000_000L
+/** Brightness gain HDR mode applies: the same as 200% on the brightness gesture. */
+private const val HDR_MODE_GAIN = 2f
 
 class HiPlayerEngine(
     private val context: Context,
@@ -398,7 +400,8 @@ class HiPlayerEngine(
         val current = _pictureGrade.value
         if (commit) applyVideoGrade()
         else if (current != null && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))) {
-            _pictureGrade.value = current.copy(boost = softwareGain)
+            val hdrModeOn = shouldApplyColorPreset(_hdrColorPreset.value, _hdrEnhanceActive.value)
+            _pictureGrade.value = current.copy(boost = if (hdrModeOn) maxOf(softwareGain, HDR_MODE_GAIN) else softwareGain)
         }
     }
 
@@ -448,7 +451,10 @@ class HiPlayerEngine(
         val boostable = softwareGain > 1f && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))
         val grade = when {
             picturePipelineFailed -> null
-            preset != null -> PictureGrade(preset, if (boostable) softwareGain else 1f)
+            // HDR mode starts the picture at 2x, the same as 200% brightness. (A preset only reaches
+            // here when the picture can stay HDR or the video is SDR.) The pipeline keeps black at
+            // black and compresses highlights instead of clipping them.
+            preset != null -> PictureGrade(preset, maxOf(if (boostable) softwareGain else 1f, HDR_MODE_GAIN))
             boostable -> PictureGrade(ColorPresets.NEUTRAL, softwareGain)
             else -> null
         }
