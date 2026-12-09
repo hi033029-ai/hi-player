@@ -37,8 +37,10 @@ fun GradedVideoSurface(
     onOutputHdr: (Boolean) -> Unit,
     onFailed: () -> Unit,
     onAttached: () -> Unit = {},
+    onFirstFrame: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val firstFrame by rememberUpdatedState(onFirstFrame)
     val attached by rememberUpdatedState(onAttached)
     val outputHdr by rememberUpdatedState(onOutputHdr)
     val failed by rememberUpdatedState(onFailed)
@@ -63,7 +65,8 @@ fun GradedVideoSurface(
                             outputHdr(hdr)
                             attached()
                         },
-                        onFailed = { failed() })
+                        onFailed = { failed() },
+                        onFirstFrame = { firstFrame() })
                 }
                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = renderer.redraw()
                 override fun surfaceDestroyed(holder: SurfaceHolder) {

@@ -698,6 +698,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         scheduleHudDismiss()
     }
 
+    /** Moves the video onto the picture pipeline mid-swipe, once brightness passes 100%. */
+    fun applyBrightnessBoostNow() {
+        engine.setSoftwareBrightnessGain((_playerBrightness.value ?: 1f).coerceAtLeast(1f), commit = true)
+    }
+
     fun onBrightnessGesture(delta: Float, windowBrightness: Float): Float {
         val current = _playerBrightness.value ?: windowBrightness.takeIf { it >= 0f } ?: (
             android.provider.Settings.System.getInt(

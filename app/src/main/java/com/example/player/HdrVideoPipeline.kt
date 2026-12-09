@@ -314,6 +314,8 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private var input: SurfaceTexture? = null
     private var inputSurface: Surface? = null
     private var hasFrame = false
+    /** Runs once, after the first decoded frame of this connection reaches the screen. */
+    private var firstFrame: (() -> Unit)? = null
     /** Dataspace of the latest decoded frame; 0 when unknown (before Android 13). */
     private var frameDataSpace = 0
     private val labels = StreamLabels()
@@ -343,12 +345,19 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
      * Connects to [output]. [onInput] receives the decoder's surface and whether the
      * picture leaves as HDR; [onFailed] runs when this phone can't run the renderer.
      */
-    fun start(output: Surface, wantHdr: Boolean, onInput: (Surface, Boolean) -> Unit, onFailed: () -> Unit) {
+    fun start(
+        output: Surface,
+        wantHdr: Boolean,
+        onInput: (Surface, Boolean) -> Unit,
+        onFailed: () -> Unit,
+        onFirstFrame: () -> Unit = {},
+    ) {
         val token = ++generation
         gl.post {
             try {
                 val decoderSurface = connect(output, wantHdr)
                 val hdr = outputPq
+                firstFrame = { main.post { if (token == generation && !quit) onFirstFrame() } }
                 main.post { if (token == generation && !quit) onInput(decoderSurface, hdr) }
             } catch (error: RuntimeException) {
                 Log.w(TAG, "Picture pipeline unavailable: " + error.javaClass.simpleName)
@@ -440,6 +449,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     }
 
     private fun disconnect() {
+        firstFrame = null
         inputSurface?.release(); inputSurface = null
         input?.setOnFrameAvailableListener(null)
         input?.release(); input = null
@@ -520,7 +530,9 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         GLES20.glEnableVertexAttribArray(program.texCoord)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         applyHdrMetadata(current)
-        EGL14.eglSwapBuffers(display, window)
+        if (EGL14.eglSwapBuffers(display, window)) {
+            firstFrame?.let { firstFrame = null; it() }
+        }
     }
 
     /**

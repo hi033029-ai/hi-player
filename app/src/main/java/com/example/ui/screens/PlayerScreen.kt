@@ -126,6 +126,7 @@ import androidx.compose.runtime.key
 import com.example.viewmodel.ActiveSheet
 import com.example.viewmodel.PlayerViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 
@@ -302,6 +303,12 @@ fun PlayerScreen(
     // A copy of the picture shown while brightness above 100% moves the video between surfaces.
     var handoverFrame by remember(currentVideo?.uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var handoverRect by remember(currentVideo?.uri) { mutableStateOf<android.graphics.Rect?>(null) }
+    // Counts first frames drawn by new picture-pipeline surfaces. A copy held over a move onto
+    // the pipeline stays until the pipeline has drawn, not for a guessed time: the decoder can
+    // take most of a second to deliver its first frame to the new surface.
+    var pipelineFirstFrames by remember { mutableStateOf(0) }
+    var handoverWaitsFrom by remember(currentVideo?.uri) { mutableStateOf<Int?>(null) }
+    var liveBoostTried by remember(currentVideo?.uri) { mutableStateOf(false) }
 
     var hdrWindow by remember(currentVideo?.uri) { mutableStateOf<Boolean?>(null) }
 
@@ -591,10 +598,32 @@ fun PlayerScreen(
         }
     }
 
+    // Swiping past 100% moves the video onto the picture pipeline as soon as it is crossed,
+    // with the current frame held on screen over the move, so the rest of the swipe brightens
+    // the picture live, as it does when HDR is on. Waiting for release left the picture
+    // unchanged while swiping and then showed the move as a black gap.
+    fun startLiveBrightnessBoost(act: android.app.Activity) {
+        val level = playerViewModel.brightnessLevel.value ?: return
+        if (level <= 1f) { liveBoostTried = false; return }
+        if (liveBoostTried || usingVlc || isHdrContent || playerViewModel.engine.pictureGrade.value != null ||
+            playerViewModel.engine.videoColor.value == null) return
+        liveBoostTried = true
+        val framesBefore = pipelineFirstFrames
+        com.example.ui.VideoFrameHandover.capture(act.window.decorView) { bitmap, rect ->
+            if (bitmap != null && rect != null) {
+                handoverWaitsFrom = framesBefore
+                handoverFrame = bitmap.asImageBitmap()
+                handoverRect = rect
+            }
+            playerViewModel.applyBrightnessBoostNow()
+        }
+    }
+
     fun configureGlSurface(surface: GlVideoSurface) {
         surface.onBrightnessDelta = { delta ->
             activity?.let { act ->
                 applyWindowBrightness(act.window, playerViewModel.onBrightnessGesture(delta, act.window.attributes.screenBrightness))
+                startLiveBrightnessBoost(act)
             }
         }
         surface.currentBrightnessLevel = {
@@ -616,6 +645,7 @@ fun PlayerScreen(
         surface.onBrightnessLevel = { level ->
             activity?.let { act ->
                 applyWindowBrightness(act.window, playerViewModel.onBrightnessGestureLevel(level))
+                startLiveBrightnessBoost(act)
             }
         }
         surface.onVolumeLevel = { level -> playerViewModel.onVolumeGestureLevel(level) }
@@ -831,7 +861,10 @@ fun PlayerScreen(
                     wantHdr = pipelineWantsHdr,
                     onOutputHdr = { pipelineOutputHdr = it; pipelineOutputKnown = true },
                     onAttached = { playerViewModel.engine.refreshPausedFrame() },
+                    onFirstFrame = { pipelineFirstFrames++ },
                     onFailed = {
+                        // Release a held copy at once: the direct surface takes over.
+                        pipelineFirstFrames++
                         playerViewModel.engine.onPicturePipelineFailed()
                         android.widget.Toast.makeText(context, "Picture modes aren't available on this phone",
                             android.widget.Toast.LENGTH_SHORT).show()
@@ -848,10 +881,22 @@ fun PlayerScreen(
             val rect = handoverRect
             val handoverAlpha = remember(frame) { androidx.compose.animation.core.Animatable(1f) }
             LaunchedEffect(frame) {
-                // The new surface needs a few frames to start (a paused one is redrawn at 250 ms).
-                delay(450)
+                val waitsFrom = handoverWaitsFrom
+                if (waitsFrom != null) {
+                    // Moving onto the picture pipeline: keep the copy until it has drawn.
+                    kotlinx.coroutines.withTimeoutOrNull(1_500) {
+                        androidx.compose.runtime.snapshotFlow { pipelineFirstFrames }.first { it != waitsFrom }
+                    }
+                    delay(50)
+                } else {
+                    // The new surface needs a few frames to start (a paused one is redrawn at 250 ms).
+                    delay(450)
+                }
                 handoverAlpha.animateTo(0f, tween(150))
-                if (handoverFrame === frame) handoverFrame = null
+                if (handoverFrame === frame) {
+                    handoverFrame = null
+                    handoverWaitsFrom = null
+                }
             }
             var origin by remember { mutableStateOf(Offset.Zero) }
             androidx.compose.foundation.Canvas(
@@ -923,6 +968,7 @@ fun PlayerScreen(
                 onBrightnessDelta = { delta ->
                     activity?.let { act ->
                         applyWindowBrightness(act.window, playerViewModel.onBrightnessGesture(delta, act.window.attributes.screenBrightness))
+                        startLiveBrightnessBoost(act)
                     }
                 },
                 onVolumeDelta = { delta -> playerViewModel.onVolumeGesture(delta) },
@@ -949,14 +995,19 @@ fun PlayerScreen(
                     // Crossing 100% moves the video onto (or off) the picture pipeline. Hold the
                     // current frame on screen while that happens instead of showing black.
                     val level = playerViewModel.playerBrightness.value ?: 1f
-                    val grade = pictureGrade
+                    // The engine's own value: the collected state can lag a swipe that already moved.
+                    val grade = playerViewModel.engine.pictureGrade.value
                     val act = activity
                     val switching = !usingVlc && !isHdrContent && act != null &&
                         ((grade == null && level > 1f) ||
                             (grade != null && grade.preset == com.example.player.ColorPresets.NEUTRAL && level <= 1f))
                     if (switching && act != null) {
+                        // The pipeline only shows once the video's colour is known.
+                        val ontoPipeline = grade == null && playerViewModel.engine.videoColor.value != null
+                        val framesBefore = pipelineFirstFrames
                         com.example.ui.VideoFrameHandover.capture(act.window.decorView) { bitmap, rect ->
                             if (bitmap != null && rect != null) {
+                                handoverWaitsFrom = if (ontoPipeline) framesBefore else null
                                 handoverFrame = bitmap.asImageBitmap()
                                 handoverRect = rect
                             }
