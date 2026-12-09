@@ -234,6 +234,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             muteSaveJob?.join()
             val settingsDeferred = async { preferencesRepo.settingsFlow.first() }
             val recordDeferred = async { videoDao.getVideoRecord(video.uri.toString()) }
+            // Movie.srt beside Movie.mkv loads by itself, as in other players.
+            val sidecarDeferred = async(kotlinx.coroutines.Dispatchers.IO) { com.example.player.SidecarSubtitles.find(getApplication(), video) }
             val settings = settingsDeferred.await()
             engine.applyConfiguration(
                 hwDecoding = settings.hardwareDecoding,
@@ -273,6 +275,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
             pendingAudioTrack = readFileAudioTrack(video.uri)?.let { video.uri.toString() to it }
             restoreFileAudioTrack(engine.availableAudioTracks.value)
+            if (settings.subtitlesEnabled) sidecarDeferred.await()?.let { subtitle ->
+                if (_currentVideo.value?.uri == video.uri) engine.loadExternalSubtitleFile(subtitle)
+            } else sidecarDeferred.cancel()
             engine.getPlayer().let { player ->
                 // The playback notification (and lock-screen controls) exist for
                 // background listening. Without that setting a video must not post

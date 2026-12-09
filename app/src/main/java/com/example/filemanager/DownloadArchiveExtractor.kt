@@ -24,15 +24,27 @@ import java.util.Locale
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 
-/** Which archives HiOne can open itself. ZIP everywhere; RAR (up to RAR4), 7z and TAR families on Android 8+. */
+/**
+ * Which archives HiOne can open itself: ZIP, RAR (RAR4 and RAR5), 7z and the TAR family,
+ * including split sets (name.part1.rar, name.rar + name.r00, name.7z.001).
+ */
 internal object ArchiveFormats {
     enum class Kind { ZIP, RAR, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, GZ, BZ2, XZ, OTHER }
 
+    private val numberedPart = Regex("\\.\\d{3}$")
+    private val oldRarPart = Regex("\\.r\\d{2}$")
+    private val newRarPart = Regex("\\.part\\d+\\.rar$")
+    private val spannedZipPart = Regex("\\.z\\d{2}$")
+
     fun kind(name: String, mime: String? = null): Kind? {
         val lower = name.lowercase(Locale.ROOT)
+        // name.7z.001: the kind of what was split.
+        if (numberedPart.containsMatchIn(lower)) {
+            return kind(lower.dropLast(4))?.takeIf { it != Kind.OTHER }
+        }
         return when {
             lower.endsWith(".zip") || (extension(lower).isEmpty() && mime == "application/zip") -> Kind.ZIP
-            lower.endsWith(".rar") || mime == "application/vnd.rar" || mime == "application/x-rar-compressed" -> Kind.RAR
+            lower.endsWith(".rar") || oldRarPart.containsMatchIn(lower) || mime == "application/vnd.rar" || mime == "application/x-rar-compressed" -> Kind.RAR
             lower.endsWith(".7z") || mime == "application/x-7z-compressed" -> Kind.SEVEN_Z
             lower.endsWith(".tar") -> Kind.TAR
             lower.endsWith(".tar.gz") || lower.endsWith(".tgz") -> Kind.TAR_GZ
@@ -41,6 +53,8 @@ internal object ArchiveFormats {
             lower.endsWith(".gz") -> Kind.GZ
             lower.endsWith(".bz2") -> Kind.BZ2
             lower.endsWith(".xz") -> Kind.XZ
+            // Spanned ZIP parts (.z01) can't be joined; reported, not guessed at.
+            spannedZipPart.containsMatchIn(lower) -> Kind.OTHER
             lower.endsWith(".zst") || lower.endsWith(".lz") || lower.endsWith(".lzma") || lower.endsWith(".cab") -> Kind.OTHER
             else -> null
         }
@@ -48,29 +62,50 @@ internal object ArchiveFormats {
 
     fun extension(name: String): String = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
     fun isArchive(name: String, mime: String? = null): Boolean = kind(name, mime) != null
-    /** RAR, 7z and TAR use libraries that need Android 8 or newer. */
-    fun canExtract(name: String, mime: String? = null): Boolean = when (kind(name, mime)) {
-        Kind.ZIP -> true
-        null, Kind.OTHER -> false
-        else -> Build.VERSION.SDK_INT >= 26
-    }
+    /** Every known kind except [Kind.OTHER], on every supported Android version. */
+    fun canExtract(name: String, mime: String? = null): Boolean = kind(name, mime).let { it != null && it != Kind.OTHER }
     /** Short user-facing type name, such as "RAR". */
     fun label(name: String): String = extension(name).uppercase(Locale.ROOT).ifBlank { "This" }
-    /** The archive's name without its archive extensions, for its folder. */
+    /** The archive's name without archive and part extensions, for its folder. */
     fun baseName(name: String): String {
-        val lower = name.lowercase(Locale.ROOT)
-        val double = listOf(".tar.gz", ".tar.bz2", ".tar.xz").firstOrNull { lower.endsWith(it) }
-        return if (double != null) name.dropLast(double.length) else name.substringBeforeLast('.')
+        var base = name
+        val lower = { base.lowercase(Locale.ROOT) }
+        if (numberedPart.containsMatchIn(lower())) base = base.dropLast(4)
+        newRarPart.find(lower())?.let { base = base.substring(0, it.range.first); return base }
+        if (oldRarPart.containsMatchIn(lower())) return base.dropLast(4)
+        val double = listOf(".tar.gz", ".tar.bz2", ".tar.xz").firstOrNull { lower().endsWith(it) }
+        return if (double != null) base.dropLast(double.length) else base.substringBeforeLast('.')
     }
 }
 
 internal data class ExtractedMedia(val uri: String, val name: String, val video: Boolean)
 
+/** Episode 2 before Episode 10. */
+internal val naturalNameOrder: Comparator<String> = Comparator { a, b ->
+    val chunk = Regex("\\d+|\\D+")
+    val left = chunk.findAll(a.lowercase(Locale.ROOT)).map { it.value }.toList()
+    val right = chunk.findAll(b.lowercase(Locale.ROOT)).map { it.value }.toList()
+    for (i in 0 until minOf(left.size, right.size)) {
+        val x = left[i]; val y = right[i]
+        val compared = if (x[0].isDigit() && y[0].isDigit()) {
+            val trimmedX = x.trimStart('0'); val trimmedY = y.trimStart('0')
+            if (trimmedX.length != trimmedY.length) trimmedX.length - trimmedY.length else trimmedX.compareTo(trimmedY)
+        } else x.compareTo(y)
+        if (compared != 0) return@Comparator compared
+    }
+    left.size - right.size
+}
+
 internal sealed interface ArchiveExtractResult {
     /** [folder] is a readable location such as "Download/Movies"; [folderPath] its full path. */
-    data class Done(val folder: String, val folderPath: String, val files: Int, val skipped: Int, val media: List<ExtractedMedia>) : ArchiveExtractResult
+    /** [archives] are the archive file and any other parts it was read from. */
+    data class Done(val folder: String, val folderPath: String, val files: Int, val skipped: Int, val media: List<ExtractedMedia>,
+                    val archives: List<String> = emptyList()) : ArchiveExtractResult
     data class Failed(val reason: Reason, val filesWritten: Int, val folder: String?, val folderPath: String? = null) : ArchiveExtractResult
-    enum class Reason { UNSUPPORTED, NEEDS_NEWER_ANDROID, RAR5, MULTIPART, PASSWORD, DAMAGED, TOO_BIG, NO_SPACE, STORAGE }
+    enum class Reason {
+        UNSUPPORTED, MULTIPART, MISSING_PART, NEEDS_PASSWORD, WRONG_PASSWORD, PASSWORD,
+        DAMAGED, TOO_BIG, NO_SPACE, STORAGE,
+    }
 }
 
 /**
@@ -126,61 +161,103 @@ internal object DownloadArchiveExtractor {
         }
     }
 
+    /**
+     * Extracts [source] (any part of a split set finds the others beside it). [password] is used
+     * for this call only and never stored; a locked archive without one fails with
+     * [ArchiveExtractResult.Reason.NEEDS_PASSWORD] so the caller can ask.
+     */
     suspend fun extract(
         context: Context,
         source: Uri,
         archiveName: String,
         mime: String? = null,
         destination: Destination? = null,
+        password: CharArray? = null,
         onProgress: (files: Int, current: String) -> Unit,
     ): ArchiveExtractResult = withContext(Dispatchers.IO) {
         val kind = ArchiveFormats.kind(archiveName, mime)
-        if (kind == null || kind == ArchiveFormats.Kind.OTHER) return@withContext failed(ArchiveExtractResult.Reason.UNSUPPORTED)
-        if (!ArchiveFormats.canExtract(archiveName, mime)) return@withContext failed(ArchiveExtractResult.Reason.NEEDS_NEWER_ANDROID)
+        if (kind == null || kind == ArchiveFormats.Kind.OTHER) {
+            val spanned = archiveName.lowercase(Locale.ROOT).let { it.matches(Regex(".*\\.z\\d{2}$")) }
+            return@withContext failed(if (spanned) ArchiveExtractResult.Reason.MULTIPART else ArchiveExtractResult.Reason.UNSUPPORTED)
+        }
         val app = context.applicationContext
+        val parts = try {
+            ArchiveParts.resolve(app, source, archiveName)
+        } catch (error: Throwable) {
+            return@withContext failed(reasonFor(error, password != null, splitName = true))
+        }
         val target = destination ?: downloadsDestination(app, archiveName)
         val sink = Sink(target, onProgress)
+        // Java readers need Android 8; libarchive covers older phones and RAR5.
+        val modern = Build.VERSION.SDK_INT >= 26
         try {
             when (kind) {
-                ArchiveFormats.Kind.ZIP -> open(app, source).use { input -> readZip(input, sink) }
-                ArchiveFormats.Kind.RAR -> RarReader.read(app, source, sink)
-                ArchiveFormats.Kind.SEVEN_Z -> SevenZReader.read(app, source, sink)
+                ArchiveFormats.Kind.ZIP ->
+                    if (password != null) LibArchiveReader.read(app, parts, password, sink)
+                    else joined(app, parts).use { input -> readZip(input, sink) }
+                ArchiveFormats.Kind.RAR ->
+                    if (modern) RarReader.read(app, parts, password, sink) else LibArchiveReader.read(app, parts, password, sink)
+                ArchiveFormats.Kind.SEVEN_Z ->
+                    if (modern) SevenZReader.read(app, parts, password, sink) else LibArchiveReader.read(app, parts, password, sink)
                 ArchiveFormats.Kind.TAR, ArchiveFormats.Kind.TAR_GZ, ArchiveFormats.Kind.TAR_BZ2, ArchiveFormats.Kind.TAR_XZ ->
-                    open(app, source).use { input -> TarReader.read(input, kind, sink) }
+                    if (modern) joined(app, parts).use { input -> TarReader.read(input, kind, sink) }
+                    else LibArchiveReader.read(app, parts, null, sink)
                 ArchiveFormats.Kind.GZ, ArchiveFormats.Kind.BZ2, ArchiveFormats.Kind.XZ ->
-                    open(app, source).use { input -> TarReader.single(input, kind, ArchiveFormats.baseName(archiveName), sink) }
+                    if (modern) joined(app, parts).use { input -> TarReader.single(input, kind, ArchiveFormats.baseName(archiveName), sink) }
+                    else LibArchiveReader.read(app, parts, null, sink, singleFileName = ArchiveFormats.baseName(archiveName))
                 ArchiveFormats.Kind.OTHER -> Unit
             }
             if (sink.written == 0 && sink.skipped == 0) sink.failed(ArchiveExtractResult.Reason.DAMAGED)
-            else ArchiveExtractResult.Done(target.label, target.path, sink.written, sink.skipped, sink.media.sortedBy { it.name.lowercase(Locale.ROOT) })
+            else ArchiveExtractResult.Done(target.label, target.path, sink.written, sink.skipped,
+                sink.media.sortedWith(compareBy(naturalNameOrder) { it.name }), parts.map(Uri::toString))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             // The cause of a library error can be our own cancellation.
             if (generateSequence(error) { it.cause }.any { it is CancellationException }) throw CancellationException("stopped")
-            sink.failed(reasonFor(error))
+            // A lone part of what looks like a split set most likely misses the rest.
+            sink.failed(reasonFor(error, password != null, splitName = parts.size == 1 && ArchiveParts.looksSplit(archiveName)))
         }
     }
 
     private fun failed(reason: ArchiveExtractResult.Reason) = ArchiveExtractResult.Failed(reason, 0, null)
 
-    private fun reasonFor(error: Throwable): ArchiveExtractResult.Reason {
+    private fun reasonFor(error: Throwable, passwordGiven: Boolean, splitName: Boolean = false): ArchiveExtractResult.Reason {
         // Matched by type, not class name: release builds rename classes.
         val chain = generateSequence(error) { it.cause }.toList()
         val messages = chain.joinToString(" ") { it.message.orEmpty() }
+        val damaged = chain.any {
+            it is com.github.junrar.exception.CrcErrorException || it is com.github.junrar.exception.CorruptHeaderException ||
+                it is com.github.junrar.exception.BadRarArchiveException
+        } || messages.contains("checksum", true) || messages.contains("crc", true)
         return when {
-            chain.any { it is com.github.junrar.exception.UnsupportedRarV5Exception } -> ArchiveExtractResult.Reason.RAR5
-            chain.any { it is com.github.junrar.exception.UnsupportedRarEncryptedException || it is org.apache.commons.compress.PasswordRequiredException } ||
-                (chain.any { it is ZipException } && messages.contains("encrypt", true)) -> ArchiveExtractResult.Reason.PASSWORD
+            chain.any { it is NeedsPassword || it is org.apache.commons.compress.PasswordRequiredException } -> ArchiveExtractResult.Reason.NEEDS_PASSWORD
+            chain.any { it is com.github.junrar.exception.UnsupportedRarEncryptedException || it is com.github.junrar.exception.InitDeciphererFailedException } ->
+                if (passwordGiven) ArchiveExtractResult.Reason.WRONG_PASSWORD else ArchiveExtractResult.Reason.NEEDS_PASSWORD
+            // libarchive's own wording (C strings, not renamed by R8).
+            messages.contains("passphrase", true) ->
+                if (passwordGiven) ArchiveExtractResult.Reason.WRONG_PASSWORD else ArchiveExtractResult.Reason.NEEDS_PASSWORD
+            messages.contains("encrypt", true) && (messages.contains("not supported", true) || messages.contains("unsupported", true)) ->
+                ArchiveExtractResult.Reason.PASSWORD
+            chain.any { it is ZipException } && messages.contains("encrypt", true) ->
+                if (passwordGiven) ArchiveExtractResult.Reason.WRONG_PASSWORD else ArchiveExtractResult.Reason.NEEDS_PASSWORD
             chain.any { it is org.apache.commons.compress.MemoryLimitException || it is OutOfMemoryError } -> ArchiveExtractResult.Reason.TOO_BIG
             messages.contains("ENOSPC") || messages.contains("No space", true) -> ArchiveExtractResult.Reason.NO_SPACE
-            chain.any { it is SecurityException || it is java.io.FileNotFoundException } -> ArchiveExtractResult.Reason.STORAGE
+            chain.any { it is ArchiveParts.MissingPart } -> ArchiveExtractResult.Reason.MISSING_PART
             chain.any { it is MultipartArchive } -> ArchiveExtractResult.Reason.MULTIPART
+            chain.any { it is UnsatisfiedLinkError } -> ArchiveExtractResult.Reason.UNSUPPORTED
+            chain.any { it is SecurityException || it is java.io.FileNotFoundException } -> ArchiveExtractResult.Reason.STORAGE
+            passwordGiven && damaged -> ArchiveExtractResult.Reason.WRONG_PASSWORD
+            splitName -> ArchiveExtractResult.Reason.MISSING_PART
+            passwordGiven -> ArchiveExtractResult.Reason.WRONG_PASSWORD
             else -> ArchiveExtractResult.Reason.DAMAGED
         }
     }
 
-    internal class MultipartArchive : IOException("part of a multi-part archive")
+    /** A locked archive and no password yet. */
+    internal class NeedsPassword : IOException("password needed")
+
+    internal class MultipartArchive : IOException("split in a way HiOne can't join")
 
     /** Counts what was written and turns entry names into safe folder paths. */
     internal class Sink(private val destination: Destination, private val onProgress: (Int, String) -> Unit) {
@@ -230,6 +307,16 @@ internal object DownloadArchiveExtractor {
     private fun open(context: Context, source: Uri): InputStream =
         context.contentResolver.openInputStream(source)?.buffered(BUFFER) ?: throw java.io.FileNotFoundException("source")
 
+    /** The parts of a split file read one after another, as the original file. */
+    private fun joined(context: Context, parts: List<Uri>): InputStream {
+        if (parts.size == 1) return open(context, parts.single())
+        val remaining = parts.iterator()
+        return java.io.SequenceInputStream(object : java.util.Enumeration<InputStream> {
+            override fun hasMoreElements() = remaining.hasNext()
+            override fun nextElement(): InputStream = open(context, remaining.next())
+        }).buffered(BUFFER)
+    }
+
     /** A seekable view of the file, for formats that jump around (RAR, 7z). */
     internal fun channel(context: Context, source: Uri): Pair<android.os.ParcelFileDescriptor, java.nio.channels.FileChannel> {
         val descriptor = context.contentResolver.openFileDescriptor(source, "r") ?: throw java.io.FileNotFoundException("source")
@@ -241,8 +328,17 @@ internal object DownloadArchiveExtractor {
         val names = runCatching { Charset.forName("IBM437") }.getOrDefault(Charsets.UTF_8)
         ZipInputStream(input, names).use { zip ->
             while (true) {
-                val entry = zip.nextEntry ?: break
-                if (!entry.isDirectory) sink.file(entry.name) { output -> copy(zip, output) }
+                val entry = try {
+                    zip.nextEntry ?: break
+                } catch (error: ZipException) {
+                    if (error.message.orEmpty().contains("encrypt", true)) throw NeedsPassword() else throw error
+                }
+                if (!entry.isDirectory) try {
+                    sink.file(entry.name) { output -> copy(zip, output) }
+                } catch (error: ZipException) {
+                    // Java's ZIP reader can't decrypt; ask for the password and use libarchive.
+                    if (error.message.orEmpty().contains("encrypt", true)) throw NeedsPassword() else throw error
+                }
                 zip.closeEntry()
             }
         }
@@ -332,11 +428,12 @@ internal object DownloadArchiveExtractor {
 
 /** Plain-language reason with a next step; no library or system wording reaches the screen. */
 internal fun ArchiveExtractResult.Reason.userMessage(): String = when (this) {
+    ArchiveExtractResult.Reason.MISSING_PART -> "A part of this split archive is missing. Download every part into the same folder, then try again."
+    ArchiveExtractResult.Reason.NEEDS_PASSWORD -> "This archive is locked with a password."
+    ArchiveExtractResult.Reason.WRONG_PASSWORD -> "That password didn't open it. Check it and try again. If it's right, the file may be damaged."
     ArchiveExtractResult.Reason.UNSUPPORTED -> "HiOne can extract ZIP, RAR, 7z and TAR files. Open this one with another app instead."
-    ArchiveExtractResult.Reason.NEEDS_NEWER_ANDROID -> "Extracting this type needs Android 8 or newer. ZIP files work on this phone."
-    ArchiveExtractResult.Reason.RAR5 -> "This is a newer RAR5 file, which HiOne can't open yet. Open it with another app instead."
-    ArchiveExtractResult.Reason.MULTIPART -> "This is one part of a split archive. HiOne can't join parts yet; open the first part with another app."
-    ArchiveExtractResult.Reason.PASSWORD -> "This archive is password-protected, which HiOne can't open yet."
+    ArchiveExtractResult.Reason.MULTIPART -> "This is a split ZIP (.z01, .z02…), which HiOne can't join yet. Open it with another app instead."
+    ArchiveExtractResult.Reason.PASSWORD -> "This archive uses a kind of encryption HiOne can't open yet. Open it with another app instead."
     ArchiveExtractResult.Reason.DAMAGED -> "The file looks incomplete or damaged. Try downloading it again."
     ArchiveExtractResult.Reason.TOO_BIG -> "This archive needs more memory than this phone can spare. Open it with another app instead."
     ArchiveExtractResult.Reason.NO_SPACE -> "Your phone ran out of storage. Free up some space, then try again."

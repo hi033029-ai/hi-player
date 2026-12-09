@@ -67,6 +67,8 @@ internal object BrowserDownloads {
     const val ACTION_RENAME = "com.example.download.RENAME"
     const val ACTION_CLEAR = "com.example.download.CLEAR"
     const val ACTION_SYNC = "com.example.download.SYNC"
+    /** MainActivity: play the finished download whose id is in the "id" extra. */
+    const val ACTION_PLAY_DOWNLOAD = "com.example.download.PLAY"
 
     fun restore(context: Context) { commands.launch { synchronized(lock) { restoreLocked(context.applicationContext) } } }
 
@@ -472,8 +474,9 @@ internal object BrowserDownloads {
             val cached = synchronized(lock) { find(id) }
             var completed = cached?.formatChecked == true && cached.totalBytes > 0 && part(context, id).length() == cached.totalBytes
             if (!completed) mirror = createDirectMirror(context, id)
-            for (attempt in 0..3) {
-                if (completed) break
+            var attempt = 0
+            var offlineDeadline = 0L
+            while (!completed) {
                 transfer.checkActive()
                 val entry = synchronized(lock) { find(id) } ?: return
                 try {
@@ -516,11 +519,22 @@ internal object BrowserDownloads {
                     break
                 } catch (e: IOException) {
                     transfer.checkActive()
-                    if (attempt == 3 || (e is DownloadHttpException && !e.retryable)) throw e
+                    if (e is DownloadHttpException && !e.retryable) throw e
+                    if (attempt == 3) {
+                        // The phone is offline: wait for a connection (up to 30 minutes in all), then
+                        // continue from the bytes already saved instead of failing.
+                        if (e is DownloadHttpException || isOnline(context)) throw e
+                        if (offlineDeadline == 0L) offlineDeadline = System.currentTimeMillis() + 30 * 60_000L
+                        if (!waitForNetwork(context, id, transfer, offlineDeadline)) throw e
+                        attempt = 0
+                        speedMeter.reset(part(context, id).length(), System.nanoTime())
+                        continue
+                    }
                     synchronized(lock) { find(id)?.let { replaceLocked(it.copy(speedBytesPerSecond = 0, retryCount = attempt + 1, error = "Connection interrupted — retrying ${attempt + 1}/3")) } }
                     // Short cancellable intervals make pause/cancel immediate during backoff.
                     repeat((1 shl attempt) * 10) { delay(100); transfer.checkActive() }
                     speedMeter.reset(part(context, id).length(), System.nanoTime())
+                    attempt++
                 }
             }
             if (completed) {
@@ -585,6 +599,27 @@ internal object BrowserDownloads {
             }
             cancelledUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
         }
+    }
+
+    /** True when Android reports a network with internet access. */
+    private fun isOnline(context: Context): Boolean = runCatching {
+        val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
+        capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
+
+    /** Waits, pausable and cancellable, until the phone is online again or [deadline] passes. */
+    private suspend fun waitForNetwork(context: Context, id: Long, transfer: HttpDownloadTransfer, deadline: Long): Boolean {
+        synchronized(lock) {
+            find(id)?.takeIf { it.status == BrowserDownloadStatus.RUNNING }?.let {
+                replaceLocked(it.copy(speedBytesPerSecond = 0, error = "Waiting for a connection · continues automatically"))
+            }
+        }
+        while (System.currentTimeMillis() < deadline) {
+            repeat(20) { delay(100); transfer.checkActive() }
+            if (isOnline(context)) return true
+        }
+        return false
     }
 
     private fun publish(context: Context, entry: BrowserDownload, transfer: HttpDownloadTransfer): Pair<Uri, String> {

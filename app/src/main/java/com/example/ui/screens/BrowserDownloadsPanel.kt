@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.downloads.*
+import kotlinx.coroutines.launch
 import com.example.filemanager.userMessage
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.hiContainerBorder
@@ -98,7 +99,7 @@ internal fun BrowserDownloadsPanel(
         }
     }
 
-    ArchiveExtractionDialogs(onPlayFile, onOpenFolder)
+    ArchiveExtractionDialogs(downloads, onPlayFile, onOpenFolder)
 
     rename?.let { download ->
         AlertDialog(
@@ -308,8 +309,9 @@ private fun DownloadRowActions(
         onDismissRequest = { unsupported = false },
         title = { Text("Can't extract this ${com.example.filemanager.ArchiveFormats.label(download.fileName)} file") },
         text = {
-            val reason = if (com.example.filemanager.ArchiveFormats.kind(download.fileName, download.mimeType) == com.example.filemanager.ArchiveFormats.Kind.OTHER)
-                com.example.filemanager.ArchiveExtractResult.Reason.UNSUPPORTED else com.example.filemanager.ArchiveExtractResult.Reason.NEEDS_NEWER_ANDROID
+            // Only .z01-style split ZIP and rarer types (CAB, zstd…) get here.
+            val reason = if (Regex(".*\\.z\\d{2}$", RegexOption.IGNORE_CASE).matches(download.fileName))
+                com.example.filemanager.ArchiveExtractResult.Reason.MULTIPART else com.example.filemanager.ArchiveExtractResult.Reason.UNSUPPORTED
             Text(reason.userMessage())
         },
         confirmButton = { TextButton(onClick = { unsupported = false; BrowserDownloads.open(context, download.id) }) { Text("Open with…", color = palette.primary) } },
@@ -495,10 +497,13 @@ private fun DownloadActionButton(
 
 /** Progress and results for archives extracted from this list. Stopping keeps what was written. */
 @Composable
-private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?, onOpenFolder: ((String) -> Unit)?) {
+private fun ArchiveExtractionDialogs(downloads: List<BrowserDownload>, onPlayFile: ((String) -> Unit)?, onOpenFolder: ((String) -> Unit)?) {
     val palette = LocalHiPalette.current
+    val context = LocalContext.current
     val states by DownloadExtractions.state.collectAsState()
     var hidden by remember { mutableStateOf(setOf<Long>()) }
+    var confirmDelete by remember { mutableStateOf<com.example.filemanager.ArchiveExtractResult.Done?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     val (id, state) = states.entries.firstOrNull { it.key !in hidden || it.value is DownloadExtractions.State.Finished }
         ?.toPair() ?: return
     val muted = if (palette.isDark) palette.textSecondary else palette.textPrimary.copy(alpha = .68f)
@@ -519,7 +524,8 @@ private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?, onOpenFold
         is DownloadExtractions.State.Finished -> {
             val close = { DownloadExtractions.dismiss(id); hidden = hidden - id }
             when (val result = state.result) {
-                is com.example.filemanager.ArchiveExtractResult.Done -> AlertDialog(
+                is com.example.filemanager.ArchiveExtractResult.Done -> {
+                AlertDialog(
                     onDismissRequest = close,
                     title = { Text("Extracted ${result.files} ${if (result.files == 1) "file" else "files"}") },
                     text = {
@@ -537,7 +543,11 @@ private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?, onOpenFold
                                     Row(
                                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .clickable(onClickLabel = "Play ${item.name}") { close(); onPlayFile(item.uri) }
+                                            .clickable(onClickLabel = "Play ${item.name}") {
+                                                // Next/previous in the player go through the rest of this archive.
+                                                LocalPlayQueue.offer(result.media.filter { it.video == item.video }.map { it.uri to it.name })
+                                                close(); onPlayFile(item.uri)
+                                            }
                                             .padding(horizontal = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -550,12 +560,38 @@ private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?, onOpenFold
                             } else if (result.media.isEmpty()) {
                                 Text("There were no videos or songs in it.", color = muted, fontSize = 13.sp)
                             }
+                            if (result.archives.isNotEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                TextButton(onClick = { confirmDelete = result }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (result.archives.size > 1) "Delete the ${result.archives.size} archive parts…" else "Delete the archive…", color = palette.textPrimary)
+                                }
+                            }
                         }
                     },
                     confirmButton = { TextButton(onClick = close) { Text("Done", color = palette.primary) } },
                     dismissButton = openFolderButton(result.folderPath, onOpenFolder, close),
                 )
-                is com.example.filemanager.ArchiveExtractResult.Failed -> AlertDialog(
+                // Drawn after the result, so it opens on top of it.
+                ArchiveDeleteConfirmation(confirmDelete?.takeIf { it === result }, state.name, deleting, { deleting = it },
+                    onCancel = { confirmDelete = null }, onDeleted = { confirmDelete = null; close() })
+                }
+                is com.example.filemanager.ArchiveExtractResult.Failed -> if (
+                    result.reason == com.example.filemanager.ArchiveExtractResult.Reason.NEEDS_PASSWORD ||
+                    result.reason == com.example.filemanager.ArchiveExtractResult.Reason.WRONG_PASSWORD
+                ) {
+                    val download = downloads.firstOrNull { it.id == id }
+                    com.example.ui.components.ArchivePasswordDialog(
+                        archiveName = state.name,
+                        wrongPassword = result.reason == com.example.filemanager.ArchiveExtractResult.Reason.WRONG_PASSWORD,
+                        onExtract = { password ->
+                            close()
+                            if (download != null) DownloadExtractions.start(context, download, password) else password.fill('\u0000')
+                        },
+                        onDismiss = close,
+                    )
+                } else AlertDialog(
                     onDismissRequest = close,
                     title = { Text("Couldn't extract ${state.name}") },
                     text = {
@@ -570,6 +606,39 @@ private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?, onOpenFold
             }
         }
     }
+}
+
+/** Confirms and deletes the archive of a finished extraction. */
+@Composable
+private fun ArchiveDeleteConfirmation(
+    target: com.example.filemanager.ArchiveExtractResult.Done?,
+    name: String,
+    busy: Boolean,
+    onBusy: (Boolean) -> Unit,
+    onCancel: () -> Unit,
+    onDeleted: () -> Unit,
+) {
+    target ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    com.example.ui.components.DeleteArchiveDialog(
+        archiveName = name, parts = target.archives.size, folder = target.folder, busy = busy,
+        onDelete = {
+            if (busy) return@DeleteArchiveDialog
+            onBusy(true)
+            scope.launch {
+                val deleted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ArchiveCleanup.delete(context, target.archives) }
+                onBusy(false)
+                if (deleted > 0) onDeleted() else onCancel()
+                android.widget.Toast.makeText(context, when {
+                    deleted == target.archives.size -> if (deleted > 1) "Archive parts deleted." else "Archive deleted."
+                    deleted == 0 -> "Couldn't delete the archive. Try again from your file manager."
+                    else -> "Deleted $deleted of ${target.archives.size} parts. Delete the rest from your file manager."
+                }, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        onDismiss = onCancel,
+    )
 }
 
 /** "Open folder" for the extraction dialogs, when a folder exists and HiOne can show it. */

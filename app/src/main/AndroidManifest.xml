@@ -130,6 +130,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Keeps archive extraction running when HiOne is closed; Stop is in its notification. -->
+        <service
+            android:name=".downloads.ExtractionService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- MediaSession Foreground Service for Background Playback -->
         <service
             android:name=".player.HiMediaSessionService"

@@ -647,6 +647,7 @@ fun ArchiveInspectorBottomSheet(
     onDismiss: () -> Unit,
     onExtractHere: () -> Unit,
     onChooseDestination: () -> Unit,
+    onStopExtraction: () -> Unit = {},
 ) {
     val palette = com.example.ui.theme.LocalHiPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -751,6 +752,10 @@ fun ArchiveInspectorBottomSheet(
                         modifier = barModifier,
                         color = palette.primary
                     ) else LinearProgressIndicator(modifier = barModifier, color = palette.primary)
+                    // Files already written stay; the button says what it does.
+                    TextButton(onClick = onStopExtraction, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
+                        Text("Stop", color = palette.textSecondary)
+                    }
                 }
             } else {
                 Row(
@@ -1070,4 +1075,45 @@ internal fun FileFolderHeader(
             }
         }
     }
+}
+
+/** The result of a file manager extraction: open the folder, or delete the archive after confirming. */
+@Composable
+fun ExtractionFinishedDialog(
+    finished: FileManagerViewModel.ExtractionFinished,
+    deleting: Boolean,
+    onOpenFolder: () -> Unit,
+    onDeleteArchive: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = com.example.ui.theme.LocalHiPalette.current
+    var confirmDelete by remember { mutableStateOf(false) }
+    com.example.ui.theme.AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Extracted ${finished.files} ${if (finished.files == 1) "file" else "files"}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Saved in “${finished.folder.name}”.", color = palette.textPrimary)
+                if (finished.skipped > 0) Text(
+                    "${finished.skipped} ${if (finished.skipped == 1) "item was" else "items were"} skipped because they couldn't be saved safely.",
+                    color = palette.textSecondary, fontSize = 13.sp,
+                )
+                if (finished.archives.isNotEmpty()) TextButton(onClick = { confirmDelete = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (finished.archives.size > 1) "Delete the ${finished.archives.size} archive parts…" else "Delete the archive…", color = palette.textPrimary)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onOpenFolder) { Text("Open folder", color = palette.primary) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Done", color = palette.textSecondary) } },
+        containerColor = palette.surfaceElevated,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+    )
+    if (confirmDelete) com.example.ui.components.DeleteArchiveDialog(
+        archiveName = finished.archiveName, parts = finished.archives.size, folder = "“${finished.folder.name}”", busy = deleting,
+        onDelete = onDeleteArchive,
+        onDismiss = { confirmDelete = false },
+    )
 }

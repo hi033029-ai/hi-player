@@ -180,6 +180,9 @@ fun FileManagerScreen(
     val selectedArchive by fileManagerViewModel.selectedArchive.collectAsStateWithLifecycle()
     val activeArchiveEntries by fileManagerViewModel.activeArchiveEntries.collectAsStateWithLifecycle()
     val extractingProgress by fileManagerViewModel.extractingProgress.collectAsStateWithLifecycle()
+    val archivePasswordRequest by fileManagerViewModel.archivePassword.collectAsStateWithLifecycle()
+    val extractionFinished by fileManagerViewModel.extractionFinished.collectAsStateWithLifecycle()
+    val deletingArchive by fileManagerViewModel.deletingArchive.collectAsStateWithLifecycle()
     val selectedDocPreview by fileManagerViewModel.selectedDocumentText.collectAsStateWithLifecycle()
     val archiveAwaitingDestination by fileManagerViewModel.archiveAwaitingDestination.collectAsStateWithLifecycle()
     val extractionDestinationDirectory by fileManagerViewModel.extractionDestinationDirectory.collectAsStateWithLifecycle()
@@ -701,7 +704,27 @@ fun FileManagerScreen(
             extractingProgress = extractingProgress,
             onDismiss = { fileManagerViewModel.dismissArchiveViewer() },
             onExtractHere = { fileManagerViewModel.extractArchive(selectedArchive!!, context) },
-            onChooseDestination = { fileManagerViewModel.beginExtractTo(selectedArchive!!) }
+            onChooseDestination = { fileManagerViewModel.beginExtractTo(selectedArchive!!) },
+            onStopExtraction = { fileManagerViewModel.stopExtraction() },
+        )
+    }
+
+    archivePasswordRequest?.let { request ->
+        com.example.ui.components.ArchivePasswordDialog(
+            archiveName = request.item.name,
+            wrongPassword = request.wrong,
+            onExtract = { password -> fileManagerViewModel.submitArchivePassword(context, password) },
+            onDismiss = { fileManagerViewModel.cancelArchivePassword() },
+        )
+    }
+
+    extractionFinished?.let { finished ->
+        ExtractionFinishedDialog(
+            finished = finished,
+            deleting = deletingArchive,
+            onOpenFolder = { fileManagerViewModel.openExtractedFolder() },
+            onDeleteArchive = { fileManagerViewModel.deleteExtractedArchive(context) },
+            onDismiss = { fileManagerViewModel.dismissExtractionFinished() },
         )
     }
 

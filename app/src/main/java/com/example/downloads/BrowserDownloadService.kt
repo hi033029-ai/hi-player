@@ -115,9 +115,12 @@ class BrowserDownloadService : Service() {
                                 complete == 1 && completedNames.isNotBlank() -> com.example.notifications.NotificationCards.Card(completedNames, "Download complete", 100, com.example.notifications.NotificationCards.State.DONE)
                                 else -> com.example.notifications.NotificationCards.Card("$complete files downloaded", "Downloads complete", 100, com.example.notifications.NotificationCards.State.DONE)
                             }
+                            // One finished video or song can be played straight from the notification.
+                            val playable = if (paused == 0 && failed == 0 && complete == 1) items.lastOrNull { it.status == BrowserDownloadStatus.COMPLETED }
+                                ?.takeIf { it.savedUri != null && (it.isVideo || DownloadFileResolver.isAudioFile(it.fileName, it.mimeType)) } else null
                             // Posted after the service leaves the foreground: system background.
                             val note = notification(text, false, resume = paused > 0, controlId = pausedEntries.singleOrNull()?.id,
-                                retryId = retryable?.id, retryLabel = retryLabel, card = card, colorized = false).build()
+                                retryId = retryable?.id, retryLabel = retryLabel, card = card, colorized = false, playId = playable?.id).build()
                             idleStop = true
                             releaseCpu()
                             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -178,7 +181,8 @@ class BrowserDownloadService : Service() {
 
     private fun notification(text: String, ongoing: Boolean, resume: Boolean = false, controlId: Long? = null, retryId: Long? = null,
                              retryLabel: String = "Retry",
-                             card: com.example.notifications.NotificationCards.Card? = null, colorized: Boolean = true): NotificationCompat.Builder {
+                             card: com.example.notifications.NotificationCards.Card? = null, colorized: Boolean = true,
+                             playId: Long? = null): NotificationCompat.Builder {
         val launch = Intent(this, MainActivity::class.java).setAction("com.example.OPEN_BROWSER_DOWNLOADS").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val content = PendingIntent.getActivity(this, 701, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, CHANNEL)
@@ -224,6 +228,13 @@ class BrowserDownloadService : Service() {
             }
             builder.addAction(android.R.drawable.ic_menu_rotate, retryLabel, retry)
         }
+        if (playId != null) {
+            // Opens HiOne's player; MainActivity looks the id up in its own downloads list.
+            val playIntent = Intent(this, MainActivity::class.java).setAction(BrowserDownloads.ACTION_PLAY_DOWNLOAD)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("id", playId)
+            val play = PendingIntent.getActivity(this, 705, playIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(android.R.drawable.ic_media_play, "Play", play)
+        }
         if (ongoing && controlId != null) {
             val cancelIntent = Intent(this, BrowserDownloadService::class.java)
                 .setAction(BrowserDownloads.ACTION_CANCEL)
@@ -258,6 +269,10 @@ class BrowserDownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        /** Removes the "download complete" notification once its Play was used. */
+        internal fun dismissCompletion(context: android.content.Context) {
+            runCatching { context.getSystemService(NotificationManager::class.java).cancel(COMPLETION_NOTIFICATION_ID) }
+        }
         private const val CHANNEL = "hi_browser_native_downloads"
         private const val NOTIFICATION_ID = 4601
         private const val COMPLETION_NOTIFICATION_ID = 4602

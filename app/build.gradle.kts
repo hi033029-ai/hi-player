@@ -168,10 +168,13 @@ dependencies {
   implementation("com.google.android.play:asset-delivery:2.3.0")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
   implementation("org.videolan.android:libvlc-all:3.7.7")
-  // In-app archive extraction: RAR up to RAR4 (junrar), 7z and TAR families (Commons Compress, xz).
+  // In-app archive extraction: RAR4 with passwords and parts (junrar), 7z and TAR families
+  // (Commons Compress, xz), and libarchive for RAR5, password ZIP and Android 7.
   implementation("com.github.junrar:junrar:7.6.1")
   implementation("org.apache.commons:commons-compress:1.28.0")
   implementation("org.tukaani:xz:1.10")
+  // 1.1.7 needs compileSdk 37; 1.1.6 is the newest that builds against 36.
+  implementation("me.zhanghai.android.libarchive:library:1.1.6")
   implementation(files("libs/media3-ffmpeg-decoder-debug.aar"))
   implementation(files("libs/media3-av1-decoder-release.aar"))
   implementation(platform(libs.androidx.compose.bom))

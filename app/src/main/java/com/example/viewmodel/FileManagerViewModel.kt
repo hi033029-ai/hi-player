@@ -35,6 +35,7 @@ import com.example.filemanager.ArchiveFormats
 import com.example.filemanager.DeviceMediaTrash
 import com.example.filemanager.DownloadArchiveExtractor
 import com.example.filemanager.userMessage
+import com.example.downloads.ExtractionJobs
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1075,7 +1076,7 @@ class FileManagerViewModel internal constructor(application: Application, val ro
     fun dismissArchiveViewer() {
         _selectedArchive.value = null
         _activeArchiveEntries.value = null
-        _extractingProgress.value = null
+        // An extraction keeps running (and keeps its progress) after the sheet closes.
     }
 
     fun beginExtractTo(item: FileItem) {
@@ -1141,20 +1142,27 @@ class FileManagerViewModel internal constructor(application: Application, val ro
     }
 
     private fun extractArchiveInternal(item: FileItem, context: Context, targetDir: File) {
+        val app = context.applicationContext
         // Say plainly when a type can't be extracted instead of making an empty folder and calling it done.
         val lowerName = item.name.lowercase(Locale.ROOT)
         val isZip = lowerName.endsWith(".zip") || lowerName.endsWith(".apk")
         if (!isZip && !ArchiveFormats.canExtract(item.name)) {
-            val known = ArchiveFormats.kind(item.name).let { it != null && it != ArchiveFormats.Kind.OTHER }
-            val reason = if (known) ArchiveExtractResult.Reason.NEEDS_NEWER_ANDROID else ArchiveExtractResult.Reason.UNSUPPORTED
-            Toast.makeText(context, reason.userMessage(), Toast.LENGTH_LONG).show()
+            val spanned = Regex(".*\\.z\\d{2}$").matches(lowerName)
+            Toast.makeText(app, (if (spanned) ArchiveExtractResult.Reason.MULTIPART else ArchiveExtractResult.Reason.UNSUPPORTED).userMessage(), Toast.LENGTH_LONG).show()
+            return
+        }
+        if (_extractingProgress.value != null) {
+            Toast.makeText(app, "Another archive is being extracted. Try again when it's done.", Toast.LENGTH_SHORT).show()
             return
         }
         if (!isZip) {
-            extractWithLibraries(item, context, targetDir)
+            extractWithLibraries(item, app, targetDir, password = null)
             return
         }
-        viewModelScope.launch {
+        // Shown at once, before the archive is read.
+        _extractingProgress.value = ExtractionProgress(total = 0, completed = 0, currentItemName = item.name)
+        // Runs in the app process with a notification, so it continues if HiOne is closed.
+        val started = ExtractionJobs.launch(app, "files-${item.path}", item.name) {
             val totalFiles = withContext(Dispatchers.IO) { countArchiveFiles(item.file) }
             _extractingProgress.value = ExtractionProgress(
                 total = totalFiles,
@@ -1162,16 +1170,15 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                 currentItemName = item.name
             )
             var failure: String? = null
-            var folderName = item.name.substringBeforeLast(".")
+            var needsPassword = false
+            var destination: File? = null
             var written = 0
-            val success = withContext(Dispatchers.IO) {
-                try {
-                    val baseName = item.name.substringBeforeLast(".")
-                    val destDir = uniqueExtractionDirectory(targetDir, baseName)
-                    folderName = destDir.name
-                    if (!destDir.exists()) destDir.mkdirs()
-
-                    if (item.name.lowercase(Locale.ROOT).endsWith(".zip") || item.name.lowercase(Locale.ROOT).endsWith(".apk")) {
+            val success = try {
+                withContext(Dispatchers.IO) {
+                    try {
+                        val destDir = uniqueExtractionDirectory(targetDir, item.name.substringBeforeLast("."))
+                        destination = destDir
+                        if (!destDir.exists()) destDir.mkdirs()
                         val buffer = ByteArray(8192)
                         var completed = 0
                         val destinationRoot = destDir.canonicalFile
@@ -1180,6 +1187,7 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                         ZipInputStream(BufferedInputStream(FileInputStream(item.file)), names).use { zis ->
                             var entry: ZipEntry? = zis.nextEntry
                             while (entry != null) {
+                                currentCoroutineContext().ensureActive()
                                 val outFile = File(destDir, entry.name)
                                 val canonicalOutput = outFile.canonicalFile
                                 if (!canonicalOutput.path.startsWith(destinationRoot.path + File.separator)) {
@@ -1198,12 +1206,14 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                                         BufferedOutputStream(fos).use { bos ->
                                             var len: Int
                                             while (zis.read(buffer).also { len = it } > 0) {
+                                                currentCoroutineContext().ensureActive()
                                                 bos.write(buffer, 0, len)
                                             }
                                         }
                                     }
                                     completed++
                                     written = completed
+                                    ExtractionJobs.progress("files-${item.path}", completed)
                                     _extractingProgress.value = ExtractionProgress(
                                         total = totalFiles,
                                         completed = completed,
@@ -1215,71 +1225,182 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                             }
                         }
                         true
-                    } else {
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Only the kind of problem is kept; no names or paths are logged.
+                        failure = when {
+                            e is java.util.zip.ZipException && e.message.orEmpty().contains("encrypt", true) -> {
+                                // Java's ZIP reader can't decrypt: ask for the password and use libarchive.
+                                needsPassword = true
+                                null
+                            }
+                            e.message.orEmpty().contains("ENOSPC") || e.message.orEmpty().contains("No space", true) ->
+                                "Your phone ran out of storage. Free up some space, then try again."
+                            e is SecurityException && e.message == "Archive entry escapes destination" ->
+                                "This ZIP tried to save files outside its folder, so HiOne stopped."
+                            e is SecurityException || e is java.io.FileNotFoundException ->
+                                "HiOne couldn't save here. Check storage access, then try again."
+                            else -> "The file looks incomplete or damaged. Try downloading it again."
+                        }
                         false
                     }
-                } catch (e: Exception) {
-                    // Only the kind of problem is kept; no names or paths are logged.
-                    failure = when {
-                        e is java.util.zip.ZipException && e.message.orEmpty().contains("encrypt", true) ->
-                            "This ZIP is password-protected, which HiOne can't open yet."
-                        e.message.orEmpty().contains("ENOSPC") || e.message.orEmpty().contains("No space", true) ->
-                            "Your phone ran out of storage. Free up some space, then try again."
-                        e is SecurityException && e.message == "Archive entry escapes destination" ->
-                            "This ZIP tried to save files outside its folder, so HiOne stopped."
-                        e is SecurityException || e is java.io.FileNotFoundException ->
-                            "HiOne couldn't save here. Check storage access, then try again."
-                        else -> "The file looks incomplete or damaged. Try downloading it again."
-                    }
-                    false
                 }
+            } catch (cancelled: CancellationException) {
+                _extractingProgress.value = null
+                if (written > 0) Toast.makeText(app, "Extraction stopped. $written ${if (written == 1) "file" else "files"} already extracted stay in “${destination?.name}”.", Toast.LENGTH_LONG).show()
+                else destination?.let(::removeEmptyFolders)
+                refreshCurrentDirectory(silent = true)
+                throw cancelled
             }
 
             _extractingProgress.value = null
+            val folder = destination
+            if (!success && written == 0 && folder != null) withContext(Dispatchers.IO) { removeEmptyFolders(folder) }
             refreshCurrentDirectory(silent = true)
-            if (success) {
-                Toast.makeText(context, "Extracted to “$folderName”", Toast.LENGTH_SHORT).show()
-            } else {
-                val kept = if (written > 0) " $written ${if (written == 1) "file was" else "files were"} already extracted to “$folderName”." else ""
-                Toast.makeText(context, "Couldn't extract. ${failure.orEmpty()}$kept", Toast.LENGTH_LONG).show()
+            when {
+                success && folder != null -> {
+                    _extractionFinished.value = ExtractionFinished(item.name, folder, written, 0, listOf(Uri.fromFile(item.file).toString()))
+                    ExtractionJobs.notifyFinished(app, "files-${item.path}", "Extracted $written ${if (written == 1) "file" else "files"}",
+                        "${item.name} · saved in “${folder.name}”", openDownloads = false)
+                }
+                needsPassword && written == 0 -> _archivePassword.value = ArchivePasswordRequest(item, targetDir, wrong = false)
+                else -> {
+                    val kept = if (written > 0) " $written ${if (written == 1) "file was" else "files were"} already extracted to “${folder?.name}”." else ""
+                    val message = "Couldn't extract. ${failure ?: ArchiveExtractResult.Reason.NEEDS_PASSWORD.userMessage()}$kept"
+                    Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+                    ExtractionJobs.notifyFinished(app, "files-${item.path}", "Couldn't extract ${item.name}", message, openDownloads = false)
+                }
             }
         }
+        if (!started) _extractingProgress.value = null
     }
 
-    /** RAR, 7z and TAR: the file count isn't known up front, so progress shows files done only. */
-    private fun extractWithLibraries(item: FileItem, context: Context, targetDir: File) {
-        if (_extractingProgress.value != null) return
+    /**
+     * RAR, 7z, TAR, split sets and locked ZIPs. The file count isn't known up front, so progress
+     * shows files done only. [password] is used for this run only and wiped afterwards.
+     */
+    private fun extractWithLibraries(item: FileItem, context: Context, targetDir: File, password: CharArray?) {
+        val app = context.applicationContext
+        if (_extractingProgress.value != null) {
+            password?.fill('\u0000')
+            Toast.makeText(app, "Another archive is being extracted. Try again when it's done.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val key = "files-${item.path}"
         _extractingProgress.value = ExtractionProgress(total = 0, completed = 0, currentItemName = item.name)
-        viewModelScope.launch {
-            val destDir = withContext(Dispatchers.IO) {
-                uniqueExtractionDirectory(targetDir, ArchiveFormats.baseName(item.name)).takeIf { it.mkdirs() }
-            }
-            val result = if (destDir == null) {
-                ArchiveExtractResult.Failed(ArchiveExtractResult.Reason.STORAGE, 0, null)
-            } else {
-                DownloadArchiveExtractor.extract(
-                    context, Uri.fromFile(item.file), item.name,
-                    destination = DownloadArchiveExtractor.folderDestination(context, destDir),
-                ) { files, current ->
-                    _extractingProgress.value = ExtractionProgress(total = 0, completed = files, currentItemName = current)
+        val started = ExtractionJobs.launch(app, key, item.name) {
+            var destDir: File? = null
+            try {
+                destDir = withContext(Dispatchers.IO) {
+                    uniqueExtractionDirectory(targetDir, ArchiveFormats.baseName(item.name)).takeIf { it.mkdirs() }
                 }
-            }
-            _extractingProgress.value = null
-            when (result) {
-                is ArchiveExtractResult.Done -> {
-                    val skipped = if (result.skipped > 0) " ${result.skipped} unsafe or unreadable ${if (result.skipped == 1) "item was" else "items were"} skipped." else ""
-                    Toast.makeText(context, "Extracted to “${destDir?.name}”.$skipped", Toast.LENGTH_SHORT).show()
-                }
-                is ArchiveExtractResult.Failed -> {
-                    // Don't leave an empty folder behind for a failure.
-                    if (result.filesWritten == 0 && destDir != null) {
-                        withContext(Dispatchers.IO) { destDir.walkBottomUp().forEach { if (it.isDirectory && it.list().isNullOrEmpty()) it.delete() } }
+                val folder = destDir
+                val result = if (folder == null) {
+                    ArchiveExtractResult.Failed(ArchiveExtractResult.Reason.STORAGE, 0, null)
+                } else {
+                    DownloadArchiveExtractor.extract(
+                        app, Uri.fromFile(item.file), item.name,
+                        destination = DownloadArchiveExtractor.folderDestination(app, folder),
+                        password = password,
+                    ) { files, current ->
+                        ExtractionJobs.progress(key, files)
+                        _extractingProgress.value = ExtractionProgress(total = 0, completed = files, currentItemName = current)
                     }
-                    val kept = if (result.filesWritten > 0) " ${result.filesWritten} ${if (result.filesWritten == 1) "file was" else "files were"} already extracted to “${destDir?.name}”." else ""
-                    Toast.makeText(context, "Couldn't extract. ${result.reason.userMessage()}$kept", Toast.LENGTH_LONG).show()
                 }
+                _extractingProgress.value = null
+                when (result) {
+                    is ArchiveExtractResult.Done -> {
+                        _extractionFinished.value = ExtractionFinished(item.name, folder!!, result.files, result.skipped, result.archives)
+                        ExtractionJobs.notifyFinished(app, key, "Extracted ${result.files} ${if (result.files == 1) "file" else "files"}",
+                            "${item.name} · saved in “${folder.name}”", openDownloads = false)
+                    }
+                    is ArchiveExtractResult.Failed -> {
+                        // Don't leave an empty folder behind for a failure.
+                        if (result.filesWritten == 0 && folder != null) withContext(Dispatchers.IO) { removeEmptyFolders(folder) }
+                        if (result.filesWritten == 0 && (result.reason == ArchiveExtractResult.Reason.NEEDS_PASSWORD ||
+                                result.reason == ArchiveExtractResult.Reason.WRONG_PASSWORD)) {
+                            _archivePassword.value = ArchivePasswordRequest(item, targetDir, wrong = result.reason == ArchiveExtractResult.Reason.WRONG_PASSWORD)
+                        } else {
+                            val kept = if (result.filesWritten > 0) " ${result.filesWritten} ${if (result.filesWritten == 1) "file was" else "files were"} already extracted to “${folder?.name}”." else ""
+                            val message = "Couldn't extract. ${result.reason.userMessage()}$kept"
+                            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+                            ExtractionJobs.notifyFinished(app, key, "Couldn't extract ${item.name}", message, openDownloads = false)
+                        }
+                    }
+                }
+                refreshCurrentDirectory(silent = true)
+            } catch (cancelled: CancellationException) {
+                val done = _extractingProgress.value?.completed ?: 0
+                _extractingProgress.value = null
+                if (done > 0) Toast.makeText(app, "Extraction stopped. $done ${if (done == 1) "file" else "files"} already extracted stay in “${destDir?.name}”.", Toast.LENGTH_LONG).show()
+                else destDir?.let(::removeEmptyFolders)
+                refreshCurrentDirectory(silent = true)
+                throw cancelled
+            } finally {
+                password?.fill('\u0000')
+            }
+        }
+        if (!started) { password?.fill('\u0000'); _extractingProgress.value = null }
+    }
+
+    private fun removeEmptyFolders(folder: File) {
+        runCatching { folder.walkBottomUp().forEach { if (it.isDirectory && it.list().isNullOrEmpty()) it.delete() } }
+    }
+
+    /** Stops the extraction shown in the archive sheet; files already written stay. */
+    fun stopExtraction() {
+        // The file manager runs one extraction at a time.
+        ExtractionJobs.running.value.keys.filter { it.startsWith("files-") }.forEach(ExtractionJobs::cancel)
+    }
+
+    data class ArchivePasswordRequest(val item: FileItem, val targetDir: File, val wrong: Boolean)
+    private val _archivePassword = MutableStateFlow<ArchivePasswordRequest?>(null)
+    val archivePassword = _archivePassword.asStateFlow()
+
+    fun submitArchivePassword(context: Context, password: CharArray) {
+        val request = _archivePassword.value ?: run { password.fill('\u0000'); return }
+        _archivePassword.value = null
+        extractWithLibraries(request.item, context, request.targetDir, password)
+    }
+
+    fun cancelArchivePassword() { _archivePassword.value = null }
+
+    /** A finished extraction, offered with Open folder and Delete archive. [archives] are Uri strings. */
+    data class ExtractionFinished(val archiveName: String, val folder: File, val files: Int, val skipped: Int, val archives: List<String>)
+    private val _extractionFinished = MutableStateFlow<ExtractionFinished?>(null)
+    val extractionFinished = _extractionFinished.asStateFlow()
+    private val _deletingArchive = MutableStateFlow(false)
+    val deletingArchive = _deletingArchive.asStateFlow()
+
+    fun dismissExtractionFinished() { _extractionFinished.value = null }
+
+    fun openExtractedFolder() {
+        val finished = _extractionFinished.value ?: return
+        _extractionFinished.value = null
+        dismissArchiveViewer()
+        loadDirectory(finished.folder)
+    }
+
+    /** Deletes the archive (every part) after the person confirmed it. */
+    fun deleteExtractedArchive(context: Context) {
+        val finished = _extractionFinished.value ?: return
+        if (_deletingArchive.value) return
+        _deletingArchive.value = true
+        val app = context.applicationContext
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) { com.example.downloads.ArchiveCleanup.delete(app, finished.archives) }
+            _deletingArchive.value = false
+            if (deleted > 0) {
+                _extractionFinished.value = null
+                dismissArchiveViewer()
             }
             refreshCurrentDirectory(silent = true)
+            Toast.makeText(app, when {
+                deleted == finished.archives.size -> if (deleted > 1) "Archive parts deleted." else "Archive deleted."
+                deleted == 0 -> "Couldn't delete the archive. Check storage access, then try again."
+                else -> "Deleted $deleted of ${finished.archives.size} parts."
+            }, Toast.LENGTH_SHORT).show()
         }
     }
 

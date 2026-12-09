@@ -154,6 +154,8 @@ class MainActivity : FragmentActivity() {
     // Web page opened from a home-screen shortcut created by Hi Browser.
     private val pendingBrowserUrl = mutableStateOf<String?>(null)
     private val pendingBrowserDownloads = mutableStateOf(false)
+    /** The id of a finished download to play from its notification. */
+    private val pendingPlayDownload = mutableStateOf<Long?>(null)
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -271,6 +273,58 @@ class MainActivity : FragmentActivity() {
                     isResolvingStreamUrl = false
                     showStreamUrlDialog = false
                     streamUrl = ""
+                }
+
+                // A downloaded or extracted file. With a list offered by the extraction dialog,
+                // next/previous go through the rest of that archive.
+                val playLocalMedia: (Uri) -> Unit = { uri ->
+                    val url = uri.toString()
+                    val queue = com.example.downloads.LocalPlayQueue.take(url)
+                    val localDownload = com.example.downloads.BrowserDownloads.playbackItem(this@MainActivity, uri)
+                    val mimeType = localDownload?.mimeType ?: runCatching { contentResolver.getType(uri) }.getOrNull() ?: "video/*"
+                    val audioTrack = com.example.downloads.BrowserDownloads.audioItem(this@MainActivity, uri)
+                    if (audioTrack != null) {
+                        // A song opens in the music player; Back returns to where it was played from.
+                        val tracks = queue?.map { (item, name) -> if (item == url) audioTrack else com.example.downloads.LocalPlayQueue.audioItem(item, name) }
+                        musicViewModel.playTrack(audioTrack, tracks ?: listOf(audioTrack))
+                        musicViewModel.openFullScreenPlayer()
+                        navigateTab(NavTab.MUSIC)
+                    } else {
+                        val video = localDownload ?: VideoItem(
+                            uri = uri,
+                            title = com.example.downloads.BrowserDownloads.displayName(this@MainActivity, uri) ?: "Downloaded video",
+                            path = url,
+                            mimeType = mimeType,
+                            folderName = "Downloads",
+                        )
+                        queue?.let { items ->
+                            playerViewModel.setPlaybackQueue(items.map { (item, name) -> if (item == url) video else com.example.downloads.LocalPlayQueue.videoItem(item, name) })
+                        }
+                        playerViewModel.playVideo(video)
+                        currentScreen = AppScreen.Player
+                    }
+                }
+                // "Play" on a finished download's notification. Only a file in HiOne's own
+                // downloads list plays; the list may still be loading after a cold start.
+                val downloadToPlay = pendingPlayDownload.value
+                val downloadList by com.example.downloads.BrowserDownloads.downloads.collectAsStateWithLifecycle()
+                LaunchedEffect(downloadToPlay, downloadList, settingsLoaded, isShowingSplash) {
+                    val id = downloadToPlay ?: return@LaunchedEffect
+                    if (!settingsLoaded || isShowingSplash) return@LaunchedEffect
+                    val saved = downloadList.firstOrNull { it.id == id && it.status == com.example.downloads.BrowserDownloadStatus.COMPLETED }
+                        ?.savedUri ?: return@LaunchedEffect
+                    pendingPlayDownload.value = null
+                    playLocalMedia(Uri.parse(saved))
+                }
+                LaunchedEffect(downloadToPlay, settingsLoaded, isShowingSplash) {
+                    downloadToPlay ?: return@LaunchedEffect
+                    if (!settingsLoaded || isShowingSplash) return@LaunchedEffect
+                    // Counted from when the app is ready, so a slow start doesn't trigger it.
+                    kotlinx.coroutines.delay(5_000)
+                    if (pendingPlayDownload.value == downloadToPlay) {
+                        pendingPlayDownload.value = null
+                        android.widget.Toast.makeText(this@MainActivity, "This download is no longer in your downloads list.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
 
                 // File managers, browsers, and share sheets route here through
@@ -603,28 +657,9 @@ class MainActivity : FragmentActivity() {
                                                         onPlayDirectMedia = { url ->
                                                             val uri = Uri.parse(url)
                                                             if (uri.scheme == "content" || uri.scheme == "file") {
-                                                                val localDownload = com.example.downloads.BrowserDownloads.playbackItem(this@MainActivity, uri)
-                                                                val mimeType = localDownload?.mimeType ?: runCatching { contentResolver.getType(uri) }.getOrNull() ?: "video/*"
-                                                                val audioTrack = com.example.downloads.BrowserDownloads.audioItem(this@MainActivity, uri)
-                                                                if (audioTrack != null) {
-                                                                    // A downloaded or extracted song opens in the music player; Back returns here.
-                                                                    musicViewModel.playTrack(audioTrack, listOf(audioTrack))
-                                                                    musicViewModel.openFullScreenPlayer()
-                                                                    navigateTab(NavTab.MUSIC)
-                                                                    reopenDownloadsOnReturn = true
-                                                                } else {
-                                                                    playerViewModel.playVideo(
-                                                                        localDownload ?: VideoItem(
-                                                                            uri = uri,
-                                                                            title = com.example.downloads.BrowserDownloads.displayName(this@MainActivity, uri) ?: "Downloaded video",
-                                                                            path = url,
-                                                                            mimeType = mimeType,
-                                                                            folderName = "Downloads",
-                                                                        )
-                                                                    )
-                                                                    currentScreen = AppScreen.Player
-                                                                    reopenDownloadsOnReturn = true
-                                                                }
+                                                                playLocalMedia(uri)
+                                                                // Back from the player shows the downloads list again.
+                                                                reopenDownloadsOnReturn = true
                                                             } else {
                                                                 val result = StreamUrlClassifier.classify(url)
                                                                 when {
@@ -846,6 +881,12 @@ class MainActivity : FragmentActivity() {
         val incoming = intent ?: return
         if (incoming.action == "com.example.OPEN_BROWSER_DOWNLOADS") {
             pendingBrowserDownloads.value = true
+            return
+        }
+        if (incoming.action == com.example.downloads.BrowserDownloads.ACTION_PLAY_DOWNLOAD) {
+            // Only an id: the file played is looked up in HiOne's own downloads list.
+            incoming.getLongExtra("id", -1L).takeIf { it >= 0 }?.let { pendingPlayDownload.value = it }
+            com.example.downloads.BrowserDownloadService.dismissCompletion(this)
             return
         }
         if (incoming.action == HI_BROWSER_ACTION_OPEN_URL) {
