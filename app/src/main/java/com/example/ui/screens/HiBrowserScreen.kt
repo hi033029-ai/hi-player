@@ -409,6 +409,8 @@ fun HiBrowserScreen(
     onExternalUrlConsumed: () -> Unit = {},
     /** Plays a video found on a web page (direct file, HLS or DASH) in HiOne. */
     onPlayBrowserVideo: ((url: String, mimeType: String?, title: String?) -> Unit)? = null,
+    /** Shows an extracted archive's folder in the file manager. */
+    onOpenFolder: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context) { HiBrowserStore(context) }
@@ -2005,7 +2007,7 @@ fun HiBrowserScreen(
                 entriesVersion++
             },
             downloadsContent = { query ->
-                BrowserDownloadsPanel(downloads, query, onPlay = { id -> BrowserDownloads.playInPlayer(context, id, onPlayDirectMedia) }, onPlayFile = onPlayDirectMedia)
+                BrowserDownloadsPanel(downloads, query, onPlay = { id -> BrowserDownloads.playInPlayer(context, id, onPlayDirectMedia) }, onPlayFile = onPlayDirectMedia, onOpenFolder = onOpenFolder)
             },
             onDismiss = { librarySection = null },
         )

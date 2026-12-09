@@ -32,6 +32,7 @@ internal data class GeckoBrowserArguments(
     val onDownloadsConsumed: () -> Unit,
     val onExternalUrlConsumed: () -> Unit,
     val onPlayBrowserVideo: ((String, String?, String?) -> Unit)?,
+    val onOpenFolder: ((String) -> Unit)?,
 )
 
 /** The real app entry point in the Gecko build, with an Android version check. */
@@ -51,6 +52,7 @@ fun HiBrowserScreen(
     onDownloadsConsumed: () -> Unit = {},
     onExternalUrlConsumed: () -> Unit = {},
     onPlayBrowserVideo: ((String, String?, String?) -> Unit)? = null,
+    onOpenFolder: ((String) -> Unit)? = null,
 ) {
     if (!GeckoEnginePolicy.supported(Build.VERSION.SDK_INT)) {
         androidx.compose.material3.AlertDialog(onDismissRequest = onBack,
@@ -61,7 +63,7 @@ fun HiBrowserScreen(
         Api26Browser.Content(GeckoBrowserArguments(onBack, appNavigation, onPlayDirectMedia, modifier,
             appTextSizeSp, onAppTextSizeChange, onPlayAccountMedia, isInPictureInPicture,
             onEnterPictureInPicture, externalUrl, openDownloads, onDownloadsConsumed,
-            onExternalUrlConsumed, onPlayBrowserVideo))
+            onExternalUrlConsumed, onPlayBrowserVideo, onOpenFolder))
     }
 }
 

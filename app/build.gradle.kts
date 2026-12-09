@@ -119,6 +119,12 @@ android {
       isDebuggable = false
     }
   }
+  packaging {
+    resources {
+      // Several Apache Commons jars each carry a Java 9 module descriptor; Android does not use them.
+      excludes += setOf("META-INF/versions/9/module-info.class")
+    }
+  }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
@@ -162,6 +168,10 @@ dependencies {
   implementation("com.google.android.play:asset-delivery:2.3.0")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
   implementation("org.videolan.android:libvlc-all:3.7.7")
+  // In-app archive extraction: RAR up to RAR4 (junrar), 7z and TAR families (Commons Compress, xz).
+  implementation("com.github.junrar:junrar:7.6.1")
+  implementation("org.apache.commons:commons-compress:1.28.0")
+  implementation("org.tukaani:xz:1.10")
   implementation(files("libs/media3-ffmpeg-decoder-debug.aar"))
   implementation(files("libs/media3-av1-decoder-release.aar"))
   implementation(platform(libs.androidx.compose.bom))

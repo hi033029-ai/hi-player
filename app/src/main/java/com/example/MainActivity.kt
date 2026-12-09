@@ -209,7 +209,10 @@ class MainActivity : FragmentActivity() {
                 )) { mutableStateOf<AppScreen>(AppScreen.Main) }
                 var tabHistory by rememberSaveable { mutableStateOf(arrayListOf(NavTab.VIDEOS.name)) }
                 val currentTab = NavTab.valueOf(tabHistory.last())
+                // Set when a downloaded file is played from the browser, so returning shows the downloads list again.
+                var reopenDownloadsOnReturn by remember { mutableStateOf(false) }
                 fun navigateTab(tab: NavTab) {
+                    if (tab != NavTab.BROWSER) reopenDownloadsOnReturn = false
                     tabHistory = ArrayList(com.example.ui.navigation.TabHistory.open(tabHistory, tab.name))
                 }
                 fun backToPreviousTab() {
@@ -558,8 +561,15 @@ class MainActivity : FragmentActivity() {
                                                         isInPictureInPicture = isPip && browserPip,
                                                         onEnterPictureInPicture = { enterBrowserPipMode() },
                                                         externalUrl = externalBrowserUrl,
-                                                        openDownloads = openBrowserDownloads,
-                                                        onDownloadsConsumed = { pendingBrowserDownloads.value = false },
+                                                        openDownloads = openBrowserDownloads || reopenDownloadsOnReturn,
+                                                        onDownloadsConsumed = {
+                                                            pendingBrowserDownloads.value = false
+                                                            reopenDownloadsOnReturn = false
+                                                        },
+                                                        onOpenFolder = { path ->
+                                                            fileManagerViewModel.loadDirectory(java.io.File(path))
+                                                            navigateTab(NavTab.FILE_MANAGER)
+                                                        },
                                                         onExternalUrlConsumed = { pendingBrowserUrl.value = null },
                                                         onBack = { backToPreviousTab() },
                                                         appNavigation = {
@@ -601,6 +611,7 @@ class MainActivity : FragmentActivity() {
                                                                     musicViewModel.playTrack(audioTrack, listOf(audioTrack))
                                                                     musicViewModel.openFullScreenPlayer()
                                                                     navigateTab(NavTab.MUSIC)
+                                                                    reopenDownloadsOnReturn = true
                                                                 } else {
                                                                     playerViewModel.playVideo(
                                                                         localDownload ?: VideoItem(
@@ -612,6 +623,7 @@ class MainActivity : FragmentActivity() {
                                                                         )
                                                                     )
                                                                     currentScreen = AppScreen.Player
+                                                                    reopenDownloadsOnReturn = true
                                                                 }
                                                             } else {
                                                                 val result = StreamUrlClassifier.classify(url)

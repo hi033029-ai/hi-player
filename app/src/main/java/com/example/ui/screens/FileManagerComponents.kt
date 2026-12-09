@@ -696,7 +696,7 @@ fun ArchiveInspectorBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${archive.formattedSize} • ${entries?.size ?: 0} entries",
+                            text = if (entries.isNullOrEmpty()) archive.formattedSize else "${archive.formattedSize} • ${entries.size} entries",
                             fontSize = 11.sp,
                             color = palette.textSecondary
                         )
@@ -717,14 +717,17 @@ fun ArchiveInspectorBottomSheet(
             // Extraction status or action
             if (extractingProgress != null) {
                 val remaining = (extractingProgress.total - extractingProgress.completed).coerceAtLeast(0)
+                // total == 0 means the file count isn't known yet (RAR, 7z, TAR), so no invented percentage.
+                val countKnown = extractingProgress.total > 0
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Extracting ${extractingProgress.completed} of ${extractingProgress.total}",
+                        text = if (countKnown) "Extracting ${extractingProgress.completed} of ${extractingProgress.total}"
+                        else "Extracting · ${extractingProgress.completed} ${if (extractingProgress.completed == 1) "file" else "files"} done",
                         color = palette.primary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
+                    if (countKnown) Text(
                         text = "Remaining: $remaining",
                         color = palette.textSecondary,
                         fontSize = 11.sp
@@ -739,17 +742,15 @@ fun ArchiveInspectorBottomSheet(
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = {
-                            if (extractingProgress.total == 0) 0f
-                            else extractingProgress.completed.toFloat() / extractingProgress.total
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)).hiContainerBorder(RoundedCornerShape(3.dp)),
+                    val barModifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)).hiContainerBorder(RoundedCornerShape(3.dp))
+                    if (countKnown) LinearProgressIndicator(
+                        progress = { extractingProgress.completed.toFloat() / extractingProgress.total },
+                        modifier = barModifier,
                         color = palette.primary
-                    )
+                    ) else LinearProgressIndicator(modifier = barModifier, color = palette.primary)
                 }
             } else {
                 Row(
@@ -809,7 +810,11 @@ fun ArchiveInspectorBottomSheet(
                         .height(100.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("No file entries listed or non-zip format", color = palette.textSecondary, fontSize = 12.sp)
+                    val zip = archive.name.endsWith(".zip", true) || archive.name.endsWith(".apk", true)
+                    Text(
+                        if (zip) "No files could be listed in this ZIP." else "The file list is shown for ZIP files. You can still extract this archive.",
+                        color = palette.textSecondary, fontSize = 12.sp
+                    )
                 }
             } else {
                 LazyColumn(

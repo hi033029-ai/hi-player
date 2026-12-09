@@ -26,13 +26,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.downloads.*
+import com.example.filemanager.userMessage
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.hiContainerBorder
 
 @Composable
 internal fun BrowserDownloadsPanel(downloads: List<BrowserDownload>, query: String, onPlay: (Long) -> Unit,
-                                   onPlayFile: ((String) -> Unit)? = null) =
-    BrowserDownloadsPanel(downloads, query, onCancelGecko = null, onPlay = onPlay, onPlayFile = onPlayFile)
+                                   onPlayFile: ((String) -> Unit)? = null, onOpenFolder: ((String) -> Unit)? = null) =
+    BrowserDownloadsPanel(downloads, query, onCancelGecko = null, onPlay = onPlay, onPlayFile = onPlayFile, onOpenFolder = onOpenFolder)
 
 @Composable
 internal fun BrowserDownloadsPanel(
@@ -44,6 +45,8 @@ internal fun BrowserDownloadsPanel(
     onResumeGecko: ((Long) -> Unit)? = null,
     /** Plays a file extracted from a downloaded archive (a content or file Uri). */
     onPlayFile: ((String) -> Unit)? = null,
+    /** Opens a folder (full path) in HiOne's file manager. */
+    onOpenFolder: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
@@ -95,7 +98,7 @@ internal fun BrowserDownloadsPanel(
         }
     }
 
-    ArchiveExtractionDialogs(onPlayFile)
+    ArchiveExtractionDialogs(onPlayFile, onOpenFolder)
 
     rename?.let { download ->
         AlertDialog(
@@ -303,8 +306,12 @@ private fun DownloadRowActions(
     var unsupported by remember(download.id) { mutableStateOf(false) }
     if (unsupported) AlertDialog(
         onDismissRequest = { unsupported = false },
-        title = { Text("Can't extract ${com.example.filemanager.ArchiveFormats.label(download.fileName)} files yet") },
-        text = { Text("HiOne can extract ZIP files. You can open this file with another app instead.") },
+        title = { Text("Can't extract this ${com.example.filemanager.ArchiveFormats.label(download.fileName)} file") },
+        text = {
+            val reason = if (com.example.filemanager.ArchiveFormats.kind(download.fileName, download.mimeType) == com.example.filemanager.ArchiveFormats.Kind.OTHER)
+                com.example.filemanager.ArchiveExtractResult.Reason.UNSUPPORTED else com.example.filemanager.ArchiveExtractResult.Reason.NEEDS_NEWER_ANDROID
+            Text(reason.userMessage())
+        },
         confirmButton = { TextButton(onClick = { unsupported = false; BrowserDownloads.open(context, download.id) }) { Text("Open with…", color = palette.primary) } },
         dismissButton = { TextButton(onClick = { unsupported = false }) { Text("Cancel", color = palette.textSecondary) } },
     )
@@ -488,7 +495,7 @@ private fun DownloadActionButton(
 
 /** Progress and results for archives extracted from this list. Stopping keeps what was written. */
 @Composable
-private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?) {
+private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?, onOpenFolder: ((String) -> Unit)?) {
     val palette = LocalHiPalette.current
     val states by DownloadExtractions.state.collectAsState()
     var hidden by remember { mutableStateOf(setOf<Long>()) }
@@ -541,30 +548,34 @@ private fun ArchiveExtractionDialogs(onPlayFile: ((String) -> Unit)?) {
                                 }
                                 if (result.media.size > 20) Text("More files are in the folder.", color = muted, fontSize = 13.sp)
                             } else if (result.media.isEmpty()) {
-                                Text("There were no videos or songs in it. Open the folder from Files.", color = muted, fontSize = 13.sp)
+                                Text("There were no videos or songs in it.", color = muted, fontSize = 13.sp)
                             }
                         }
                     },
                     confirmButton = { TextButton(onClick = close) { Text("Done", color = palette.primary) } },
+                    dismissButton = openFolderButton(result.folderPath, onOpenFolder, close),
                 )
                 is com.example.filemanager.ArchiveExtractResult.Failed -> AlertDialog(
                     onDismissRequest = close,
                     title = { Text("Couldn't extract ${state.name}") },
                     text = {
-                        val reason = when (result.reason) {
-                            com.example.filemanager.ArchiveExtractResult.Reason.UNSUPPORTED -> "HiOne can extract ZIP files only. Open this file with another app instead."
-                            com.example.filemanager.ArchiveExtractResult.Reason.PASSWORD -> "This ZIP is password-protected, which HiOne can't open yet."
-                            com.example.filemanager.ArchiveExtractResult.Reason.DAMAGED -> "The file looks incomplete or damaged. Try downloading it again."
-                            com.example.filemanager.ArchiveExtractResult.Reason.NO_SPACE -> "Your phone ran out of storage. Free up some space, then try again."
-                            com.example.filemanager.ArchiveExtractResult.Reason.STORAGE -> "HiOne couldn't read the file or save into your Download folder. Check storage access, then try again."
-                        }
+                        val reason = result.reason.userMessage()
                         val partial = if (result.filesWritten > 0 && result.folder != null)
                             " ${result.filesWritten} ${if (result.filesWritten == 1) "file was" else "files were"} already saved in ${result.folder}." else ""
                         Text(reason + partial, color = palette.textPrimary)
                     },
                     confirmButton = { TextButton(onClick = close) { Text("OK", color = palette.primary) } },
+                    dismissButton = openFolderButton(result.folderPath, onOpenFolder, close),
                 )
             }
         }
+    }
+}
+
+/** "Open folder" for the extraction dialogs, when a folder exists and HiOne can show it. */
+private fun openFolderButton(path: String?, onOpenFolder: ((String) -> Unit)?, close: () -> Unit): (@Composable () -> Unit)? {
+    if (path == null || onOpenFolder == null) return null
+    return {
+        TextButton(onClick = { close(); onOpenFolder(path) }) { Text("Open folder", color = LocalHiPalette.current.primary) }
     }
 }

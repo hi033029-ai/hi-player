@@ -123,3 +123,10 @@
 -keep class androidx.media3.decoder.SimpleDecoderOutputBuffer { *; }
 -keep class androidx.media3.decoder.VideoDecoderOutputBuffer { *; }
 -keep class androidx.media3.decoder.CryptoInfo { *; }
+
+# Archive extraction. Commons Compress can use zstd, Brotli, ASM and OSGi when present;
+# HiOne extracts ZIP, RAR, 7z and TAR (gzip/bzip2/xz) only, so these are not bundled.
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.brotli.dec.**
+-dontwarn org.objectweb.asm.**
+-dontwarn org.osgi.**

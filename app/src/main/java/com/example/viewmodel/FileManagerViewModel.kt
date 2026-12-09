@@ -30,7 +30,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.NonCancellable
 import com.example.data.RecycleBinVisibility
+import com.example.filemanager.ArchiveExtractResult
+import com.example.filemanager.ArchiveFormats
 import com.example.filemanager.DeviceMediaTrash
+import com.example.filemanager.DownloadArchiveExtractor
+import com.example.filemanager.userMessage
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1057,18 +1061,8 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                             )
                         }
                     }
-                } else {
-                    // For rar, 7z, tar, etc., list file info
-                    entries.add(
-                        ArchiveEntryInfo(
-                            name = item.name,
-                            sizeBytes = item.sizeBytes,
-                            compressedSizeBytes = item.sizeBytes,
-                            isDirectory = false,
-                            time = item.lastModified
-                        )
-                    )
                 }
+                // RAR, 7z and TAR contents aren't listed; the sheet says so rather than showing the archive as its own entry.
                 _activeArchiveEntries.value = entries.sortedWith(
                     compareByDescending<ArchiveEntryInfo> { it.isDirectory }.thenBy { it.name }
                 )
@@ -1147,9 +1141,17 @@ class FileManagerViewModel internal constructor(application: Application, val ro
     }
 
     private fun extractArchiveInternal(item: FileItem, context: Context, targetDir: File) {
-        // Only ZIP is supported. Say so instead of making an empty folder and calling it done.
-        if (!com.example.filemanager.ArchiveFormats.canExtract(item.name) && !item.name.lowercase(Locale.ROOT).endsWith(".apk")) {
-            Toast.makeText(context, "HiOne can extract ZIP files only. Open this ${com.example.filemanager.ArchiveFormats.label(item.name)} file with another app.", Toast.LENGTH_LONG).show()
+        // Say plainly when a type can't be extracted instead of making an empty folder and calling it done.
+        val lowerName = item.name.lowercase(Locale.ROOT)
+        val isZip = lowerName.endsWith(".zip") || lowerName.endsWith(".apk")
+        if (!isZip && !ArchiveFormats.canExtract(item.name)) {
+            val known = ArchiveFormats.kind(item.name).let { it != null && it != ArchiveFormats.Kind.OTHER }
+            val reason = if (known) ArchiveExtractResult.Reason.NEEDS_NEWER_ANDROID else ArchiveExtractResult.Reason.UNSUPPORTED
+            Toast.makeText(context, reason.userMessage(), Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!isZip) {
+            extractWithLibraries(item, context, targetDir)
             return
         }
         viewModelScope.launch {
@@ -1241,6 +1243,43 @@ class FileManagerViewModel internal constructor(application: Application, val ro
                 val kept = if (written > 0) " $written ${if (written == 1) "file was" else "files were"} already extracted to “$folderName”." else ""
                 Toast.makeText(context, "Couldn't extract. ${failure.orEmpty()}$kept", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    /** RAR, 7z and TAR: the file count isn't known up front, so progress shows files done only. */
+    private fun extractWithLibraries(item: FileItem, context: Context, targetDir: File) {
+        if (_extractingProgress.value != null) return
+        _extractingProgress.value = ExtractionProgress(total = 0, completed = 0, currentItemName = item.name)
+        viewModelScope.launch {
+            val destDir = withContext(Dispatchers.IO) {
+                uniqueExtractionDirectory(targetDir, ArchiveFormats.baseName(item.name)).takeIf { it.mkdirs() }
+            }
+            val result = if (destDir == null) {
+                ArchiveExtractResult.Failed(ArchiveExtractResult.Reason.STORAGE, 0, null)
+            } else {
+                DownloadArchiveExtractor.extract(
+                    context, Uri.fromFile(item.file), item.name,
+                    destination = DownloadArchiveExtractor.folderDestination(context, destDir),
+                ) { files, current ->
+                    _extractingProgress.value = ExtractionProgress(total = 0, completed = files, currentItemName = current)
+                }
+            }
+            _extractingProgress.value = null
+            when (result) {
+                is ArchiveExtractResult.Done -> {
+                    val skipped = if (result.skipped > 0) " ${result.skipped} unsafe or unreadable ${if (result.skipped == 1) "item was" else "items were"} skipped." else ""
+                    Toast.makeText(context, "Extracted to “${destDir?.name}”.$skipped", Toast.LENGTH_SHORT).show()
+                }
+                is ArchiveExtractResult.Failed -> {
+                    // Don't leave an empty folder behind for a failure.
+                    if (result.filesWritten == 0 && destDir != null) {
+                        withContext(Dispatchers.IO) { destDir.walkBottomUp().forEach { if (it.isDirectory && it.list().isNullOrEmpty()) it.delete() } }
+                    }
+                    val kept = if (result.filesWritten > 0) " ${result.filesWritten} ${if (result.filesWritten == 1) "file was" else "files were"} already extracted to “${destDir?.name}”." else ""
+                    Toast.makeText(context, "Couldn't extract. ${result.reason.userMessage()}$kept", Toast.LENGTH_LONG).show()
+                }
+            }
+            refreshCurrentDirectory(silent = true)
         }
     }
 
