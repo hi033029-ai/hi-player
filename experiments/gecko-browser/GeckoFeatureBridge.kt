@@ -37,6 +37,10 @@ internal object GeckoFeatureBridge {
     private var generation = 0
     var ready by mutableStateOf(false)
         private set
+    /** The fullscreen video's shape in a tab: true is portrait, false landscape. */
+    private var fullscreenShape by mutableStateOf<Pair<java.lang.ref.WeakReference<GeckoSession>, Boolean>?>(null)
+    fun fullscreenPortrait(session: GeckoSession?): Boolean? =
+        fullscreenShape?.takeIf { session != null && it.first.get() === session }?.second
 
     fun validWebUrl(value: String): Boolean = runCatching {
         if (value.length !in 1..8192) return@runCatching false
@@ -289,6 +293,13 @@ internal object GeckoFeatureBridge {
                     if (!sameDocument(sender.url, message.optString("page"), client.page())) return null
                     BrowserMediaControls.current?.takeIf { it.tab === session }?.setModes(
                         message.optBoolean("canRepeat"), message.optBoolean("repeat"), message.optBoolean("canShuffle"), message.optBoolean("shuffle"))
+                    return reply(JSONObject().put("ok", true))
+                }
+                "fullscreen-media" -> {
+                    val session = sender.session ?: return null
+                    if (!sameDocument(sender.url, message.optString("page"), client.page())) return null
+                    fullscreenShape = if (message.optBoolean("fullscreen"))
+                        java.lang.ref.WeakReference(session) to message.optBoolean("portrait") else null
                     return reply(JSONObject().put("ok", true))
                 }
                 "video-playback" -> {

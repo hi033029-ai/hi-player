@@ -234,6 +234,8 @@ class MainActivity : FragmentActivity() {
                 val isPip = _isInPipMode.value
                 val externalVideoUri = pendingExternalVideoUri.value
                 val browserPip = _browserPipActive.value
+                val browserVideoPlaying = com.example.ui.BrowserVideoPlayback.playing
+                LaunchedEffect(isPip, browserPip, browserVideoPlaying) { if (isPip && browserPip) refreshBrowserPipActions() }
                 DisposableEffect(Unit) {
                     val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
                         if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -810,7 +812,9 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         when (intent.action) {
-            PIP_ACTION_PLAY_PAUSE -> playerViewModel.togglePlayPause()
+            PIP_ACTION_PLAY_PAUSE -> if (_browserPipActive.value) {
+                com.example.ui.BrowserVideoPlayback.togglePlayback?.invoke()
+            } else playerViewModel.togglePlayPause()
             PIP_ACTION_PREVIOUS -> playerViewModel.playAdjacentVideo(-1)
             PIP_ACTION_NEXT -> playerViewModel.playAdjacentVideo(1)
             PIP_ACTION_CANCEL -> finishAndRemoveTask()
@@ -878,18 +882,36 @@ class MainActivity : FragmentActivity() {
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
         _browserPipActive.value = true
         pipTransitionRequested = true
-        val entered = runCatching {
-            enterPictureInPictureMode(
-                PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-            )
-        }.getOrDefault(false)
+        val entered = runCatching { enterPictureInPictureMode(browserPipParams()) }.getOrDefault(false)
         if (!entered) {
             _browserPipActive.value = false
             pipTransitionRequested = false
         }
         return entered
+    }
+
+    /** The browser window shows the page's video; Play/Pause reaches the page when it has one. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+    private fun browserPipParams(): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        if (com.example.ui.BrowserVideoPlayback.togglePlayback != null) {
+            val playing = com.example.ui.BrowserVideoPlayback.playing
+            val title = if (playing) "Pause" else "Play"
+            builder.setActions(listOf(RemoteAction(
+                Icon.createWithResource(this, if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play),
+                title, title,
+                PendingIntent.getActivity(this, 25, Intent(this, MainActivity::class.java).setAction(PIP_ACTION_PLAY_PAUSE),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            )))
+        }
+        return builder.build()
+    }
+
+    /** Keeps the browser window's Play/Pause button in step with the page. */
+    fun refreshBrowserPipActions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode && _browserPipActive.value) {
+            runCatching { setPictureInPictureParams(browserPipParams()) }
+        }
     }
 
     private fun buildPipActions(): List<RemoteAction> {
@@ -919,6 +941,9 @@ class MainActivity : FragmentActivity() {
         val settings = libraryViewModel.playerSettings.value
         if (playerViewModel.engine.isPlaying.value && !playerViewModel.engine.isBackgroundPlayActive.value && settings.autoPipEnabled) {
             enterPipMode()
+        } else if (settings.autoPipEnabled && com.example.ui.BrowserVideoPlayback.playing && !isInPictureInPictureMode) {
+            // A video playing in the browser (YouTube and other sites) follows the same setting.
+            enterBrowserPipMode()
         }
     }
 

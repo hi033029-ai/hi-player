@@ -329,6 +329,11 @@
       if (message.command === "mini-exit") { restoreMini(); return; }
       if (message.command === "pip-enter") { enterPip(); return; }
       if (message.command === "pip-exit") { exitPip(); return; }
+      if (message.command === "media-toggle") {
+        const media = mediaElement();
+        if (media) { if (media.paused) media.play().catch(() => {}); else media.pause(); }
+        return;
+      }
       if (message.command === "report-modes") { reportModes(true); return; }
       if (message.command === "repeat-one") {
         const media = mediaElement();
@@ -355,7 +360,9 @@
     let timer = 0;
     const reportPlayback = () => {
       refreshModes();
-      const playing = Array.from(document.querySelectorAll("video")).some(video => !video.paused && !video.ended);
+      // Muted previews (YouTube's feed, page backgrounds) are not someone watching a video.
+      const playing = Array.from(document.querySelectorAll("video")).some(video =>
+        !video.paused && !video.ended && !video.muted && video.volume > 0);
       if (playing !== lastPlaying) {
         lastPlaying = playing;
         send({kind:"video-playback", page:location.href, playing}).catch(() => {});
@@ -363,7 +370,14 @@
       if (playing && !timer) timer = setInterval(reportPlayback, 1000);
       if (!playing && timer) { clearInterval(timer); timer = 0; }
     };
-    for (const type of ["playing", "pause", "ended", "emptied"]) document.addEventListener(type, reportPlayback, true);
+    for (const type of ["playing", "pause", "ended", "emptied", "volumechange"]) document.addEventListener(type, reportPlayback, true);
+    // Tell the app the shape of the video that went fullscreen, so a vertical video stays upright.
+    document.addEventListener("fullscreenchange", () => {
+      const root = document.fullscreenElement;
+      const video = root && (root instanceof HTMLVideoElement ? root : root.querySelector("video"));
+      send({kind:"fullscreen-media", page:location.href, fullscreen:!!root,
+        portrait:!!video && video.videoHeight > video.videoWidth}).catch(() => {});
+    });
   }
   const report = element => {
     if (!(element instanceof HTMLMediaElement)) return;

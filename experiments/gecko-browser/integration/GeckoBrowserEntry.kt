@@ -130,6 +130,13 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
             BrowserMediaControls(application, activeSession) else null
         onDispose { binding?.close() }
     }
+    // Leaving the app while this tab's video plays can open picture-in-picture (MainActivity).
+    DisposableEffect(activeSession, snapshot.videoPlaying) {
+        val session = activeSession
+        com.example.ui.BrowserVideoPlayback.playing = session != null && snapshot.videoPlaying
+        com.example.ui.BrowserVideoPlayback.togglePlayback = session?.let { { GeckoFeatureBridge.mediaCommand(it, "media-toggle") } }
+        onDispose { com.example.ui.BrowserVideoPlayback.clear() }
+    }
     DisposableEffect(activeSession, arguments.isInPictureInPicture) {
         val pip = arguments.isInPictureInPicture
         if (pip && activeSession != null) GeckoFeatureBridge.mediaCommand(activeSession, "pip-enter")
@@ -161,17 +168,24 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
     LaunchedEffect(arguments.isInPictureInPicture) { coordinator.controller.setHostActive(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || arguments.isInPictureInPicture) }
     DisposableEffect(fullscreen, activity) {
         val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        val orientation = activity.requestedOrientation
-        if (fullscreen) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        }
-        onDispose {
-            if (fullscreen) {
-                activity.requestedOrientation = orientation
-                controller.show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
+        if (fullscreen) controller.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { if (fullscreen) controller.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    // A vertical video stays upright in fullscreen; others turn sideways. The page reports the
+    // shape just after fullscreen starts, so wait briefly for it rather than rotate twice.
+    val portraitVideo = GeckoFeatureBridge.fullscreenPortrait(activeSession)
+    var shapeWaitOver by remember(fullscreen) { mutableStateOf(false) }
+    LaunchedEffect(fullscreen) { if (fullscreen) { kotlinx.coroutines.delay(400); shapeWaitOver = true } }
+    val fullscreenOrientation = when {
+        !fullscreen -> null
+        portraitVideo == true -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        portraitVideo == false || shapeWaitOver -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else -> null
+    }
+    DisposableEffect(fullscreenOrientation, activity) {
+        val previous = activity.requestedOrientation
+        if (fullscreenOrientation != null) activity.requestedOrientation = fullscreenOrientation
+        onDispose { if (fullscreenOrientation != null) activity.requestedOrientation = previous }
     }
     LaunchedEffect(arguments.externalUrl) { arguments.externalUrl?.let { navigate(it); latest.onExternalUrlConsumed() } }
     BackHandler {
