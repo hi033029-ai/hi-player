@@ -24,6 +24,8 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -46,6 +48,10 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
     val busy = _busy.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
+    /** True only while Google's account chooser should be on screen. */
+    private val _awaitingChooser = MutableStateFlow(false)
+    val awaitingChooser = _awaitingChooser.asStateFlow()
+    private var signInJob: Job? = null
     val configured: Boolean get() = auth != null && GoogleSignInConfiguration.clientId(getApplication()).isNotBlank()
     private val listener = FirebaseAuth.AuthStateListener {
         val updated = it.currentUser.toProfile()
@@ -62,9 +68,21 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
         }
         _busy.value = true
         _message.value = null
-        viewModelScope.launch {
+        signInJob = viewModelScope.launch {
             try {
-                val response = requestGoogleCredential(activity, GoogleSignInConfiguration.clientId(activity))
+                _awaitingChooser.value = true
+                // Waiting for a person to choose is open-ended, but not forever: a chooser that
+                // never answers is cancelled, which also closes it.
+                val response = try {
+                    withTimeoutOrNull(CHOOSER_TIMEOUT_MS) {
+                        requestGoogleCredential(activity, GoogleSignInConfiguration.clientId(activity))
+                    }
+                } finally { _awaitingChooser.value = false }
+                if (response == null) {
+                    android.util.Log.w("HiOneAuth", "Google sign-in: chooser timed out")
+                    _message.value = "Google didn't return an account. Please try again. If it keeps happening, update Google Play services and restart your phone."
+                    return@launch
+                }
                 val custom = response.credential as? CustomCredential
                     ?: error("Unexpected credential type")
                 require(custom.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
@@ -106,6 +124,22 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
     }
 
     /**
+     * Stops waiting for Google. Cancelling the request also closes Google's chooser if it is
+     * still open. Nothing has been signed in at this point, so nothing needs undoing.
+     */
+    fun cancelSignIn(message: String? = null) {
+        val job = signInJob ?: return
+        if (!job.isActive) return
+        job.cancel()
+        _awaitingChooser.value = false
+        _busy.value = false
+        if (message != null) {
+            android.util.Log.w("HiOneAuth", "Google sign-in: chooser gave no answer")
+            _message.value = message
+        }
+    }
+
+    /**
      * Google's recommended order: first the accounts already on this phone in Google's account
      * sheet, then, if the phone has none it can use, the full "Sign in with Google" chooser, which
      * can also add an account.
@@ -128,6 +162,10 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
     private fun logFailure(error: Exception) {
         val type = (error as? GetCredentialException)?.type?.substringAfterLast('.')
         android.util.Log.w("HiOneAuth", "Google sign-in failed: ${error.javaClass.simpleName}${type?.let { " ($it)" }.orEmpty()}")
+    }
+
+    private companion object {
+        const val CHOOSER_TIMEOUT_MS = 120_000L
     }
 
     fun deleteAccount() {

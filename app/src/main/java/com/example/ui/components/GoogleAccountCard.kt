@@ -79,6 +79,21 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
     LaunchedEffect(profile?.uid) { showDrive = false }
     val busy by model.busy.collectAsState()
     val message by model.message.collectAsState()
+    val awaitingChooser by model.awaitingChooser.collectAsState()
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    val appInFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    // Google's chooser runs as its own screen, so HiOne is paused while it is up. If HiOne is
+    // back in front and still waiting, the answer was lost: stop waiting and say so.
+    // Google may take a few seconds to open its chooser, so only count it once it has opened.
+    var chooserOpened by remember { mutableStateOf(false) }
+    LaunchedEffect(awaitingChooser, appInFront) {
+        if (!awaitingChooser) chooserOpened = false
+        else if (!appInFront) chooserOpened = true
+        if (awaitingChooser && appInFront && chooserOpened) {
+            kotlinx.coroutines.delay(3_000)
+            model.cancelSignIn("Google didn't return an account. Please try again. If it keeps happening, update Google Play services and restart your phone.")
+        }
+    }
     Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = palette.surface),
         border = BorderStroke(1.dp, palette.surfaceBorder)) {
@@ -104,6 +119,11 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
                     Spacer(Modifier.width(10.dp))
                     Text(if (busy) "Signing in…" else "Sign in with Google")
                 }
+                if (busy) {
+                    TextButton(onClick = { model.cancelSignIn() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Cancel sign-in")
+                    }
+                }
                 Text("Choose an account to sign in to HiOne. To sign in to a website, open the website and use its sign-in button in the browser.", color = palette.textSecondary)
                 if (!model.configured) Text("Google sign-in setup required: configure the OAuth Web client ID and enable Google in Firebase Authentication.", color = palette.textSecondary)
             } else {
@@ -118,7 +138,8 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
                     .onFailure { Toast.makeText(context, "Could not open privacy policy.", Toast.LENGTH_SHORT).show() }
             }) { Text("Privacy policy") }
             message?.let { Text(it, color = palette.textSecondary) }
-            OutlinedButton(enabled = !busy, onClick = {
+            // Independent of HiOne sign-in, so it stays usable while sign-in is in progress.
+            OutlinedButton(onClick = {
                 if (!openDeviceGoogleAccounts(context)) Toast.makeText(context, "Open Android Settings > Accounts to add a Google account.", Toast.LENGTH_LONG).show()
             }) { Text("Add Google account to this phone (for other apps)") }
             Text("Google sign-in connects your HiOne profile. Drive permission is requested only when you open your files. In HiBrowser, choose \"Sign in to Google for websites\" once and sites that offer Google sign-in can use that account. Other apps use the Google accounts added to Android.", color = palette.textSecondary)

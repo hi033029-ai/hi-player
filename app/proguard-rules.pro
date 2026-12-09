@@ -130,3 +130,12 @@
 -dontwarn org.brotli.dec.**
 -dontwarn org.objectweb.asm.**
 -dontwarn org.osgi.**
+
+# Credential Manager (Google sign-in). Google's documented rule for minified apps: the
+# Play Services bridge is found and called reflectively, and its hidden activity hands the
+# chosen account back through a ResultReceiver. If R8 renames or strips it, sign-in stays
+# on "Signing in..." because the result never arrives.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** {
+  *;
+}
