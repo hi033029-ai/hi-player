@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.SkipNext
@@ -142,6 +143,11 @@ fun ControlsOverlay(
     onToggleHdrEnhance: () -> Unit = {},
     onLongPressHdrEnhance: () -> Unit = {},
     onHdrBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    onAspectBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    onEqualizerBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    equalizerPresets: List<String> = emptyList(),
+    selectedEqualizerPreset: String = "",
+    onEqualizerPresetSelected: (String) -> Unit = {},
     onToggleSubtitles: () -> Unit,
     onOpenAudioSettings: () -> Unit,
     onOpenEqualizer: () -> Unit,
@@ -312,7 +318,33 @@ fun ControlsOverlay(
                             Spacer(Modifier.weight(1f))
                             PlayerToolbarTextButton(Icons.Default.Speed, "Speed ${String.format("%.1fX", playbackSpeed)}", onCycleSpeed, width = utilityCellWidth)
                             PlayerToolbarTextButton(Icons.Default.Headphones, "Play as Audio", onToggleBgPlay, if (isBgPlayActive) chrome.content else chrome.content, width = utilityCellWidth)
-                            PlayerToolbarTextButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer, width = utilityCellWidth)
+                            // Tap opens the full equalizer; touch and hold lists its presets.
+                            Box {
+                                var showEqPresets by remember { mutableStateOf(false) }
+                                PlayerToolbarTextButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer, width = utilityCellWidth,
+                                    onLongClick = if (equalizerPresets.isEmpty()) null else ({ showEqPresets = true }),
+                                    onLongClickLabel = "Choose an equalizer preset",
+                                    modifier = Modifier.onGloballyPositioned { onEqualizerBounds(it.boundsInWindow()) })
+                                androidx.compose.material3.DropdownMenu(
+                                    expanded = showEqPresets,
+                                    onDismissRequest = { showEqPresets = false },
+                                    modifier = Modifier.heightIn(max = 360.dp),
+                                ) {
+                                    equalizerPresets.forEach { preset ->
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text(preset) },
+                                            leadingIcon = {
+                                                if (preset == selectedEqualizerPreset) Icon(Icons.Default.Check, contentDescription = "Selected")
+                                                else Spacer(Modifier.size(24.dp))
+                                            },
+                                            onClick = {
+                                                showEqPresets = false
+                                                onEqualizerPresetSelected(preset)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     // Timebar and Timestamps: no extra spacers. The bar's own touch area already
@@ -378,6 +410,7 @@ fun ControlsOverlay(
                                 PlayerToolbarButton(
                                     Icons.Default.AspectRatio, referenceAspectLabel, onCycleAspectRatio,
                                     onLongClick = onLongPressAspectRatio, testTag = "bottom_aspect_button",
+                                    modifier = Modifier.onGloballyPositioned { onAspectBounds(it.boundsInWindow()) },
                                 )
                             }
                         }
@@ -582,6 +615,7 @@ internal fun HiVideoSeekBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlayerToolbarTextButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -589,10 +623,14 @@ private fun PlayerToolbarTextButton(
     onClick: () -> Unit,
     tint: Color = rememberPlayerChromeColors().content,
     width: Dp = 58.dp,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier.width(width).heightIn(min = 64.dp)
-            .clickable(onClick = onClick).padding(vertical = 4.dp),
+        modifier = modifier.width(width).heightIn(min = 64.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel)
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -624,9 +662,10 @@ private fun PlayerToolbarButton(
     tint: Color = rememberPlayerChromeColors().content,
     testTag: String = "",
     onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(58.dp)
             .heightIn(min = 64.dp)
             .testTag(testTag)

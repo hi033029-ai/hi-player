@@ -88,20 +88,19 @@ class FirstUseExperienceTest {
         compose.onNodeWithText("Scan complete · 12 audio tracks available").assertDoesNotExist()
         screenshot("scan-complete-hidden")
     }
-    @Test fun visualPlayerGuidePointsToHdrAndOpensRealControls() {
+    @Test fun visualPlayerGuidePointsToHdrWithPresetHint() {
         val state = FirstUseTipState(ApplicationProvider.getApplicationContext(), "visual_test")
-        var opened = 0
         compose.setContent { HiPlayerTheme { Box(Modifier.size(360.dp, 640.dp)) {
-            PlayerGestureCoach(state, androidx.compose.ui.geometry.Rect(100f, 400f, 148f, 448f),
-                androidx.compose.ui.geometry.Offset.Zero) { opened++ }
+            PlayerGestureCoach(state, androidx.compose.ui.geometry.Rect(100f, 400f, 148f, 448f), null, null,
+                androidx.compose.ui.geometry.Offset.Zero)
         } } }
-        screenshot("visual-player-guide-swipe")
-        repeat(3) { compose.onNodeWithText("Next").performClick() }
-        compose.onNodeWithText("Here is HDR").assertIsDisplayed()
-        compose.onNodeWithContentDescription("HDR button is highlighted").assertExists()
+        compose.onNodeWithContentDescription("Double-tap the right side to skip forward, or the left side to go back").assertExists()
+        screenshot("visual-player-guide-double-tap")
+        repeat(2) { compose.onNodeWithText("Next").performClick() }
+        compose.onNodeWithText("Long press to see presets").assertIsDisplayed()
+        compose.onNodeWithContentDescription("HDR: long press to see presets").assertExists()
         screenshot("visual-player-guide-hdr")
-        compose.onNodeWithText("Open HDR").performClick()
-        assertEquals(1, opened)
+        compose.onNodeWithText("Done").performClick()
         assertFalse(state.visible)
     }
     @Test
@@ -109,10 +108,10 @@ class FirstUseExperienceTest {
     fun playerGuideActionsRemainVisibleInLandscape() {
         val state = FirstUseTipState(ApplicationProvider.getApplicationContext(), "visual_landscape_test")
         compose.setContent { HiPlayerTheme {
-            PlayerGestureCoach(state, null, androidx.compose.ui.geometry.Offset.Zero) {}
+            PlayerGestureCoach(state, null, null, null, androidx.compose.ui.geometry.Offset.Zero)
         } }
         compose.onNodeWithText("Next").assertIsDisplayed()
-        compose.onNodeWithText("Skip guide").assertIsDisplayed()
+        compose.onNodeWithText("Skip").assertIsDisplayed()
         screenshot("visual-player-guide-landscape")
     }
     @Test
@@ -122,15 +121,25 @@ class FirstUseExperienceTest {
         compose.onNodeWithTag("welcome_continue_button").assertIsDisplayed()
         screenshot("welcome-system-dark")
     }
-    @Test fun visualPlayerGuideCanBeSkippedWithoutOpeningHdr() {
+    @Test fun visualPlayerGuideCanBeSkipped() {
         val state = FirstUseTipState(ApplicationProvider.getApplicationContext(), "visual_skip_test")
-        var opened = false
         compose.setContent { HiPlayerTheme {
-            PlayerGestureCoach(state, null, androidx.compose.ui.geometry.Offset.Zero) { opened = true }
+            PlayerGestureCoach(state, null, null, null, androidx.compose.ui.geometry.Offset.Zero)
         } }
-        compose.onNodeWithText("Skip guide").performClick()
+        compose.onNodeWithText("Skip").performClick()
         compose.onNodeWithTag("player_gesture_coach").assertDoesNotExist()
-        assertFalse(opened)
+        assertFalse(state.visible)
+    }
+    @Test fun librarySwipeGuideUsesHandAndSkip() {
+        val state = FirstUseTipState(ApplicationProvider.getApplicationContext(), "library_swipe_test")
+        compose.setContent { HiPlayerTheme { Box(Modifier.size(360.dp, 640.dp)) {
+            LibrarySwipeCoach(state, "Swipe left or right to move between Folders, Videos and Favorites")
+        } } }
+        compose.onNodeWithContentDescription("Swipe left or right to move between Folders, Videos and Favorites").assertExists()
+        screenshot("library-swipe-guide")
+        compose.onNodeWithText("Skip").performClick()
+        compose.onNodeWithTag("library_swipe_coach").assertDoesNotExist()
+        assertFalse(state.visible)
     }
     @Test fun contextualTipIsDismissibleAndRemembered() {
         val context = ApplicationProvider.getApplicationContext<Context>()

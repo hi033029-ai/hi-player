@@ -20,7 +20,7 @@ class PlaybackGestureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        getSharedPreferences("first_use_tips",MODE_PRIVATE).edit().putBoolean("video_player_visual_guide_v2",true).commit()
+        getSharedPreferences("first_use_tips",MODE_PRIVATE).edit().putBoolean("video_player_hand_guide_v3",true).commit()
         model = ViewModelProvider(this)[PlayerViewModel::class.java]
         setContent { HiPlayerTheme { PlayerScreen(model,onBack = { finish() },onEnterPip = {}) } }
         val file = File(requireNotNull(intent.getStringExtra("fixture")))

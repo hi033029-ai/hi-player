@@ -291,8 +291,10 @@ fun PlayerScreen(
     val controlsDensity = androidx.compose.ui.platform.LocalDensity.current
     var bottomControlsHeight by remember { mutableStateOf(174.dp) }
     var guideHdrBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var guideAspectBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var guideEqualizerBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var guideRootOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val playerTip = com.example.ui.components.rememberFirstUseTip("video_player_visual_guide_v2")
+    val playerTip = com.example.ui.components.rememberFirstUseTip("video_player_hand_guide_v3")
     val isMuted by playerViewModel.isMuted.collectAsState()
     var showLockedUnlockControl by remember { mutableStateOf(false) }
     var firstFrameRendered by remember(currentVideo?.uri, usingVlc) { mutableStateOf(false) }
@@ -1150,6 +1152,11 @@ fun PlayerScreen(
                 changePicture(!shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive), playerViewModel::togglePictureEnhancement)
             },
             onHdrBounds = { guideHdrBounds = it },
+            onAspectBounds = { guideAspectBounds = it },
+            onEqualizerBounds = { guideEqualizerBounds = it },
+            equalizerPresets = com.example.ui.components.EqualizerPresetNames,
+            selectedEqualizerPreset = equalizerPreset,
+            onEqualizerPresetSelected = { playerViewModel.setEqualizerPreset(it) },
             onLongPressHdrEnhance = {
                 showHdrPresetMenu = true
                 showHdrCustomizer = false
@@ -1195,13 +1202,9 @@ fun PlayerScreen(
 
         if (firstFrameRendered && !isScreenLocked && areControlsVisible && !showHdrPresetMenu && !showHdrCustomizer && activeSheet == ActiveSheet.NONE) {
             com.example.ui.components.PlayerGestureCoach(
-                playerTip, guideHdrBounds, guideRootOrigin,
+                playerTip, guideHdrBounds, guideAspectBounds, guideEqualizerBounds, guideRootOrigin,
                 modifier = Modifier.fillMaxSize().padding(bottom = bottomControlsHeight),
-            ) {
-                showHdrPresetMenu = true
-                showHdrCustomizer = false
-                areControlsVisible = true
-            }
+            )
         }
             com.example.ui.HdrEnablingWindow(hdrWindow == true && playerError == null,
                 if (applyColorPresetToVideo) hdrColorPreset.name else playerViewModel.lastEnhancedPreset.name) { hdrWindow = null }

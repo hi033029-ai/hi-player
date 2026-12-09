@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +47,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,7 +59,10 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +85,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -273,7 +282,7 @@ private fun TextSizeSetupView(
         OnboardingActions(
             onHeightChanged = { footerHeight = it },
             primaryLabel = "Enter HiOne", onPrimary = onComplete, accent = accent,
-            secondaryLabel = "Back", onSecondary = onBack, primaryTag = "onboarding_finish_button",
+            secondaryLabel = "Back", onSecondary = onBack, primaryTag = "onboarding_finish_button", step = 2,
         )
     }
 }
@@ -377,20 +386,53 @@ private fun WelcomeNoteView(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val palette = com.example.ui.theme.LocalHiPalette.current
             Spacer(Modifier.height(118.dp))
-            Text("Welcome to HiOne", fontSize = 21.sp, fontWeight = FontWeight.Bold,
-                color = com.example.ui.theme.LocalHiPalette.current.textPrimary, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(16.dp))
-            Text("Choose your theme", modifier = Modifier.align(Alignment.Start), fontWeight = FontWeight.SemiBold)
-            com.example.ui.components.HorizontalThemeSelector(selectedTheme, onThemeSelected)
-            Spacer(Modifier.height(16.dp))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WelcomeFeature(Icons.Default.Tv, "Videos & HDR", "Choose a picture preset and pick up where you left off")
-                WelcomeFeature(Icons.Default.Headphones, "Music", "Background listening and equalizer")
-                WelcomeFeature(Icons.Default.Security, "Browser", "Open sites in tabs, download files or watch videos online")
-                WelcomeFeature(Icons.Default.Tv, "Subtitles", "Load a subtitle file or search for open captions")
-                WelcomeFeature(Icons.Default.Folder, "Files & connections", "Browse, organise and connect storage")
+            Text("Welcome to HiOne", fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                color = palette.textPrimary, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text("Your videos, music, browser and files together in one app.",
+                fontSize = 14.sp, lineHeight = 20.sp, color = palette.textSecondary, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 420.dp))
+            Spacer(Modifier.height(20.dp))
+            val features = listOf(
+                WelcomeFeatureItem(Icons.Default.Tv, "Videos & HDR", "Picture presets, and resume where you left off"),
+                WelcomeFeatureItem(Icons.Default.Headphones, "Music", "Background play, lyrics and equalizer"),
+                WelcomeFeatureItem(Icons.Default.Public, "Browser", "Tabs, downloads and online video"),
+                WelcomeFeatureItem(Icons.Default.Subtitles, "Subtitles", "Load a file or find open captions"),
+                WelcomeFeatureItem(Icons.Default.Folder, "Files", "Browse, organise and unzip ZIP, RAR and 7z"),
+                WelcomeFeatureItem(Icons.Default.TouchApp, "Gestures", "Double-tap to seek, swipe for brightness and volume"),
+            )
+            BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
+                // Wider screens fit three cards a row; large text gets one card per row so nothing clips.
+                val fontScale = LocalDensity.current.fontScale
+                val columns = when {
+                    fontScale >= 1.5f || maxWidth < 300.dp -> 1
+                    maxWidth >= 600.dp -> 3
+                    else -> 2
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    features.chunked(columns).forEachIndexed { row, items ->
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items.forEachIndexed { column, item ->
+                                // Cards ease in one after another while the logo settles; decoration only.
+                                val order = row * columns + column
+                                val shown = ((intro.value - 0.40f - order * 0.06f) / 0.30f).coerceIn(0f, 1f)
+                                WelcomeFeature(item, Modifier.weight(1f).fillMaxHeight()
+                                    .graphicsLayer { alpha = shown; translationY = (1f - shown) * 16.dp.toPx() })
+                            }
+                            repeat(columns - items.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
             }
+            Spacer(Modifier.height(24.dp))
+            Text("Choose your look", modifier = Modifier.align(Alignment.Start), fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp, color = palette.textPrimary)
+            Text("You can change it any time in Settings.", modifier = Modifier.align(Alignment.Start),
+                fontSize = 13.sp, color = palette.textSecondary)
+            Spacer(Modifier.height(6.dp))
+            com.example.ui.components.HorizontalThemeSelector(selectedTheme, onThemeSelected)
             Spacer(Modifier.height(12.dp))
         }
         // Decoration never gates navigation: Continue and Skip remain usable while it animates.
@@ -420,21 +462,38 @@ private fun WelcomeNoteView(
             onHeightChanged = { footerHeight = it }, primaryLabel = "Continue", onPrimary = onContinue,
             accent = com.example.ui.theme.LocalHiPalette.current.primary,
             secondaryLabel = "Skip setup", onSecondary = onSkip, primaryTag = "welcome_continue_button",
-            secondaryTag = "welcome_skip_button",
+            secondaryTag = "welcome_skip_button", step = 0,
         )
     }
 }
 
+private class WelcomeFeatureItem(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val title: String,
+    val description: String,
+)
+
 @Composable
-private fun WelcomeFeature(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
+private fun WelcomeFeature(item: WelcomeFeatureItem, modifier: Modifier = Modifier) {
     val palette = com.example.ui.theme.LocalHiPalette.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = palette.primary, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, color = palette.textPrimary, fontSize = 14.sp)
-            Text(description, color = palette.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(palette.surfaceElevated)
+            .border(1.dp, palette.surfaceBorder.copy(alpha = 0.5f), shape)
+            .semantics(mergeDescendants = true) {}
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(palette.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(item.icon, contentDescription = null, tint = palette.primary, modifier = Modifier.size(22.dp))
         }
+        Text(item.title, fontWeight = FontWeight.SemiBold, color = palette.textPrimary, fontSize = 15.sp)
+        Text(item.description, color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 
@@ -560,7 +619,7 @@ private fun PermissionsSetupView(
             },
             accent = accentColor, primaryEnabled = !requesting,
             secondaryLabel = "Not now", onSecondary = onSkip, secondaryEnabled = !requesting,
-            primaryTag = "grant_permissions_button", message = permissionMessage,
+            primaryTag = "grant_permissions_button", message = permissionMessage, step = 1,
         )
     }
 }
@@ -634,6 +693,7 @@ private fun BoxScope.OnboardingActions(
     contentColor: Color? = null,
     message: String? = null,
     onHeightChanged: (Dp) -> Unit = {},
+    step: Int? = null,
 ) {
     val density = LocalDensity.current
     Column(
@@ -642,6 +702,18 @@ private fun BoxScope.OnboardingActions(
             .background(com.example.ui.theme.LocalHiPalette.current.background).padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        step?.let { current ->
+            // Three setup steps: welcome, permissions, text size.
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                contentDescription = "Step ${current + 1} of 3"
+            }, horizontalArrangement = Arrangement.Center) {
+                repeat(3) { i ->
+                    Box(Modifier.padding(horizontal = 4.dp).height(6.dp).width(if (i == current) 22.dp else 6.dp)
+                        .clip(CircleShape).background(if (i == current) accent else
+                            com.example.ui.theme.LocalHiPalette.current.textSecondary.copy(alpha = 0.35f)))
+                }
+            }
+        }
         message?.let { Text(it, color = com.example.ui.theme.LocalHiPalette.current.textSecondary, fontSize = 14.sp) }
         TextButton(onClick = onSecondary, enabled = secondaryEnabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(secondaryTag)) {

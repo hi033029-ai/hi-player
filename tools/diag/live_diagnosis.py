@@ -359,7 +359,7 @@ def picture(clip):
     time.sleep(5)
     # The first-run player guide dims the whole picture; close it like a person would.
     for _ in range(4):
-        if not tap_label(r"^Skip guide$|^Got it$|^Done$", wait=4):
+        if not tap_label(r"^Skip guide$|^Skip$|^Got it$|^Done$", wait=4):
             break
         time.sleep(1.5)
     time.sleep(6)

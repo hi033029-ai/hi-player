@@ -150,13 +150,7 @@ internal fun VideoLibraryPage(
     val canShowLibrary = mediaAccess.granted && !(mediaAccess.limited && scanStatus == com.example.ui.components.LibraryScanStatus.SCANNING)
     val allVideos = if (canShowLibrary) availableVideos else emptyList()
     val folders = if (canShowLibrary) availableFolders else emptyList()
-    // Share one library guide with MusicScreen instead of showing it again on
-    // every destination or pager tab.
-    val swipeTip = com.example.ui.components.rememberFirstUseTip("library_swipe_tabs_v1")
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(5_000)
-        swipeTip.dismiss()
-    }
+    // The swipe guide is drawn once over the whole pager by HomeScreen.
     val historyRecords by libraryViewModel.historyRecords.collectAsStateWithLifecycle()
     val availableContinueWatching by libraryViewModel.continueWatchingVideos.collectAsStateWithLifecycle()
     val continueWatchingVideos = if (canShowLibrary) availableContinueWatching else emptyList()
@@ -530,9 +524,6 @@ internal fun VideoLibraryPage(
             }
             if (mediaAccess.granted) {
                 com.example.ui.components.LibraryAccessExplanation(audio = false)
-                if (isActive) com.example.ui.components.FirstUseTip(swipeTip, "Swipe to explore your videos",
-                    "Swipe left or right across the library to move between Folders, Videos and Favorites. You can also tap the tabs.",
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
                 // Cached-content and periodic refreshes remain silent.
             }
             if (!mediaAccess.granted || (showScanFeedback && scanStatus == com.example.ui.components.LibraryScanStatus.SCANNING && allVideos.isEmpty())) {

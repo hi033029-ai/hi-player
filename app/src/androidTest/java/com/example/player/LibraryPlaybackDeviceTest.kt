@@ -212,8 +212,8 @@ class LibraryPlaybackDeviceTest {
             engine.isPlaying.value && engine.presentedPlayer.value != null && engine.currentPositionMs.value > 500
         }
         // Cold launch starts with the first-use guide over the transport.
-        tapLabel("Skip guide")
-        awaitStep("guide dismissal") { bounds("Skip guide") == null }
+        tapLabel("Skip")
+        awaitStep("guide dismissal") { bounds("Skip") == null }
         if (bounds("Pause") == null) {
             val window = Rect().also { requireNotNull(automation.rootInActiveWindow).getBoundsInScreen(it) }
             tap(window.centerX(), window.centerY())

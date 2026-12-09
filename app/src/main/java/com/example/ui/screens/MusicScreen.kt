@@ -125,6 +125,7 @@ import com.example.ui.theme.HiCardShape
 import com.example.ui.theme.HiThumbnailShape
 import com.example.viewmodel.LibraryViewModel
 import com.example.viewmodel.MusicViewModel
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -147,12 +148,8 @@ fun MusicScreen(
     val showScanFeedback by musicViewModel.showScanFeedback.collectAsStateWithLifecycle()
     val mediaAccess = com.example.ui.components.rememberLibraryMediaAccess(audio = true) { musicViewModel.loadAudioTracks(showFeedback = true) }
     val audioList = if (mediaAccess.granted) availableAudio else emptyList()
-    // One guide for the whole library, not a new guide for every pager/tab.
-    val swipeTip = com.example.ui.components.rememberFirstUseTip("library_swipe_tabs_v1")
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(5_000)
-        swipeTip.dismiss()
-    }
+    // One guide for the whole library (shared with Videos), not a new guide for every tab.
+    val swipeTip = com.example.ui.components.rememberFirstUseTip("library_swipe_tabs_v2")
     val currentTrack by musicViewModel.currentTrack.collectAsStateWithLifecycle()
     val isPlaying by musicViewModel.isPlaying.collectAsStateWithLifecycle()
     val searchQuery by musicViewModel.searchQuery.collectAsStateWithLifecycle()
@@ -170,6 +167,12 @@ fun MusicScreen(
     }
     val modes = remember { listOf("All Music", "Folders", "Playlists", "Albums", "Artists") }
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { modes.size })
+    LaunchedEffect(pager) {
+        // Swiping (or tapping a tab) shows the person has the idea; end the guide.
+        androidx.compose.runtime.snapshotFlow { pager.settledPage }.collectIndexed { index, _ ->
+            if (index > 0 && swipeTip.visible) swipeTip.dismiss()
+        }
+    }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val libraryMode = modes[pager.settledPage]
     var pendingDeleteTrack by remember { mutableStateOf<AudioItem?>(null) }
@@ -270,164 +273,223 @@ fun MusicScreen(
         } else audioToolbar()
         if (mediaAccess.granted) {
                 com.example.ui.components.LibraryAccessExplanation(audio = true)
-            com.example.ui.components.FirstUseTip(swipeTip, "Swipe to explore your library",
-                "Swipe left or right across the library to move between Songs, Folders, Playlists, Albums and Artists. Tap a tab to jump straight there.",
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp))
             // Background refreshes must not add a banner above the current library.
         }
 
         // Track List
-        androidx.compose.foundation.pager.HorizontalPager(
-            state = pager, key = { modes[it] }, beyondViewportPageCount = 2,
-            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager,
-                snapAnimationSpec = androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
-            userScrollEnabled = pendingDeleteTrack == null && pendingDeleteTracks == null && !audioSelectionMode,
-            modifier = Modifier.weight(1f).fillMaxWidth().testTag("music_library_pager"),
-        ) { page ->
-            val pageMode = modes[page]
-            var selectedCollection by androidx.compose.runtime.saveable.rememberSaveable(pageMode) {
-                mutableStateOf<String?>(null)
-            }
-            androidx.activity.compose.BackHandler(enabled = pager.settledPage == page && selectedCollection != null) {
-                selectedCollection = null
-            }
-            val basePresentation = presentations[pageMode]
-            // Root snapshots already contain sorted group members; opening a
-            // collection is a map lookup, not another scan/filter/loading pass.
-            val collection = selectedCollection
-            val presentation = if (collection == null) basePresentation else
-                basePresentation?.let { AudioLibraryPresentation(
-                    tracks = it.groups[collection].orEmpty(), groups = emptyMap()) }
-            val trackListState = androidx.compose.foundation.lazy.rememberLazyListState()
-            val trackGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-            val collectionGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-            val filteredList = presentation?.tracks.orEmpty()
-            val groupedAudio = presentation?.groups.orEmpty()
-            val playbackQueue = if (groupedAudio.isNotEmpty()) groupedAudio.values.flatten() else filteredList
-            androidx.compose.runtime.SideEffect { if (pager.settledPage == page) selectionCandidates = playbackQueue }
-            Column(Modifier.fillMaxSize()) {
-            if (selectedCollection != null) {
-                TextButton(onClick = { selectedCollection = null }) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = null,
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("All ${pageMode.lowercase()}", color = palette.textPrimary)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pager, key = { modes[it] }, beyondViewportPageCount = 2,
+                flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager,
+                    snapAnimationSpec = androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
+                userScrollEnabled = pendingDeleteTrack == null && pendingDeleteTracks == null && !audioSelectionMode,
+                modifier = Modifier.fillMaxSize().testTag("music_library_pager"),
+            ) { page ->
+                val pageMode = modes[page]
+                var selectedCollection by androidx.compose.runtime.saveable.rememberSaveable(pageMode) {
+                    mutableStateOf<String?>(null)
                 }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (!mediaAccess.granted) {
-                com.example.ui.components.LibraryPermissionPanel(audio = true, onOpenSettings = mediaAccess.openSettings, error = mediaAccess.error)
-            } else if (showScanFeedback && scanStatus == com.example.ui.components.LibraryScanStatus.SCANNING && audioList.isEmpty()) {
-                com.example.ui.components.LibraryScanFeedback(scanStatus, 0, audio = true, centered = true)
-            } else if (presentation == null) {
-                com.example.ui.components.ContentSkeleton(label = "Preparing music…",
-                    layout = com.example.ui.components.SkeletonLayout.MEDIA_LIST)
-            } else if (filteredList.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.activity.compose.BackHandler(enabled = pager.settledPage == page && selectedCollection != null) {
+                    selectedCollection = null
+                }
+                val basePresentation = presentations[pageMode]
+                // Root snapshots already contain sorted group members; opening a
+                // collection is a map lookup, not another scan/filter/loading pass.
+                val collection = selectedCollection
+                val presentation = if (collection == null) basePresentation else
+                    basePresentation?.let { AudioLibraryPresentation(
+                        tracks = it.groups[collection].orEmpty(), groups = emptyMap()) }
+                val trackListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val trackGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                val collectionGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                val filteredList = presentation?.tracks.orEmpty()
+                val groupedAudio = presentation?.groups.orEmpty()
+                val playbackQueue = if (groupedAudio.isNotEmpty()) groupedAudio.values.flatten() else filteredList
+                androidx.compose.runtime.SideEffect { if (pager.settledPage == page) selectionCandidates = playbackQueue }
+                Column(Modifier.fillMaxSize()) {
+                if (selectedCollection != null) {
+                    TextButton(onClick = { selectedCollection = null }) {
                         Icon(
-                            imageVector = Icons.Default.MusicNote,
+                            Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = null,
-                            tint = palette.textTertiary.copy(alpha = 0.4f),
-                            modifier = Modifier.size(64.dp)
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = when (pageMode) {
-                                "Playlists" -> "No playlist tracks yet"
-                                "Folders" -> "No folder tracks found"
-                                "Albums" -> "No album tracks found"
-                                "Artists" -> "No artist tracks found"
-                                else -> "No audio tracks found"
-                            },
-                            color = palette.textSecondary,
-                            fontSize = 14.sp
-                        )
-                        androidx.compose.material3.TextButton(onClick = {
-                            musicViewModel.setSearchQuery("")
-                            scope.launch { pager.animateScrollToPage(0) }
-                            selectedCollection = null
-                            musicViewModel.loadAudioTracks(showFeedback = true)
-                        }) { Text(if (audioList.isEmpty()) "Scan music" else "Show all music") }
+                        Spacer(Modifier.width(6.dp))
+                        Text("All ${pageMode.lowercase()}", color = palette.textPrimary)
                     }
                 }
-            } else if (groupedAudio.isNotEmpty() && selectedCollection == null) {
-                // Artists, albums, and folders are collections, not simply a
-                // flat track list sorted by one field. Open a collection to
-                // show only the tracks that belong to it.
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 148.dp),
-                    state = collectionGridState,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    gridItems(groupedAudio.entries.toList(), key = { entry -> "audio_collection_${entry.key}" }) { entry ->
-                        Card(
-                            border = androidx.compose.foundation.BorderStroke(0.5.dp, com.example.ui.theme.LocalHiPalette.current.surfaceBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { if (audioSelectionMode && pageMode == "Folders") toggleAudioFolder(entry.value) else if (!audioSelectionMode) selectedCollection = entry.key },
-                                    onLongClick = if (pageMode == "Folders") ({ toggleAudioFolder(entry.value) }) else null,
-                                ),
-                            shape = HiCardShape,
-                            colors = CardDefaults.cardColors(containerColor = if (audioSelectionMode && pageMode == "Folders" &&
-                                entry.value.isNotEmpty() && entry.value.all { audioLibraryKey(it) in selectedAudioKeys })
-                                palette.selectionSurface else palette.surface),
-                            elevation = CardDefaults.cardElevation(0.dp),
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Icon(
-                                    imageVector = when (pageMode) {
-                                        "Artists" -> Icons.Default.Headphones
-                                        "Albums" -> Icons.Default.Audiotrack
-                                        else -> Icons.Default.MusicNote
-                                    },
-                                    contentDescription = null,
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = entry.key,
-                                    color = palette.textPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "${entry.value.size} ${if (entry.value.size == 1) "track" else "tracks"}",
-                                    color = palette.textSecondary,
-                                    fontSize = 12.sp,
-                                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (!mediaAccess.granted) {
+                    com.example.ui.components.LibraryPermissionPanel(audio = true, onOpenSettings = mediaAccess.openSettings, error = mediaAccess.error)
+                } else if (showScanFeedback && scanStatus == com.example.ui.components.LibraryScanStatus.SCANNING && audioList.isEmpty()) {
+                    com.example.ui.components.LibraryScanFeedback(scanStatus, 0, audio = true, centered = true)
+                } else if (presentation == null) {
+                    com.example.ui.components.ContentSkeleton(label = "Preparing music…",
+                        layout = com.example.ui.components.SkeletonLayout.MEDIA_LIST)
+                } else if (filteredList.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = palette.textTertiary.copy(alpha = 0.4f),
+                                modifier = Modifier.size(64.dp)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = when (pageMode) {
+                                    "Playlists" -> "No playlist tracks yet"
+                                    "Folders" -> "No folder tracks found"
+                                    "Albums" -> "No album tracks found"
+                                    "Artists" -> "No artist tracks found"
+                                    else -> "No audio tracks found"
+                                },
+                                color = palette.textSecondary,
+                                fontSize = 14.sp
+                            )
+                            androidx.compose.material3.TextButton(onClick = {
+                                musicViewModel.setSearchQuery("")
+                                scope.launch { pager.animateScrollToPage(0) }
+                                selectedCollection = null
+                                musicViewModel.loadAudioTracks(showFeedback = true)
+                            }) { Text(if (audioList.isEmpty()) "Scan music" else "Show all music") }
+                        }
+                    }
+                } else if (groupedAudio.isNotEmpty() && selectedCollection == null) {
+                    // Artists, albums, and folders are collections, not simply a
+                    // flat track list sorted by one field. Open a collection to
+                    // show only the tracks that belong to it.
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 148.dp),
+                        state = collectionGridState,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        gridItems(groupedAudio.entries.toList(), key = { entry -> "audio_collection_${entry.key}" }) { entry ->
+                            Card(
+                                border = androidx.compose.foundation.BorderStroke(0.5.dp, com.example.ui.theme.LocalHiPalette.current.surfaceBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = { if (audioSelectionMode && pageMode == "Folders") toggleAudioFolder(entry.value) else if (!audioSelectionMode) selectedCollection = entry.key },
+                                        onLongClick = if (pageMode == "Folders") ({ toggleAudioFolder(entry.value) }) else null,
+                                    ),
+                                shape = HiCardShape,
+                                colors = CardDefaults.cardColors(containerColor = if (audioSelectionMode && pageMode == "Folders" &&
+                                    entry.value.isNotEmpty() && entry.value.all { audioLibraryKey(it) in selectedAudioKeys })
+                                    palette.selectionSurface else palette.surface),
+                                elevation = CardDefaults.cardElevation(0.dp),
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Icon(
+                                        imageVector = when (pageMode) {
+                                            "Artists" -> Icons.Default.Headphones
+                                            "Albums" -> Icons.Default.Audiotrack
+                                            else -> Icons.Default.MusicNote
+                                        },
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = entry.key,
+                                        color = palette.textPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = "${entry.value.size} ${if (entry.value.size == 1) "track" else "tracks"}",
+                                        color = palette.textSecondary,
+                                        fontSize = 12.sp,
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            } else {
-                if (compactAudioView) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = audioGridMinSize.dp),
-                        state = trackGridState,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize().then(audioGridGestureModifier)
-                    ) {
-                        if (groupedAudio.isNotEmpty()) {
+                } else {
+                    if (compactAudioView) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = audioGridMinSize.dp),
+                            state = trackGridState,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize().then(audioGridGestureModifier)
+                        ) {
+                            if (groupedAudio.isNotEmpty()) {
+                                groupedAudio.forEach { (groupName, tracks) ->
+                                    item(key = "audio_grid_group_$groupName", span = { GridItemSpan(maxLineSpan) }) {
+                                        Text(
+                                            text = groupName,
+                                            color = palette.primary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                                        )
+                                    }
+                                    gridItems(tracks, key = { track -> "audio_grid_${groupName}_${audioLibraryKey(track)}" }, contentType = { "audio_track" }) { track ->
+                                        val isSelected = currentTrack?.uri == track.uri
+                                        AudioTrackCard(
+                                            track = track,
+                                            isSelected = isSelected,
+                                            isMultiSelected = audioLibraryKey(track) in selectedAudioKeys,
+                                            onLongClick = { toggleAudioSelection(track) },
+                                            isPlaying = isSelected && isPlaying,
+                                            onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
+                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) },
+                                            modifier = Modifier.padding(4.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                gridItemsIndexed(filteredList, key = { _, track -> audioLibraryKey(track) }, contentType = { _, _ -> "audio_track" }) { index, track ->
+                                    val isSelected = currentTrack?.uri == track.uri
+                                    AudioTrackCard(
+                                        track = track,
+                                        isSelected = isSelected,
+                                            isMultiSelected = audioLibraryKey(track) in selectedAudioKeys,
+                                            onLongClick = { toggleAudioSelection(track) },
+                                        isPlaying = isSelected && isPlaying,
+                                        onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
+                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) },
+                                        modifier = Modifier.padding(4.dp),
+                                        showReorderHandle = !audioSelectionMode,
+                                        reorderModifier = Modifier.reorderableDrag(
+                                                itemIndex = index,
+                                                itemCount = filteredList.size,
+                                                thresholdPx = reorderThresholdPx,
+                                                onMove = { from, to ->
+                                                    setAudioSort("Custom")
+                                                    musicViewModel.moveTrackInDisplayOrder(
+                                                        filteredList[from].path.ifBlank { filteredList[from].uri.toString() },
+                                                        filteredList[to].path.ifBlank { filteredList[to].uri.toString() }
+                                                    )
+                                                }
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    } else if (groupedAudio.isNotEmpty()) {
+                        LazyColumn(
+                            state = trackListState,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             groupedAudio.forEach { (groupName, tracks) ->
-                                item(key = "audio_grid_group_$groupName", span = { GridItemSpan(maxLineSpan) }) {
+                                item(key = "audio_group_$groupName") {
                                     Text(
                                         text = groupName,
                                         color = palette.primary,
@@ -435,119 +497,64 @@ fun MusicScreen(
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
                                     )
                                 }
-                                gridItems(tracks, key = { track -> "audio_grid_${groupName}_${audioLibraryKey(track)}" }, contentType = { "audio_track" }) { track ->
+                                items(tracks, key = { track -> "audio_${groupName}_${audioLibraryKey(track)}" }, contentType = { "audio_track" }) { track ->
                                     val isSelected = currentTrack?.uri == track.uri
                                     AudioTrackCard(
                                         track = track,
                                         isSelected = isSelected,
-                                        isMultiSelected = audioLibraryKey(track) in selectedAudioKeys,
-                                        onLongClick = { toggleAudioSelection(track) },
+                                            isMultiSelected = audioLibraryKey(track) in selectedAudioKeys,
+                                            onLongClick = { toggleAudioSelection(track) },
                                         isPlaying = isSelected && isPlaying,
                                         onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
-                                    onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) },
-                                        modifier = Modifier.padding(4.dp),
+                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) }
                                     )
                                 }
                             }
-                        } else {
-                            gridItemsIndexed(filteredList, key = { _, track -> audioLibraryKey(track) }, contentType = { _, _ -> "audio_track" }) { index, track ->
+                        }
+                    } else {
+                        LazyColumn(
+                            state = trackListState,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            itemsIndexed(filteredList, key = { _, track -> audioLibraryKey(track) }, contentType = { _, _ -> "audio_track" }) { index, track ->
                                 val isSelected = currentTrack?.uri == track.uri
                                 AudioTrackCard(
                                     track = track,
                                     isSelected = isSelected,
-                                        isMultiSelected = audioLibraryKey(track) in selectedAudioKeys,
-                                        onLongClick = { toggleAudioSelection(track) },
+                                            isMultiSelected = audioLibraryKey(track) in selectedAudioKeys,
+                                            onLongClick = { toggleAudioSelection(track) },
                                     isPlaying = isSelected && isPlaying,
                                     onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
                                     onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) },
-                                    modifier = Modifier.padding(4.dp),
                                     showReorderHandle = !audioSelectionMode,
                                     reorderModifier = Modifier.reorderableDrag(
-                                            itemIndex = index,
-                                            itemCount = filteredList.size,
-                                            thresholdPx = reorderThresholdPx,
-                                            onMove = { from, to ->
-                                                setAudioSort("Custom")
-                                                musicViewModel.moveTrackInDisplayOrder(
-                                                    filteredList[from].path.ifBlank { filteredList[from].uri.toString() },
-                                                    filteredList[to].path.ifBlank { filteredList[to].uri.toString() }
-                                                )
-                                            }
-                                        )
+                                        itemIndex = index,
+                                        itemCount = filteredList.size,
+                                        thresholdPx = reorderThresholdPx,
+                                        onMove = { from, to ->
+                                            setAudioSort("Custom")
+                                            musicViewModel.moveTrackInDisplayOrder(
+                                                filteredList[from].path.ifBlank { filteredList[from].uri.toString() },
+                                                filteredList[to].path.ifBlank { filteredList[to].uri.toString() }
+                                            )
+                                        }
+                                    )
                                 )
                             }
-                        }
-                    }
-                } else if (groupedAudio.isNotEmpty()) {
-                    LazyColumn(
-                        state = trackListState,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        groupedAudio.forEach { (groupName, tracks) ->
-                            item(key = "audio_group_$groupName") {
-                                Text(
-                                    text = groupName,
-                                    color = palette.primary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
-                                )
-                            }
-                            items(tracks, key = { track -> "audio_${groupName}_${audioLibraryKey(track)}" }, contentType = { "audio_track" }) { track ->
-                                val isSelected = currentTrack?.uri == track.uri
-                                AudioTrackCard(
-                                    track = track,
-                                    isSelected = isSelected,
-                                        isMultiSelected = audioLibraryKey(track) in selectedAudioKeys,
-                                        onLongClick = { toggleAudioSelection(track) },
-                                    isPlaying = isSelected && isPlaying,
-                                    onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
-                                    onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) }
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        state = trackListState,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        itemsIndexed(filteredList, key = { _, track -> audioLibraryKey(track) }, contentType = { _, _ -> "audio_track" }) { index, track ->
-                            val isSelected = currentTrack?.uri == track.uri
-                            AudioTrackCard(
-                                track = track,
-                                isSelected = isSelected,
-                                        isMultiSelected = audioLibraryKey(track) in selectedAudioKeys,
-                                        onLongClick = { toggleAudioSelection(track) },
-                                isPlaying = isSelected && isPlaying,
-                                onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
-                                onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) },
-                                showReorderHandle = !audioSelectionMode,
-                                reorderModifier = Modifier.reorderableDrag(
-                                    itemIndex = index,
-                                    itemCount = filteredList.size,
-                                    thresholdPx = reorderThresholdPx,
-                                    onMove = { from, to ->
-                                        setAudioSort("Custom")
-                                        musicViewModel.moveTrackInDisplayOrder(
-                                            filteredList[from].path.ifBlank { filteredList[from].uri.toString() },
-                                            filteredList[to].path.ifBlank { filteredList[to].uri.toString() }
-                                        )
-                                    }
-                                )
-                            )
                         }
                     }
                 }
+                }
+                }
             }
-            }
+            // First use: a hand shows that swiping moves between the library tabs.
+            if (mediaAccess.granted && !audioSelectionMode) {
+                com.example.ui.components.LibrarySwipeCoach(swipeTip,
+                    "Swipe left or right to move between Songs, Folders, Playlists, Albums and Artists")
             }
         }
 

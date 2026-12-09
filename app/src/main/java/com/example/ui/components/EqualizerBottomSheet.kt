@@ -29,6 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
+/** Presets offered in the video equalizer sheet and its touch-and-hold quick list. */
+val EqualizerPresetNames = listOf("Custom", "Flat", "Bass Boost", "Jazz", "Rock", "Classical", "Vocal",
+    "Dance", "Electronic", "Acoustic", "Podcast", "Movie")
+
 /** In-player controls for the existing video equalizer. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,8 +43,7 @@ fun EqualizerBottomSheet(
     onCustomBandChange: (Int, Float) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
 ) {
-    val presets = listOf("Custom", "Flat", "Bass Boost", "Jazz", "Rock", "Classical", "Vocal",
-        "Dance", "Electronic", "Acoustic", "Podcast", "Movie")
+    val presets = EqualizerPresetNames
     // The engine maps these five logical bands onto the device's actual bands.
     val bands = listOf("Low", "Low-mid", "Mid", "High-mid", "High")
     val palette = LocalHiPalette.current

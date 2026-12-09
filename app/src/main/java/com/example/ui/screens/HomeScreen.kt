@@ -94,6 +94,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -141,6 +142,7 @@ import kotlin.math.roundToInt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import kotlinx.coroutines.flow.drop
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -176,6 +178,12 @@ fun HomeScreen(
     val viewMode by libraryViewModel.viewMode.collectAsStateWithLifecycle()
     val scanStatus by libraryViewModel.scanStatus.collectAsStateWithLifecycle()
     val mediaAccess = com.example.ui.components.rememberLibraryMediaAccess(audio = false) { libraryViewModel.refreshVideos() }
+    // Shared with MusicScreen: the swipe guide is shown once for the whole library.
+    val swipeTip = com.example.ui.components.rememberFirstUseTip("library_swipe_tabs_v2")
+    LaunchedEffect(pager) {
+        // Swiping (or tapping a tab) shows the person has the idea; end the guide.
+        snapshotFlow { pager.settledPage }.drop(1).collect { if (swipeTip.visible) swipeTip.dismiss() }
+    }
     val canShow = mediaAccess.granted && !(mediaAccess.limited && scanStatus == com.example.ui.components.LibraryScanStatus.SCANNING)
     val visibleVideos = if (canShow) availableVideos else emptyList()
     val visibleFolders = if (canShow) availableFolders else emptyList()
@@ -203,24 +211,31 @@ fun HomeScreen(
                 )
             }
         }
-    androidx.compose.foundation.pager.HorizontalPager(
-        state = pager,
-        key = { modes[it].name },
-        beyondViewportPageCount = 2,
-        flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager,
-            snapAnimationSpec = androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
-        userScrollEnabled = !selectionActive && selectedFolder == null && treePath == null,
-        modifier = Modifier.weight(1f).fillMaxWidth().testTag("video_library_pager"),
-    ) { page ->
-        VideoLibraryPage(
-            libraryViewModel, onVideoSelected, onPlayFromStart, onOpenSettings,
-            onMoveVideosToRecycleBin, Modifier.fillMaxSize(), includeHeader, onSearchRequested,
-            pageMode = modes[page], isActive = pager.settledPage == page, mediaAccess = mediaAccess,
-            onSelectionChanged = { if (pager.settledPage == page) selectionActive = it },
-            onSelectionToolbarChanged = { if (pager.settledPage == page) selectionToolbar = it },
-            onPlaybackQueueSelected = onPlaybackQueueSelected,
-            onPlayAsAudio = onPlayAsAudio,
-        )
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pager,
+            key = { modes[it].name },
+            beyondViewportPageCount = 2,
+            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager,
+                snapAnimationSpec = androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
+            userScrollEnabled = !selectionActive && selectedFolder == null && treePath == null,
+            modifier = Modifier.fillMaxSize().testTag("video_library_pager"),
+        ) { page ->
+            VideoLibraryPage(
+                libraryViewModel, onVideoSelected, onPlayFromStart, onOpenSettings,
+                onMoveVideosToRecycleBin, Modifier.fillMaxSize(), includeHeader, onSearchRequested,
+                pageMode = modes[page], isActive = pager.settledPage == page, mediaAccess = mediaAccess,
+                onSelectionChanged = { if (pager.settledPage == page) selectionActive = it },
+                onSelectionToolbarChanged = { if (pager.settledPage == page) selectionToolbar = it },
+                onPlaybackQueueSelected = onPlaybackQueueSelected,
+                onPlayAsAudio = onPlayAsAudio,
+            )
+        }
+        // First use: a hand shows that swiping moves between Folders, Videos and Favorites.
+        if (mediaAccess.granted && selectedFolder == null && treePath == null && !selectionActive) {
+            com.example.ui.components.LibrarySwipeCoach(swipeTip,
+                "Swipe left or right to move between Folders, Videos and Favorites")
+        }
     }
     }
 }
