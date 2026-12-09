@@ -62,8 +62,6 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
     val current = services.coordinator.activeSnapshot
     var appearance by remember { mutableStateOf(false) }
     var managingExtensions by remember { mutableStateOf(false) }
-    var blocking by remember { mutableStateOf(store.adBlock) }
-    var popups by remember { mutableStateOf(services.settings.popupBlock) }
     var detection by remember { mutableStateOf(store.videoHandoff) }
     var webpageZoom by remember(services.settings) { mutableIntStateOf(services.settings.zoom) }
     var updating by remember { mutableStateOf(false) }
@@ -102,37 +100,6 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
                     }) { managingExtensions = true }
                 }
 
-                SettingsSection("Privacy") {
-                    SettingsSwitchRow(Icons.Default.Shield, "Block ads and trackers",
-                        "Stops known ad requests and hides ads on pages", blocking) {
-                        blocking = it; store.adBlock = it; services.applyTrackingProtection(it)
-                    }
-                    SettingsDivider()
-                    SettingsSwitchRow(Icons.Default.Block, "Block pop-ups",
-                        "Links you tap can still open new tabs", popups) {
-                        services.settings.changePopupBlock(it); popups = services.settings.popupBlock
-                    }
-                    val site = android.net.Uri.parse(current.url).host
-                    if (!site.isNullOrBlank() && !current.privateTab) {
-                        val rules = remember(context) { context.getSharedPreferences("gecko_popup_sites", android.content.Context.MODE_PRIVATE) }
-                        var mode by remember(site) { mutableStateOf(rules.getString(site, "default") ?: "default") }
-                        Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
-                            Text("Pop-ups on $site", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for ((option, label) in listOf("default" to "Default", "allow" to "Allow", "block" to "Block")) {
-                                    FilterChip(selected = mode == option, onClick = {
-                                        mode = option
-                                        if (option == "default") rules.edit().remove(site).apply()
-                                        else rules.edit().putString(site, option).apply()
-                                    }, label = { Text(label) })
-                                }
-                            }
-                        }
-                    }
-                }
-
                 SettingsSection("Text and appearance") {
                     SettingsSliderRow(Icons.Default.TextFields, "Webpage text", "$webpageZoom%",
                         value = webpageZoom.toFloat(), range = 80f..200f, steps = 11,
@@ -141,10 +108,10 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
                         resetLabel = if (webpageZoom != 100) "Reset to 100%" else null, onReset = { applyZoom(100) },
                         note = textFeedback ?: "Changing it reloads the open page.")
                     SettingsDivider()
-                    SettingsSliderRow(Icons.Default.TextFields, "App text", "${args.appTextSizeSp} sp",
+                    SettingsSliderRow(Icons.Default.TextFields, "App text", AppTextSize.label(args.appTextSizeSp),
                         value = args.appTextSizeSp.toFloat(), range = AppTextSize.sliderRange, steps = AppTextSize.SLIDER_STEPS,
                         onChange = { args.onAppTextSizeChange(it.roundToInt()) }, onChangeFinished = {},
-                        resetLabel = if (args.appTextSizeSp != AppTextSize.DEFAULT) "Reset to ${AppTextSize.DEFAULT} sp" else null,
+                        resetLabel = if (args.appTextSizeSp != AppTextSize.DEFAULT) "Match phone text size" else null,
                         onReset = { args.onAppTextSizeChange(AppTextSize.DEFAULT) }, note = null)
                     SettingsDivider()
                     SettingsNavRow(Icons.Default.Palette, "More browser settings", "Password autofill, page skipping and more") { appearance = true }
@@ -199,6 +166,7 @@ internal fun GeckoSettingsPanel(args: GeckoBrowserArguments, services: GeckoBrow
         services.settings,
         canReloadCurrentPage = current.url.isNotBlank(),
         onReloadCurrentPage = { services.coordinator.reload() },
+        currentSite = android.net.Uri.parse(current.url).host?.takeIf { it.isNotBlank() && !current.privateTab },
     ) { appearance = false }
 }
 
@@ -276,6 +244,14 @@ private fun SettingsSliderRow(icon: ImageVector, title: String, valueLabel: Stri
         }
         Slider(value = value, valueRange = range, steps = steps, onValueChange = onChange,
             onValueChangeFinished = onChangeFinished,
+            // Steps still snap, without a row of dots across the track.
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = palette.primary,
+                activeTrackColor = palette.primary,
+                inactiveTrackColor = palette.surfaceElevated,
+                activeTickColor = androidx.compose.ui.graphics.Color.Transparent,
+                inactiveTickColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
             modifier = Modifier.padding(start = 40.dp).semantics { contentDescription = "$title size" })
         Row(Modifier.fillMaxWidth().padding(start = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(note.orEmpty(), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary, modifier = Modifier.weight(1f))

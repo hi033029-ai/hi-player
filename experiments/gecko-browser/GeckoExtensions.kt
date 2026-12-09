@@ -118,6 +118,12 @@ internal object GeckoAddons {
     /** Opens a website in a browser tab; supplied by the browser shell. */
     var openWebPage: ((String) -> Unit)? = null
 
+    /** "Add extensions" goes straight to Mozilla's add-ons site in a browser tab. */
+    fun browseStore() {
+        val open = openWebPage
+        if (open != null) open(GeckoAddonLinks.BROWSE_URL) else showManager = true
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val scope = MainScope()
     private var runtime: GeckoRuntime? = null
@@ -587,33 +593,9 @@ internal fun GeckoExtensionsManager(onBrowse: (() -> Unit)? = null, onDismiss: (
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(20.dp)).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Add an extension", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                    Text("Tap Install, or find more on Mozilla's add-ons site. Only add-ons signed by Mozilla can be added.",
-                        style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                    val installedNames = GeckoAddons.extensions.map { GeckoAddons.name(it).lowercase() }
-                    GeckoPopularAddons.list.filter { (label, _) -> installedNames.none { it.startsWith(label.lowercase().substringBefore(' ')) } }.forEach { (label, slug) ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-                            OutlinedButton(enabled = !busy, onClick = { GeckoAddons.installFromInput(slug) }) { Text("Install") }
-                        }
-                    }
-                    Button(onClick = {
-                        val open = GeckoAddons.openWebPage
-                        if (open == null) GeckoAddons.status = "Open the browser first, then try again."
-                        else { onDismiss(); onBrowse?.invoke(); open(GeckoAddonLinks.BROWSE_URL) }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Find extensions") }
-                    OutlinedTextField(input, { input = it }, singleLine = true, enabled = !busy,
-                        label = { Text("Add-on link or name") }, placeholder = { Text("ublock-origin") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedButton(enabled = !busy && input.isNotBlank(), onClick = { GeckoAddons.installFromInput(input) },
-                        modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Working…" else "Add from link") }
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    GeckoAddons.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary) }
-                }
                 Text("Installed", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                 if (!GeckoAddons.loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else if (GeckoAddons.extensions.isEmpty()) Text("No extensions yet. Tap Find extensions to add one, such as an ad blocker or dark mode.",
+                else if (GeckoAddons.extensions.isEmpty()) Text("No extensions yet. Add one below, such as an ad blocker or dark mode.",
                     style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                 for (extension in GeckoAddons.extensions) {
                     val meta = extension.metaData
@@ -647,6 +629,30 @@ internal fun GeckoExtensionsManager(onBrowse: (() -> Unit)? = null, onDismiss: (
                         }
                     }
                 }
+                Column(Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(20.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Add an extension", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                    Text("Tap Install, or find more on Mozilla's add-ons site. Only add-ons signed by Mozilla can be added.",
+                        style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    val installedNames = GeckoAddons.extensions.map { GeckoAddons.name(it).lowercase() }
+                    GeckoPopularAddons.list.filter { (label, _) -> installedNames.none { it.startsWith(label.lowercase().substringBefore(' ')) } }.forEach { (label, slug) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                            OutlinedButton(enabled = !busy, onClick = { GeckoAddons.installFromInput(slug) }) { Text("Install") }
+                        }
+                    }
+                    Button(onClick = {
+                        val open = GeckoAddons.openWebPage
+                        if (open == null) GeckoAddons.status = "Open the browser first, then try again."
+                        else { onDismiss(); onBrowse?.invoke(); open(GeckoAddonLinks.BROWSE_URL) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Find extensions") }
+                    OutlinedTextField(input, { input = it }, singleLine = true, enabled = !busy,
+                        label = { Text("Add-on link or name") }, placeholder = { Text("ublock-origin") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(enabled = !busy && input.isNotBlank(), onClick = { GeckoAddons.installFromInput(input) },
+                        modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Working…" else "Add from link") }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    GeckoAddons.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary) }
+                }
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -669,7 +675,9 @@ internal fun GeckoExtensions(onLeaveSettings: () -> Unit = {}) {
         count == 0 -> "No extensions added yet."
         else -> GeckoAddons.extensions.joinToString(", ") { GeckoAddons.name(it) }
     }, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    Button(onClick = { managing = true }) { Text(if (count == 0) "Add extensions" else "Manage extensions") }
+    Button(onClick = {
+        if (count == 0 && GeckoAddons.openWebPage != null) { onLeaveSettings(); GeckoAddons.browseStore() } else managing = true
+    }) { Text(if (count == 0) "Add extensions" else "Manage extensions") }
     if (managing) GeckoExtensionsManager(onBrowse = onLeaveSettings) { managing = false }
 }
 
@@ -702,7 +710,7 @@ internal fun GeckoExtensionsHomeSection() {
             }
             Column(
                 Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
-                    .clickable(onClickLabel = "Add extensions", role = Role.Button) { GeckoAddons.showManager = true }
+                    .clickable(onClickLabel = "Find extensions on Mozilla's add-ons site", role = Role.Button) { GeckoAddons.browseStore() }
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -721,7 +729,7 @@ internal fun GeckoExtensionsHomeSection() {
 internal fun GeckoExtensionActions(onDismiss: () -> Unit) {
     val active = GeckoAddons.extensions.filter { it.metaData.enabled }
     Text("Extensions", style = MaterialTheme.typography.titleMedium)
-    if (active.isEmpty()) TextButton(onClick = { onDismiss(); GeckoAddons.showManager = true }) { Text("Add extensions") }
+    if (active.isEmpty()) TextButton(onClick = { onDismiss(); GeckoAddons.browseStore() }) { Text("Add extensions") }
     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (extension in active) {
             val badge = GeckoAddons.actions[extension.id]?.badgeText?.takeIf { it.isNotBlank() }

@@ -287,7 +287,8 @@ fun ArchiveItemCard(
                 }
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Side by side, so the card stays one compact row instead of two button heights.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 // Quick Extract Button
                 IconButton(
                     onClick = onExtract,

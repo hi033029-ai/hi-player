@@ -73,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
@@ -296,6 +297,9 @@ fun PlayerScreen(
     var showLockedUnlockControl by remember { mutableStateOf(false) }
     var firstFrameRendered by remember(currentVideo?.uri, usingVlc) { mutableStateOf(false) }
     var pendingGrade by remember(currentVideo?.uri) { mutableStateOf<(() -> Unit)?>(null) }
+    // A copy of the picture shown while brightness above 100% moves the video between surfaces.
+    var handoverFrame by remember(currentVideo?.uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var handoverRect by remember(currentVideo?.uri) { mutableStateOf<android.graphics.Rect?>(null) }
 
     var hdrWindow by remember(currentVideo?.uri) { mutableStateOf<Boolean?>(null) }
 
@@ -838,6 +842,29 @@ fun PlayerScreen(
                 displaySize = displaySize)
         }
         }
+        handoverFrame?.let { frame ->
+            val rect = handoverRect
+            val handoverAlpha = remember(frame) { androidx.compose.animation.core.Animatable(1f) }
+            LaunchedEffect(frame) {
+                // The new surface needs a few frames to start (a paused one is redrawn at 250 ms).
+                delay(450)
+                handoverAlpha.animateTo(0f, tween(150))
+                if (handoverFrame === frame) handoverFrame = null
+            }
+            var origin by remember { mutableStateOf(Offset.Zero) }
+            androidx.compose.foundation.Canvas(
+                Modifier.fillMaxSize()
+                    .onGloballyPositioned { origin = it.positionInWindow() }
+                    .alpha(handoverAlpha.value)
+            ) {
+                if (rect != null) drawImage(
+                    frame,
+                    dstOffset = IntOffset((rect.left - origin.x).roundToInt(), (rect.top - origin.y).roundToInt()),
+                    dstSize = IntSize(rect.width(), rect.height()),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                )
+            }
+        }
         // Brightness above 100% is drawn into the video by the picture pipeline;
         // no layer is laid over the picture. Only frame-shape modes add black mattes.
         val matteWindow = shownWindow
@@ -903,17 +930,38 @@ fun PlayerScreen(
                 onScrubCancel = { playerViewModel.onScrubCancel() },
                 onBrightnessGestureStart = playerViewModel::onBrightnessGestureStart,
                 onBrightnessGestureEnd = {
-                    playerViewModel.onBrightnessGestureEnd()
-                    // Re-apply the committed level after release. Some devices
-                    // deliver a preference-state update in the same frame as the
-                    // final pointer event; writing the final value here prevents
-                    // that update from visually undoing a completed swipe.
-                    playerViewModel.playerBrightness.value?.let { level ->
-                        activity?.let { act ->
-                            val attributes = act.window.attributes
-                            attributes.screenBrightness = level.coerceAtMost(1f)
-                            act.window.attributes = attributes
+                    fun commitBrightness() {
+                        playerViewModel.onBrightnessGestureEnd()
+                        // Re-apply the committed level after release. Some devices
+                        // deliver a preference-state update in the same frame as the
+                        // final pointer event; writing the final value here prevents
+                        // that update from visually undoing a completed swipe.
+                        playerViewModel.playerBrightness.value?.let { level ->
+                            activity?.let { act ->
+                                val attributes = act.window.attributes
+                                attributes.screenBrightness = level.coerceAtMost(1f)
+                                act.window.attributes = attributes
+                            }
                         }
+                    }
+                    // Crossing 100% moves the video onto (or off) the picture pipeline. Hold the
+                    // current frame on screen while that happens instead of showing black.
+                    val level = playerViewModel.playerBrightness.value ?: 1f
+                    val grade = pictureGrade
+                    val act = activity
+                    val switching = !usingVlc && !isHdrContent && act != null &&
+                        ((grade == null && level > 1f) ||
+                            (grade != null && grade.preset == com.example.player.ColorPresets.NEUTRAL && level <= 1f))
+                    if (switching && act != null) {
+                        com.example.ui.VideoFrameHandover.capture(act.window.decorView) { bitmap, rect ->
+                            if (bitmap != null && rect != null) {
+                                handoverFrame = bitmap.asImageBitmap()
+                                handoverRect = rect
+                            }
+                            commitBrightness()
+                        }
+                    } else {
+                        commitBrightness()
                     }
                 },
                 onVolumeGestureStart = { playerViewModel.onVolumeGestureStart() },

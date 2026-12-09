@@ -2582,13 +2582,13 @@ private fun BrowserSettingsDialog(
                             onValueChange = { onTextZoomChange((it / 10f).roundToInt() * 10) },
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Webpage text size" })
                         TextButton(onClick = { onTextZoomChange(100) }, enabled = textZoom != 100) { Text("Reset webpage text to 100%") }
-                        Text("App text · ${appTextSizeSp}sp", color = palette.textPrimary, fontWeight = FontWeight.Medium)
-                        Text("Changes HiOne controls and menus, including this screen. System font size is respected too.", color = palette.textSecondary)
+                        Text("App text · ${AppTextSize.label(appTextSizeSp)}", color = palette.textPrimary, fontWeight = FontWeight.Medium)
+                        Text("Changes HiOne controls and menus, including this screen. System size matches your phone's text size.", color = palette.textSecondary)
                         Slider(value = appTextSizeSp.toFloat(), valueRange = AppTextSize.sliderRange, steps = AppTextSize.SLIDER_STEPS,
                             onValueChange = { onAppTextSizeChange(it.roundToInt()) },
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "App text size" })
                         TextButton(onClick = { onAppTextSizeChange(AppTextSize.DEFAULT) }, enabled = appTextSizeSp != AppTextSize.DEFAULT) {
-                            Text("Reset app text to ${AppTextSize.DEFAULT}sp")
+                            Text("Match phone text size")
                         }
                     }
                 }

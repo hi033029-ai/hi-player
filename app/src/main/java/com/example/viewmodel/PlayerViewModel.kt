@@ -831,7 +831,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onScrubEnd() {
         _scrubTimeMs.value?.let { target ->
-            engine.seekTo(target)
+            engine.seekToNearby(target)
             saveCurrentProgress()
         }
         _scrubTimeMs.value = null

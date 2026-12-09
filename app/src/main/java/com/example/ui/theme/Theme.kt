@@ -24,7 +24,7 @@ data class HiUiMetrics(
     val logoSize: Dp,
     val titleTextSize: androidx.compose.ui.unit.TextUnit
 )
-private const val COMPACT_APP_FONT_SCALE = 0.80f
+
 
 // Nested appearance themes use the same device density as the app root.
 internal val LocalUnscaledDensity = compositionLocalOf<Density?> { null }
@@ -120,7 +120,7 @@ fun HiPlayerTheme(
     val baseDensity = LocalUnscaledDensity.current ?: LocalDensity.current
     val scaledDensity = Density(
         density = baseDensity.density,
-        fontScale = baseDensity.fontScale * uiTextScale * COMPACT_APP_FONT_SCALE
+        fontScale = baseDensity.fontScale * uiTextScale
     )
 
     val uiMetrics = HiUiMetrics(

@@ -156,6 +156,8 @@ internal fun GeckoAppearanceDialog(
     settings: GeckoBrowserSettings,
     canReloadCurrentPage: Boolean = true,
     onReloadCurrentPage: () -> Unit = {},
+    /** Site of the open regular tab, for its own pop-up rule. */
+    currentSite: String? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -228,6 +230,7 @@ internal fun GeckoAppearanceDialog(
                         settings.adBlock, "Ad and tracker blocking", settings::changeAdBlock)
                     GeckoSettingSwitchRow("Block unwanted pop-ups", "Review new windows before they open", Icons.Default.Block,
                         settings.popupBlock, "Block pop-ups", settings::changePopupBlock)
+                    if (currentSite != null) GeckoSitePopupRule(currentSite)
                     GeckoSettingSwitchRow("Skip page transitions", "Try to continue through supported pages", Icons.Default.Refresh,
                         settings.pageSkipper, "Skip page transitions", settings::changePageSkipper)
                     GeckoSettingsHeading("Videos")
@@ -276,5 +279,27 @@ private fun GeckoSettingSwitchRow(
             Text(description, color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
         }
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** Per-site pop-up rule for the open site: follow the main switch, always allow, or always block. */
+@Composable
+private fun GeckoSitePopupRule(site: String) {
+    val context = LocalContext.current
+    val palette = LocalHiPalette.current
+    val rules = remember(context) { context.getSharedPreferences("gecko_popup_sites", Context.MODE_PRIVATE) }
+    var mode by remember(site) { mutableStateOf(rules.getString(site, "default") ?: "default") }
+    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp)) {
+        Text("Pop-ups on $site", color = palette.textPrimary, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((option, label) in listOf("default" to "Follow switch", "allow" to "Allow", "block" to "Block")) {
+                androidx.compose.material3.FilterChip(selected = mode == option, onClick = {
+                    mode = option
+                    if (option == "default") rules.edit().remove(site).apply()
+                    else rules.edit().putString(site, option).apply()
+                }, label = { Text(label) })
+            }
+        }
     }
 }

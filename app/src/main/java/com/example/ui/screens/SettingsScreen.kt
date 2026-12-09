@@ -267,7 +267,7 @@ fun SettingsScreen(
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "${settings.uiTextSizeSp}sp",
+                        text = AppTextSize.label(settings.uiTextSizeSp),
                         fontSize = 13.sp,
                         color = palette.primary,
                         fontWeight = FontWeight.Bold

@@ -1,5 +1,6 @@
 package com.example.data
 
+import kotlin.math.roundToInt
 import com.example.player.ColorPreset
 import com.example.player.ColorPresets
 
@@ -56,7 +57,15 @@ object AppTextSize {
     const val SLIDER_STEPS = MAX - MIN - 1
     val sliderRange = MIN.toFloat()..MAX.toFloat()
 
-    fun scale(sizeSp: Int): Float = sizeSp.coerceIn(MIN, MAX) / 14f
+    /**
+     * Multiplier on top of the phone's own text size. [DEFAULT] means "same as the
+     * system", so OS font scaling is always respected and never shrunk by default.
+     */
+    fun scale(sizeSp: Int): Float = sizeSp.coerceIn(MIN, MAX) / DEFAULT.toFloat()
+
+    /** What the setting shows: relative to the phone's text size. */
+    fun label(sizeSp: Int): String =
+        if (sizeSp == DEFAULT) "System size" else "${(scale(sizeSp) * 100).roundToInt()}%"
 }
 
 enum class HwAccelerationMode(val id: String, val displayName: String, val description: String) {

@@ -264,7 +264,7 @@ private fun TextSizeSetupView(
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Small", fontSize = 11.sp, color = com.example.ui.theme.LocalHiPalette.current.textSecondary)
-                        Text("${textSizeSp}sp", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accent)
+                        Text(AppTextSize.label(textSizeSp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accent)
                         Text("Large", fontSize = 11.sp, color = com.example.ui.theme.LocalHiPalette.current.textSecondary)
                     }
                 }

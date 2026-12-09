@@ -88,6 +88,8 @@ internal object PlaybackBackendPolicy {
 }
 
 @OptIn(UnstableApi::class)
+private const val SWIPE_SEEK_TOLERANCE_US = 3_000_000L
+
 class HiPlayerEngine(
     private val context: Context,
     private val coroutineScope: CoroutineScope
@@ -1676,6 +1678,26 @@ class HiPlayerEngine(
                 .setType(0).send()
         }
         requestPausedVideoFrame(player)
+    }
+
+    /**
+     * Swipe seeking: a keyframe within a few seconds of the target is accepted, so the
+     * picture carries on at once instead of freezing while the decoder works forward
+     * to an exact frame. Without a nearby keyframe the seek stays exact.
+     */
+    fun seekToNearby(positionMs: Long) {
+        val player = exoPlayer
+        if (_usesVlc.value || player == null || player.seekParameters != SeekParameters.EXACT) {
+            seekTo(positionMs)
+            return
+        }
+        player.setSeekParameters(SeekParameters(SWIPE_SEEK_TOLERANCE_US, SWIPE_SEEK_TOLERANCE_US))
+        try {
+            seekTo(positionMs)
+        } finally {
+            // Messages run in order on the playback thread: only this seek uses the tolerance.
+            player.setSeekParameters(SeekParameters.EXACT)
+        }
     }
 
     private fun requestPausedVideoFrame(player: ExoPlayer) {
