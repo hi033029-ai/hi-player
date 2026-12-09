@@ -1203,7 +1203,7 @@ fun PlayerScreen(
         if (firstFrameRendered && !isScreenLocked && areControlsVisible && !showHdrPresetMenu && !showHdrCustomizer && activeSheet == ActiveSheet.NONE) {
             com.example.ui.components.PlayerGestureCoach(
                 playerTip, guideHdrBounds, guideAspectBounds, guideEqualizerBounds, guideRootOrigin,
-                modifier = Modifier.fillMaxSize().padding(bottom = bottomControlsHeight),
+                modifier = Modifier.fillMaxSize(),
             )
         }
             com.example.ui.HdrEnablingWindow(hdrWindow == true && playerError == null,

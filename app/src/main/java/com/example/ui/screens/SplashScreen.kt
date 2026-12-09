@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -304,13 +305,15 @@ private fun WelcomeNoteView(
             onIntroFinished()
         } else intro.snapTo(1f)
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val scroll = rememberScrollState()
+    // Clipped so the logo, which scrolls with the page, never draws over the status bar.
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val gather = (intro.value / 0.65f).coerceIn(0f, 1f)
         val rise = ((intro.value - 0.55f) / 0.45f).coerceIn(0f, 1f)
         val startY = (maxHeight / 2 - 70.dp).coerceAtLeast(20.dp)
         Column(
             modifier = Modifier.fillMaxSize().padding(bottom = footerHeight)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -389,7 +392,10 @@ private fun WelcomeNoteView(
             Spacer(Modifier.height(12.dp))
         }
         // Decoration never gates navigation: Continue and Skip remain usable while it animates.
+        // The logo belongs to the top of the page: it moves up with the content instead of
+        // staying pinned over the feature cards.
         Box(Modifier.align(Alignment.TopCenter).offset(y = startY + (20.dp - startY) * rise)
+            .offset { androidx.compose.ui.unit.IntOffset(0, -scroll.value) }
             .size(96.dp).scale(1.65f - 0.65f * rise).testTag("first_run_pixel_logo"),
             contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(96.dp)) {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GoogleSignInConfiguration reads the Google Services web client ID by name
+     (getIdentifier), so resource shrinking can't see it is used. Without it the
+     release build shows Google sign-in as "setup required". -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/default_web_client_id" />
