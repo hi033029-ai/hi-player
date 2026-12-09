@@ -302,6 +302,20 @@
     }, {capture:true, passive:false});
     for (const type of ["touchend", "touchcancel"]) document.addEventListener(type, () => { pinch = null; }, true);
     window.addEventListener("pagehide", () => { exitPip(); resetZoom(); });
+    // Moving a tab into the floating window hides the page for a moment, and some sites pause
+    // on that. Remember a pause that happened while hidden so the move can carry on playing.
+    let pausedWhileHidden = null;
+    document.addEventListener("pause", event => {
+      if (document.hidden) pausedWhileHidden = {media: event.target, at: Date.now()};
+    }, true);
+    document.addEventListener("play", () => { pausedWhileHidden = null; }, true);
+    // Only a pause caused by the move itself, not one from leaving the app earlier.
+    const resumeAfterMove = () => {
+      const paused = pausedWhileHidden;
+      pausedWhileHidden = null;
+      const media = paused && Date.now() - paused.at < 2000 ? paused.media : null;
+      if (media && media.isConnected && media.paused && !media.ended) media.play().catch(() => {});
+    };
     for (const type of ["playing","loadedmetadata","durationchange","ended","emptied","pause"])
       document.addEventListener(type, () => reportModes(), true);
     port.onMessage.addListener(message => {
@@ -329,6 +343,9 @@
       if (message.command === "mini-exit") { restoreMini(); return; }
       if (message.command === "pip-enter") { enterPip(); return; }
       if (message.command === "pip-exit") { exitPip(); return; }
+      if (message.command === "float-enter") { enterPip(); setTimeout(resumeAfterMove, 300); return; }
+      if (message.command === "float-exit") { exitPip(); setTimeout(resumeAfterMove, 300); return; }
+      if (message.command === "media-pause") { const media = mediaElement(); if (media) media.pause(); return; }
       if (message.command === "media-toggle") {
         const media = mediaElement();
         if (media) { if (media.paused) media.play().catch(() => {}); else media.pause(); }

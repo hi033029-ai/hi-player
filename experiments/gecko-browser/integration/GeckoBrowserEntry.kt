@@ -18,6 +18,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
@@ -34,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -119,6 +122,35 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
     // Extensions act on the selected tab (popups, buttons, tabs.query); tell Gecko which it is.
     LaunchedEffect(activeSession, snapshot.url, snapshot.loading) { GeckoAddons.setActiveTab(activeSession) }
     var mini by remember(activeSession, snapshot.url) { mutableStateOf(false) }
+    // Back on a playing video keeps it playing in a floating window and opens the page before it
+    // in a new tab. Each tab's recent pages are remembered in memory only, to find that page.
+    var floating by remember { mutableStateOf<GeckoManagedTab?>(null) }
+    val trails = remember { mutableMapOf<Int, MutableList<Pair<String, Boolean>>>() }
+    LaunchedEffect(coordinator.activeId, snapshot.url, snapshot.videoPlaying) {
+        val url = snapshot.url
+        if (url.isBlank()) return@LaunchedEffect
+        val trail = trails.getOrPut(coordinator.activeId) { mutableListOf() }
+        if (trail.lastOrNull()?.first != url) { trail.add(url to false); if (trail.size > 20) trail.removeAt(0) }
+        if (snapshot.videoPlaying) trail[trail.lastIndex] = url to true
+    }
+    fun closeFloating(tab: GeckoManagedTab) {
+        if (floating === tab) floating = null
+        GeckoFeatureBridge.mediaCommand(tab.engine.session, "media-pause")
+        // The video's own tab goes with its window; the page before it is open in the new tab.
+        if (coordinator.tabs.any { it.id == tab.tab.id } && coordinator.activeId != tab.tab.id) coordinator.closeTab(tab.tab.id)
+    }
+    fun floatVideo(): Boolean {
+        val tab = coordinator.controller.activeSession() as? GeckoManagedTab ?: return false
+        val trail = trails[tab.tab.id].orEmpty()
+        val current = coordinator.activeSnapshot.url
+        // The latest earlier page that was not itself a video, so the new tab doesn't start one.
+        val previous = trail.dropLast(1).lastOrNull { (url, video) -> !video && url != current }?.first
+        floating?.let { old -> closeFloating(old) }
+        if (!coordinator.open(tab.tab.privateTab)) return false
+        previous?.let { coordinator.load(it) }
+        floating = tab
+        return true
+    }
     DisposableEffect(activeSession, snapshot.url) {
         onDispose { activeSession?.let { GeckoFeatureBridge.mediaCommand(it, "mini-exit") } }
     }
@@ -141,6 +173,13 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
         val pip = arguments.isInPictureInPicture
         if (pip && activeSession != null) GeckoFeatureBridge.mediaCommand(activeSession, "pip-enter")
         onDispose { if (pip && activeSession != null) GeckoFeatureBridge.mediaCommand(activeSession, "pip-exit") }
+    }
+    LaunchedEffect(coordinator.activeId, coordinator.revision) {
+        val tab = floating ?: return@LaunchedEffect
+        if (tab.tab.id == coordinator.activeId) {
+            floating = null
+            GeckoFeatureBridge.mediaCommand(tab.engine.session, "float-exit")
+        } else if (coordinator.tabs.none { it.id == tab.tab.id }) floating = null
     }
     fun navigate(raw: String) {
         val url = normalizeBrowserInput(raw, provider) ?: return
@@ -166,6 +205,22 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
         onDispose { activity.lifecycle.removeObserver(observer); coordinator.controller.setHostActive(false); services.unbind(registry) }
     }
     LaunchedEffect(arguments.isInPictureInPicture) { coordinator.controller.setHostActive(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || arguments.isInPictureInPicture) }
+    // The controller only keeps its selected tab active; the floating tab follows the app too.
+    DisposableEffect(floating, activity) {
+        val tab = floating
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> tab?.engine?.setHostActive(true)
+                Lifecycle.Event.ON_STOP -> tab?.engine?.setHostActive(activity.isInPictureInPictureMode)
+                else -> Unit
+            }
+        }
+        if (tab != null) activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(floating, arguments.isInPictureInPicture) {
+        floating?.engine?.setHostActive(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || arguments.isInPictureInPicture)
+    }
     DisposableEffect(fullscreen, activity) {
         val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         if (fullscreen) controller.hide(WindowInsetsCompat.Type.systemBars())
@@ -221,9 +276,13 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
                 },
                 onSettings = { showSettings = true }, onExit = { owner.release(); latest.onBack() },
                 onNavigate = ::navigate, onVideoBack = {
-                    // YouTube runs its own player: Back goes back there instead of shrinking the video.
-                    if (mini || activeSession == null || com.example.ui.screens.isHiBrowserYoutube(coordinator.activeSnapshot.url)) false else {
-                        if (fullscreen) coordinator.exitFullScreen()
+                    // Fullscreen Back only leaves fullscreen. Otherwise the video keeps playing in a
+                    // floating window while the page before it opens. With no room for another tab,
+                    // other sites shrink the video in place; YouTube, with its own player, goes back.
+                    if (mini || activeSession == null || fullscreen) false
+                    else if (floatVideo()) true
+                    else if (com.example.ui.screens.isHiBrowserYoutube(coordinator.activeSnapshot.url)) false
+                    else {
                         mini = GeckoFeatureBridge.mediaCommand(activeSession, "mini-enter")
                         mini
                     }
@@ -237,6 +296,19 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
                 account = accountHooks,
                 openDownloads = arguments.openDownloads, onDownloadsConsumed = arguments.onDownloadsConsumed,
             )
+            floating?.let { tab ->
+                androidx.compose.runtime.key(tab) {
+                    GeckoFloatingVideo(
+                        tab = tab,
+                        playing = coordinator.snapshots[tab.tab.id]?.videoPlaying == true,
+                        onExpand = { coordinator.select(tab.tab.id) },
+                        onClose = { closeFloating(tab) },
+                        // Just above the bottom arrows, following them as the toolbar moves.
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 12.dp)
+                            .offset { androidx.compose.ui.unit.IntOffset(0, -(GeckoArrowRow.bottom + 56.dp).roundToPx()) },
+                    )
+                }
+            }
             if (mini && !arguments.isInPictureInPicture) TextButton(onClick = {
                 activeSession?.let { GeckoFeatureBridge.mediaCommand(it, "mini-exit") }
                 mini = false
