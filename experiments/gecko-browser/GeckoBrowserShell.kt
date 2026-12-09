@@ -271,9 +271,17 @@ internal fun GeckoBrowserShell(
         }
         AlertDialog(
             onDismissRequest = ::leaveError,
-            title = { Text("Page could not be loaded") },
-            text = { Text(if (snapshot.error == GeckoPageError.SECURITY) "The connection could not be verified." else "Check the address or connection and try again.") },
-            confirmButton = { TextButton(onClick = { coordinator.reload() }) { Text("Retry") } },
+            title = { Text(if (snapshot.error == GeckoPageError.SECURITY) "Connection not secure" else "Page didn't load") },
+            text = {
+                Text(
+                    if (snapshot.error == GeckoPageError.SECURITY) {
+                        "HiOne couldn't confirm this site's identity, so it didn't open the page. Go back, or try again later."
+                    } else {
+                        "Check the address and your internet connection, then try again."
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = { coordinator.reload() }) { Text("Try again") } },
             dismissButton = { TextButton(onClick = ::leaveError) { Text(if (coordinator.canGoBack) "Back" else "Home") } },
         )
     }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -69,6 +70,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.example.ui.theme.AppModalBottomSheet as ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.SwipeToDismissBox
@@ -102,7 +105,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,7 +141,13 @@ private fun HiTabCountBox(count: Int, color: Color) {
         modifier = Modifier.size(24.dp).border(2.dp, color, RoundedCornerShape(6.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 99) ":)" else count.toString(), color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(
+            if (count > 99) "99+" else count.toString(),
+            color = color,
+            fontSize = if (count > 99) 8.sp else 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
     }
 }
 
@@ -232,9 +244,16 @@ internal fun HiBrowserToolbar(
             Box {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .clickable { providerMenu = true },
+                        .clickable(
+                            onClickLabel = "Change search engine",
+                            role = androidx.compose.ui.semantics.Role.Button,
+                        ) { providerMenu = true }
+                        .clearAndSetSemantics {
+                            contentDescription = if (isPrivate) "Private tab, search with $selectedProvider" else "Search with $selectedProvider"
+                            role = androidx.compose.ui.semantics.Role.Button
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isPrivate) {
@@ -261,7 +280,9 @@ internal fun HiBrowserToolbar(
                                 modifier = Modifier
                                     .size(52.dp)
                                     .clip(CircleShape)
-                                    .clickable {
+                                    .background(if (selected) palette.selectionSurface else Color.Transparent)
+                                    .border(if (selected) 2.dp else 0.dp, if (selected) palette.primary else Color.Transparent, CircleShape)
+                                    .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton) {
                                         providerMenu = false
                                         onProviderSelect(index)
                                     },
@@ -552,7 +573,7 @@ private fun HiMenuTile(item: HiMenuAction, onClick: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun HiSegment(selected: Boolean, onClick: () -> Unit, content: @Composable (Color) -> Unit) {
+private fun HiSegment(selected: Boolean, label: String, onClick: () -> Unit, content: @Composable (Color) -> Unit) {
     val palette = LocalHiPalette.current
     Box(
         modifier = Modifier
@@ -560,7 +581,12 @@ private fun HiSegment(selected: Boolean, onClick: () -> Unit, content: @Composab
             .width(60.dp)
             .clip(RoundedCornerShape(20.dp)).hiContainerBorder(RoundedCornerShape(20.dp))
             .background(if (selected) palette.primary else Color.Transparent)
-            .clickable(onClick = onClick),
+            .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = label
+                this.selected = selected
+                role = androidx.compose.ui.semantics.Role.Tab
+            },
         contentAlignment = Alignment.Center,
     ) {
         content(if (selected) com.example.ui.theme.contrastContentColor(palette.primary, palette.surface) else palette.textPrimary)
@@ -604,25 +630,63 @@ internal fun HiBrowserTabSwitcher(
                 }
                 Spacer(Modifier.weight(1f))
                 Row(modifier = Modifier.clip(RoundedCornerShape(24.dp)).hiContainerBorder(RoundedCornerShape(24.dp)).background(palette.surface).padding(4.dp)) {
-                    HiSegment(selected = !privateMode, onClick = { privateMode = false }) { color ->
-                        HiTabCountBox(tabs.count { !it.privateTab }, color)
+                    val normalCount = tabs.count { !it.privateTab }
+                    HiSegment(
+                        selected = !privateMode,
+                        label = if (normalCount == 1) "Tabs, 1 open" else "Tabs, $normalCount open",
+                        onClick = { privateMode = false },
+                    ) { color ->
+                        HiTabCountBox(normalCount, color)
                     }
-                    HiSegment(selected = privateMode, onClick = { privateMode = true }) { color ->
-                        Icon(Icons.Default.VisibilityOff, contentDescription = "Private tabs", tint = color)
+                    val privateCount = tabs.count { it.privateTab }
+                    HiSegment(
+                        selected = privateMode,
+                        label = if (privateCount == 1) "Private tabs, 1 open" else "Private tabs, $privateCount open",
+                        onClick = { privateMode = true },
+                    ) { color ->
+                        Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = color)
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.width(48.dp))
             }
             if (shown.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        if (privateMode) Icons.Default.VisibilityOff else Icons.Default.Language,
+                        contentDescription = null,
+                        tint = palette.textTertiary,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        if (privateMode) "No private tabs. Pages in private tabs aren't saved to history." else "No open tabs",
+                        if (privateMode) "No private tabs" else "No tabs open",
+                        color = palette.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (privateMode) "Pages in private tabs aren't saved to history." else "Open a tab to start browsing.",
                         color = palette.textSecondary,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(32.dp),
                     )
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = { onNewTab(privateMode) },
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (privateMode) "Open private tab" else "Open new tab")
+                    }
+                }
                 }
             } else {
                 LazyVerticalGrid(
@@ -672,10 +736,14 @@ internal fun HiBrowserTabSwitcher(
                         .width(72.dp)
                         .clip(RoundedCornerShape(16.dp)).hiContainerBorder(RoundedCornerShape(16.dp))
                         .background(palette.primary)
-                        .clickable { onNewTab(privateMode) },
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onNewTab(privateMode) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = if (privateMode) "New private tab" else "New tab", tint = Color.White)
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = if (privateMode) "New private tab" else "New tab",
+                        tint = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface),
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Done") }
@@ -740,7 +808,7 @@ private fun HiBrowserTabCardView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Close, contentDescription = "Close tab", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
             }
         }
@@ -860,15 +928,18 @@ internal fun HiBrowserHome(
                     Text("Quick links", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Row(
-                        modifier = Modifier.clip(RoundedCornerShape(50))
+                        modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
                             .background(palette.surfaceElevated)
-                            .clickable { editing = !editing }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .clickable(
+                                onClickLabel = if (editing) "Finish editing quick links" else "Edit quick links",
+                                role = androidx.compose.ui.semantics.Role.Button,
+                            ) { editing = !editing }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             if (editing) Icons.Default.Check else Icons.Default.Edit,
-                            contentDescription = if (editing) "Done editing" else "Edit shortcuts",
+                            contentDescription = null,
                             tint = palette.primary,
                             modifier = Modifier.size(16.dp),
                         )
@@ -900,7 +971,7 @@ internal fun HiBrowserHome(
                     enter = fadeIn(animationSpec = tween(150)),
                     exit = fadeOut(animationSpec = tween(100)),
                 ) {
-                    Text("Tap a shortcut to remove it", color = palette.textTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("Tap a quick link to remove it", color = palette.textTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             if (extensions != null) {
@@ -960,7 +1031,17 @@ private fun HiShortcutTile(
 ) {
     val palette = LocalHiPalette.current
     Column(
-        modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        modifier = modifier.clip(RoundedCornerShape(16.dp))
+            .clickable(
+                onClickLabel = when {
+                    url == null -> "Add a quick link"
+                    editing -> "Remove $label"
+                    else -> null
+                },
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onClick,
+            )
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(modifier = Modifier.size(66.dp)) {
@@ -982,10 +1063,10 @@ private fun HiShortcutTile(
             }
             if (editing && url != null) {
                 Box(
-                    modifier = Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(Color(0xFFE53935)),
+                    modifier = Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(14.dp))
                 }
             }
         }

@@ -405,8 +405,8 @@ internal fun GeckoExtensionsHost() {
     GeckoAddons.manageTarget?.let { extension -> GeckoExtensionQuickManage(extension) }
     GeckoAddons.removalTarget?.let { extension ->
         AlertDialog(onDismissRequest = { GeckoAddons.removalTarget = null }, title = { Text("Remove ${GeckoAddons.name(extension)}?") },
-            text = { Text("Its settings and saved data in this browser are deleted.") },
-            confirmButton = { TextButton(onClick = { GeckoAddons.removalTarget = null; GeckoAddons.remove(extension) }) { Text("Remove") } },
+            text = { Text("Its settings and saved data in this browser will be deleted.") },
+            confirmButton = { TextButton(onClick = { GeckoAddons.removalTarget = null; GeckoAddons.remove(extension) }) { Text("Remove extension") } },
             dismissButton = { TextButton(onClick = { GeckoAddons.removalTarget = null }) { Text("Cancel") } })
     }
     if (GeckoAddons.showManager) GeckoExtensionsManager { GeckoAddons.showManager = false }
@@ -653,8 +653,8 @@ internal fun GeckoExtensionsManager(onBrowse: (() -> Unit)? = null, onDismiss: (
     }
     removal?.let { extension ->
         AlertDialog(onDismissRequest = { removal = null }, title = { Text("Remove ${GeckoAddons.name(extension)}?") },
-            text = { Text("Its settings and saved data in this browser are deleted.") },
-            confirmButton = { TextButton(onClick = { removal = null; GeckoAddons.remove(extension) }) { Text("Remove") } },
+            text = { Text("Its settings and saved data in this browser will be deleted.") },
+            confirmButton = { TextButton(onClick = { removal = null; GeckoAddons.remove(extension) }) { Text("Remove extension") } },
             dismissButton = { TextButton(onClick = { removal = null }) { Text("Cancel") } })
     }
 }

@@ -58,7 +58,7 @@ def augment(result):
     key = 'main/compatibility/Patched_GeckoTabController.kt'
     result[key] = replace_once(result[key], '    fun load(url: String) { check(!closed);', '    fun activeSession(): GeckoManagedSession<View>? = if (closed) null else sessions[activeId]\n    fun load(url: String) { check(!closed);', 'active session access')
     key = 'main/engine/GeckoBrowserShell.kt'
-    result[key] = replace_once(result[key], '"Check the address or connection and try again."', 'if (snapshot.error == GeckoPageError.PROTECTION) "Local browser protection could not start. Retry or use the original browser." else "Check the address or connection and try again."', 'protection recovery message')
+    result[key] = replace_once(result[key], '"Check the address and your internet connection, then try again."', 'if (snapshot.error == GeckoPageError.PROTECTION) "The browser\'s local protection didn\'t start. Try again, or use the original browser." else "Check the address and your internet connection, then try again."', 'protection recovery message')
     key = 'main/integration/GeckoBrowserEntry.kt'
     t = result[key]
     t = replace_once(t, '            GeckoBrowserChrome(', '            if (arguments.isInPictureInPicture) GeckoBrowserSurface(coordinator.controller, Modifier.fillMaxSize()) else GeckoBrowserChrome(', 'PiP content-only rendering')
