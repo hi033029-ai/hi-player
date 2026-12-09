@@ -80,7 +80,6 @@ jobs:
           STORE_PASSWORD: android
           KEY_PASSWORD: android
           KEY_ALIAS: androiddebugkey
-          HI_PLAYER_OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           rm -rf app/build/outputs/apk/release
           gradle --no-daemon --no-configuration-cache :app:assembleRelease --max-workers=2 \
@@ -96,7 +95,6 @@ jobs:
           STORE_PASSWORD: android
           KEY_PASSWORD: android
           KEY_ALIAS: androiddebugkey
-          HI_PLAYER_OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           rm -rf app/build/outputs/bundle/release
           gradle --no-daemon --no-configuration-cache :app:bundleRelease --max-workers=2 \
