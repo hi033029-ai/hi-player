@@ -1367,6 +1367,8 @@ fun PlayerScreen(
             ActiveSheet.SUBTITLE_SETTINGS -> {
                 SubtitleSettingsBottomSheet(
                     videoTitle = currentVideo?.title,
+                    videoUri = currentVideo?.uri,
+                    videoSizeBytes = currentVideo?.sizeBytes ?: 0L,
                     subtitleTracks = availableSubtitleTracks,
                     subtitleOffsetMs = subtitleOffsetMs,
                     onSelectTrack = { playerViewModel.selectSubtitleTrack(it) },

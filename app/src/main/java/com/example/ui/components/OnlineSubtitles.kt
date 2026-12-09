@@ -61,7 +61,8 @@ private val SheetError: Color @Composable get() = if (LocalHiPalette.current.isD
  * in a result or a short explanation.
  */
 @Composable
-internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit, onLoaded: () -> Unit = {}) {
+internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit, onLoaded: () -> Unit = {},
+    videoUri: Uri? = null, videoSizeBytes: Long = 0L) {
     var open by remember(videoTitle) { mutableStateOf(false) }
     if (!open) {
         OutlinedButton(
@@ -92,6 +93,8 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit, onLoaded: 
     var chosen by remember { mutableStateOf<FreeSubtitles.Title?>(null) }
     var results by remember { mutableStateOf<List<FreeSubtitles.Subtitle>>(emptyList()) }
     var archiveResults by remember { mutableStateOf<List<PublicSubtitleSearch.Match>>(emptyList()) }
+    // Read once: the file name, size and fingerprint pick subtitles made for this release.
+    var videoFile by remember { mutableStateOf<FreeSubtitles.VideoFile?>(null) }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
 
     fun show(text: String?, error: Boolean = false) { message = text; messageIsError = error }
@@ -120,7 +123,8 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit, onLoaded: 
         chosen = target
         results = emptyList()
         busyLabel = "Finding subtitles for ${target.name}…"
-        results = FreeSubtitles.subtitles(target, query(), languages)
+        if (videoFile == null && videoUri != null) videoFile = FreeSubtitles.describe(context, videoUri, videoTitle, videoSizeBytes)
+        results = FreeSubtitles.subtitles(target, query(), languages, videoFile)
         show(if (results.isEmpty()) "No subtitles found for ${target.name}" +
             (if (target.series) " season ${query().season ?: 1}, episode ${query().episode ?: 1}." else ".") else null)
     }
@@ -192,7 +196,8 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit, onLoaded: 
                     selected = item.imdbId == chosen?.imdbId,
                     enabled = !busy,
                     onClick = { if (item.imdbId != chosen?.imdbId) step("Finding subtitles…") { loadSubtitles(item) } },
-                    label = { Text(item.name + (item.year.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""), maxLines = 1) },
+                    label = { Text(item.name + " · " + (if (item.series) "Series" else "Movie") +
+                        (item.year.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""), maxLines = 1) },
                     colors = FilterChipDefaults.filterChipColors(labelColor = SheetText, selectedLabelColor = SheetText,
                         selectedContainerColor = SheetAccent.copy(alpha = 0.25f),
                         disabledLabelColor = SheetTextSecondary, disabledSelectedContainerColor = SheetAccent.copy(alpha = 0.15f)),
@@ -204,6 +209,15 @@ internal fun OnlineSubtitles(videoTitle: String, load: (Uri) -> Unit, onLoaded: 
             Text("Show subtitles for season ${season.ifBlank { "1" }}, episode ${episode.ifBlank { "1" }}")
         }
 
+        // Say exactly what is being matched, so a wrong guess is easy to spot and change.
+        chosen?.let { target ->
+            val q = query()
+            if (results.isNotEmpty()) Text(
+                "Subtitles for " + target.name + (target.year.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
+                    (if (target.series) " · Season ${q.season ?: 1}, Episode ${q.episode ?: 1}" else " · Movie") +
+                    (if (videoFile?.hash != null) " · matched to this file first" else ""),
+                color = SheetTextSecondary, fontSize = 12.sp)
+        }
         results.take(60).forEach { subtitle ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(enabled = !busy) {

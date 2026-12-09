@@ -14,4 +14,14 @@ class SubtitleQueryTest {
         assertEquals(SubtitleQuery("Blade Runner 2049", year = 2017), SubtitleQuery.from("Blade Runner 2049 (2017)"))
         assertEquals(SubtitleQuery("Blade Runner 2049"), SubtitleQuery.from("Blade Runner 2049"))
     }
+    @Test fun openSubtitlesHashAddsSizeAndLittleEndianSums() {
+        val size = 200_000L
+        val bytes = ByteArray(size.toInt()).also { it[0] = 1; it[size.toInt() - 65_536] = 2 }
+        val hash = FreeSubtitles.openSubtitlesHash(size) { buffer, position ->
+            val count = minOf(buffer.remaining().toLong(), size - position).toInt()
+            buffer.put(bytes, position.toInt(), count); count
+        }
+        assertEquals("%016x".format(size + 1 + 2), hash)
+        assertEquals(null, FreeSubtitles.openSubtitlesHash(1_000) { _, _ -> 0 })
+    }
 }

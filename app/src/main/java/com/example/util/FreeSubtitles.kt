@@ -59,6 +59,11 @@ internal object FreeSubtitles {
 
     data class Title(val imdbId: String, val name: String, val year: String, val series: Boolean)
     data class Subtitle(val id: String, val url: String, val languageCode: String, val languageName: String, val number: Int)
+    /**
+     * The video being watched: its file name (no folder), size and OpenSubtitles hash.
+     * The subtitle service uses them to put files made for this exact release first.
+     */
+    data class VideoFile(val name: String, val size: Long, val hash: String?)
 
     private const val CATALOG = "https://v3-cinemeta.strem.io"
     private const val SUBTITLES = "https://opensubtitles-v3.strem.io"
@@ -91,16 +96,20 @@ internal object FreeSubtitles {
     }
 
     /** Subtitles for [title] (and the episode in [query] for series), device languages first. */
-    suspend fun subtitles(title: Title, query: SubtitleQuery, preferredLanguages: List<String>): List<Subtitle> = withContext(Dispatchers.IO) {
+    suspend fun subtitles(title: Title, query: SubtitleQuery, preferredLanguages: List<String>, file: VideoFile? = null): List<Subtitle> = withContext(Dispatchers.IO) {
         require(imdbId.matches(title.imdbId))
         val video = if (title.series) {
             val season = query.season ?: 1
             val episode = query.episode ?: 1
             "series/${title.imdbId}:$season:$episode"
         } else "movie/${title.imdbId}"
-        val response = runCatching { JSONObject(text(get("$SUBTITLES/subtitles/$video.json", 2_000_000))) }
+        suspend fun fetch(path: String) = runCatching { JSONObject(text(get("$SUBTITLES/subtitles/$path.json", 2_000_000))).optJSONArray("subtitles") }
             .getOrElse { if (it is FreeSubtitlesException) throw it else throw FreeSubtitlesException(Problem.SERVICE) }
-        val list = response.optJSONArray("subtitles") ?: return@withContext emptyList()
+        // Stremio add-on extras: the file's name, size and hash rank subtitles for this release
+        // first. If the service refuses them or finds nothing, ask again by title alone.
+        val extras = file?.let { extraArgs(it) }
+        val list = (if (extras != null) (try { fetch("$video/$extras") } catch (_: FreeSubtitlesException) { null })?.takeIf { it.length() > 0 } else null)
+            ?: fetch(video) ?: return@withContext emptyList()
         val counts = mutableMapOf<String, Int>()
         val subtitles = (0 until list.length()).mapNotNull { i ->
             val item = list.optJSONObject(i) ?: return@mapNotNull null
@@ -133,6 +142,51 @@ internal object FreeSubtitles {
         File.createTempFile("subtitle-", if (vtt) ".vtt" else ".srt", dir).apply { writeText(text) }
     }
 
+    private fun extraArgs(file: VideoFile): String? {
+        val parts = buildList {
+            file.hash?.takeIf { Regex("[0-9a-f]{16}").matches(it) }?.let { add("videoHash=$it") }
+            if (file.size > 0) add("videoSize=${file.size}")
+            // Only the name, never a folder path.
+            file.name.substringAfterLast('/').substringAfterLast('\\').take(200).takeIf { it.isNotBlank() }
+                ?.let { add("filename=" + Uri.encode(it)) }
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString("&")
+    }
+
+    /** Name, size and OpenSubtitles hash of a local video; null for streams or unreadable files. */
+    suspend fun describe(context: android.content.Context, uri: Uri, name: String, knownSize: Long): VideoFile? = withContext(Dispatchers.IO) {
+        if (uri.scheme !in setOf("content", "file")) return@withContext null
+        runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                val size = knownSize.takeIf { it > 0 } ?: descriptor.statSize
+                java.io.FileInputStream(descriptor.fileDescriptor).channel.use { channel ->
+                    VideoFile(name, size.coerceAtLeast(0), openSubtitlesHash(size) { buffer, position -> channel.read(buffer, position) })
+                }
+            }
+        }.getOrNull() ?: VideoFile(name, knownSize, null)
+    }
+
+    /**
+     * The OpenSubtitles hash: file size plus the 64-bit little-endian sums of the
+     * first and last 64 KiB. [read] fills the buffer from a file position.
+     */
+    internal fun openSubtitlesHash(size: Long, read: (ByteBuffer, Long) -> Int): String? {
+        val chunk = 65_536
+        if (size < chunk * 2L) return null
+        fun sum(position: Long): Long? {
+            val buffer = ByteBuffer.allocate(chunk).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            var at = position
+            while (buffer.hasRemaining()) { val count = read(buffer, at); if (count <= 0) return null; at += count }
+            buffer.flip()
+            var total = 0L
+            while (buffer.remaining() >= 8) total += buffer.long
+            return total
+        }
+        val head = sum(0L) ?: return null
+        val tail = sum(size - chunk) ?: return null
+        return "%016x".format(size + head + tail)
+    }
+
     fun languageName(code: String): String {
         val tag = when (code) { "pob", "pt-br" -> return "Portuguese (Brazil)"; "ze" -> return "Chinese (bilingual)"; else -> code }
         return Locale(tag).getDisplayLanguage(Locale.ENGLISH).takeIf { it.isNotBlank() && !it.equals(tag, true) }
@@ -152,7 +206,8 @@ internal object FreeSubtitles {
         uri.scheme == "https" && uri.userInfo == null && uri.host.orEmpty().lowercase(Locale.ROOT).let { it == "strem.io" || it.endsWith(".strem.io") }
     }.getOrDefault(false)
 
-    private fun normalize(text: String) = text.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    private fun normalize(text: String) = text.lowercase(Locale.ROOT).replace(Regex("['’`]"), "")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
     private suspend fun readLimited(input: java.io.InputStream, limit: Int): ByteArray {
         val out = ByteArrayOutputStream()

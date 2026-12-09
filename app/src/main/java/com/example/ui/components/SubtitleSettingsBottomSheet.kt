@@ -62,6 +62,8 @@ fun SubtitleSettingsBottomSheet(
     onOpenCustomizeAppearance: () -> Unit = {},
     onDismiss: () -> Unit,
     videoTitle: String? = null,
+    videoUri: Uri? = null,
+    videoSizeBytes: Long = 0L,
 ) {
     val subtitlePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -88,7 +90,8 @@ fun SubtitleSettingsBottomSheet(
                     SubtitleTrackRow(track.label, track.isSelected) { onSelectTrack(track) }
                 }
             }
-            videoTitle?.let { androidx.compose.runtime.key(it) { OnlineSubtitles(it, onLoadExternalSubtitle, onLoaded = onDismiss) } }
+            videoTitle?.let { androidx.compose.runtime.key(it) { OnlineSubtitles(it, onLoadExternalSubtitle, onLoaded = onDismiss,
+                videoUri = videoUri, videoSizeBytes = videoSizeBytes) } }
             if (subtitleTracks.isEmpty()) {
                 Text("No embedded captions detected. Load a subtitle file below.",
                     color = PickerTextSecondary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
