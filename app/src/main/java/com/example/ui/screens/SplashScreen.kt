@@ -398,6 +398,7 @@ private fun WelcomeNoteView(
             .offset { androidx.compose.ui.unit.IntOffset(0, -scroll.value) }
             .size(96.dp).scale(1.65f - 0.65f * rise).testTag("first_run_pixel_logo"),
             contentAlignment = Alignment.Center) {
+            val logoColor = com.example.ui.theme.LocalHiPalette.current.primary
             Canvas(Modifier.size(96.dp)) {
                 val targets = listOf(
                     0.27f to 0.20f, 0.27f to 0.32f, 0.27f to 0.44f, 0.27f to 0.56f, 0.27f to 0.68f, 0.27f to 0.80f,
@@ -408,13 +409,14 @@ private fun WelcomeNoteView(
                 targets.forEachIndexed { i, (x, y) ->
                     val sx = ((i * 47 + 13) % 101) / 100f
                     val sy = ((i * 71 + 29) % 101) / 100f
-                    drawRect(color = Color(0xFF009DA8).copy(alpha = (1f - rise).coerceIn(0f, 1f)),
+                    drawRect(color = logoColor.copy(alpha = (1f - rise).coerceIn(0f, 1f)),
                         topLeft = androidx.compose.ui.geometry.Offset(size.width * (sx + (x - sx) * gather), size.height * (sy + (y - sy) * gather)),
                         size = androidx.compose.ui.geometry.Size(size.width * 0.055f, size.height * 0.055f))
                 }
             }
             Image(painter = com.example.ui.components.rememberHiPlayerLogoPainter(),
                 contentDescription = "HiOne logo", contentScale = ContentScale.Fit,
+                colorFilter = com.example.ui.components.HiOneLogoTint(),
                 modifier = Modifier.size(70.dp).alpha(((gather - 0.60f) / 0.40f).coerceIn(0f, 1f)))
         }
         OnboardingActions(

@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -18,17 +19,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 
-/** One vector master for headers, onboarding, splash and Hi Browser branding. */
+/**
+ * The HiOne mark alone (a folder with a play symbol), with no background square. Draw it
+ * with [HiOneLogoTint] so it takes the current theme's colour.
+ */
 @Composable
-fun rememberHiPlayerLogoPainter(): Painter = painterResource(R.drawable.hi_player_brand_mark)
+fun rememberHiPlayerLogoPainter(): Painter = painterResource(R.drawable.hi_one_logo_glyph)
 
-/** White-backed vector badge. No decorative frame competes with the pixel detail. */
+/** The theme's accent colour for the logo; the page behind it shows through the play cut-out. */
+@Composable
+fun HiOneLogoTint(): ColorFilter = ColorFilter.tint(com.example.ui.theme.LocalHiPalette.current.primary)
+
+/** The logo for headers, onboarding and HiBrowser: the mark in the theme's colour, no frame. */
 @Composable
 fun HiPlayerLogoBadge(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
-    shape: Shape = RoundedCornerShape(percent = 38), // Continuous smooth Squircle
-    backgroundColor: Color = Color(0xFFFFFFFF)
+    shape: Shape = RoundedCornerShape(percent = 38),
+    backgroundColor: Color = Color.Transparent,
 ) {
     Box(
         modifier = modifier
@@ -41,9 +49,8 @@ fun HiPlayerLogoBadge(
             painter = rememberHiPlayerLogoPainter(),
             contentDescription = "HiOne Logo",
             contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .size(size)
-                .clip(shape)
+            colorFilter = HiOneLogoTint(),
+            modifier = Modifier.size(size * 0.86f),
         )
     }
 }

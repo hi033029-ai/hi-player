@@ -802,7 +802,8 @@ private fun HiBrowserTabCardView(
                 tab.url.isBlank() -> Image(
                     painter = rememberHiPlayerLogoPainter(),
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).hiContainerBorder(RoundedCornerShape(5.dp)),
+                    colorFilter = com.example.ui.components.HiOneLogoTint(),
+                    modifier = Modifier.size(18.dp),
                 )
                 else -> Icon(Icons.Default.Language, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
             }
@@ -884,6 +885,7 @@ internal fun HiBrowserHome(
                     Image(
                         painter = rememberHiPlayerLogoPainter(),
                         contentDescription = null,
+                        colorFilter = com.example.ui.components.HiOneLogoTint(),
                         modifier = Modifier.size(44.dp),
                     )
                     Spacer(Modifier.width(8.dp))
