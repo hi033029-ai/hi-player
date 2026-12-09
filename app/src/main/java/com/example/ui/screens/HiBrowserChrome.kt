@@ -1153,8 +1153,8 @@ internal fun HiBrowserLibrary(
                 Spacer(Modifier.weight(1f))
                 Row(modifier = Modifier.clip(RoundedCornerShape(24.dp)).hiContainerBorder(RoundedCornerShape(24.dp)).background(palette.surface).padding(4.dp)) {
                     HiLibrarySection.entries.forEach { entry ->
-                        HiSegment(selected = section == entry, onClick = { section = entry }) { color ->
-                            Icon(entry.icon, contentDescription = entry.label, tint = color)
+                        HiSegment(selected = section == entry, label = entry.label, onClick = { section = entry }) { color ->
+                            Icon(entry.icon, contentDescription = null, tint = color)
                         }
                     }
                 }
