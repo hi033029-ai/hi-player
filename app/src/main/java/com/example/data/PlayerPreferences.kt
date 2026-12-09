@@ -510,11 +510,12 @@ class PlayerPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.NIGHT_AUDIO] = enabled }
     }
 
-    suspend fun setOpenSubtitlesCredentials(apiKey: String, username: String, password: String) {
+    /** Saves the API key and account name; passwords are never stored (any old one is removed). */
+    suspend fun setOpenSubtitlesAccount(apiKey: String, username: String) {
         context.dataStore.edit {
-            it[Keys.OS_API_KEY] = apiKey
-            it[Keys.OS_USERNAME] = username
-            it[Keys.OS_PASSWORD] = password
+            it[Keys.OS_API_KEY] = apiKey.trim()
+            it[Keys.OS_USERNAME] = username.trim()
+            it.remove(Keys.OS_PASSWORD)
         }
     }
 }

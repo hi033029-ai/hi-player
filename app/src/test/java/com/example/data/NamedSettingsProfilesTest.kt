@@ -21,21 +21,22 @@ class NamedSettingsProfilesTest {
     @Before fun clear() = runBlocking { context.dataStore.edit { it.clear() }; Unit }
     @Test fun playbackRoundTripDoesNotSnapshotSecretsOrTheme() = runBlocking {
         val repo = repository
-        repo.setOpenSubtitlesCredentials("test-key-not-real", "test-user", "old-test-secret")
+        repo.setOpenSubtitlesAccount("old-test-key", "old-test-user")
         repo.setPlaybackSpeedPercent(125)
         repo.setEqualizer("Custom", listOf(1f, 2f, 3f, 4f, 5f))
         repo.saveProfile("Movie", "playback")
         val id = repo.profilesFlow.first().single().id
         val serialized = context.dataStore.data.first()[stringPreferencesKey("named_profiles_v1")]!!
-        assertFalse(serialized.contains("old-test-secret")); assertFalse(serialized.contains("opensubtitles"))
-        repo.setOpenSubtitlesCredentials("new-test-key", "new-test-user", "new-test-secret")
+        assertFalse(serialized.contains("old-test-key")); assertFalse(serialized.contains("opensubtitles"))
+        repo.setOpenSubtitlesAccount("new-test-key", "new-test-user")
         repo.setThemeMode(AppThemeMode.DEEP_SEA)
         repo.setPlaybackSpeedPercent(200)
         repo.applyProfile(id)
         val settings = repo.settingsFlow.first()
         assertEquals(125, settings.playbackSpeedPercent)
         assertEquals(listOf(1f, 2f, 3f, 4f, 5f), settings.equalizerBandsDb)
-        assertEquals("new-test-secret", settings.openSubtitlesPassword)
+        assertEquals("new-test-key", settings.openSubtitlesApiKey)
+        assertEquals("", settings.openSubtitlesPassword)
         assertEquals(AppThemeMode.DEEP_SEA, settings.themeMode)
     }
     @Test fun missingSnapshotValuesRestoreDefaultsAndThemeIsIndependent() = runBlocking {

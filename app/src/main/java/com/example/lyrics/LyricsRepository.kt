@@ -26,7 +26,7 @@ internal data class LyricsResult(val text: String? = null, val message: String =
 /** Real provider results only; no generated lyrics or first-result-without-matching fallback. */
 internal class LyricsRepository(context: Context) {
     private val cache = File(context.cacheDir, "audio_lyrics_v1")
-    private val client = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).connectTimeout(5, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
     private val limit = 512 * 1024
 
     suspend fun find(track: AudioItem): LyricsResult = withContext(Dispatchers.IO) {
@@ -127,13 +127,15 @@ internal data class LyricsQuery(val title: String, val artist: String) {
     companion object {
         private fun clean(text: String) = text.replace(Regex("""\.(?:mp3|flac|m4a|aac|wav|ogg|opus)$""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""[\[(](?:official|lyrics?|audio|video|hd|hq|\d+\s*kbps).*?[\])]""", RegexOption.IGNORE_CASE), "").trim()
+        private val leadingTrackNumber = Regex("""^(?:\d{1,3}\s*[.)_]\s*|\d{1,3}\s+[-–—]\s+|0\d\s+)(?=\S)""")
         fun normalize(text: String) = text.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
         fun from(rawTitle: String, rawArtist: String): LyricsQuery {
-            var title = clean(rawTitle)
+            // File names often start with a track number: "01 - Song", "07. Artist - Song".
+            var title = clean(rawTitle).replace(leadingTrackNumber, "").trim()
             var artist = clean(rawArtist).takeUnless { normalize(it) in setOf("", "unknown", "unknown artist", "whatsapp") || it == "<unknown>" }.orEmpty()
             if (artist.isBlank()) {
                 val parts = title.split(Regex("\\s+[-–—]\\s+"), limit = 2)
-                if (parts.size == 2) { artist = parts[0].trim(); title = parts[1].trim() }
+                if (parts.size == 2 && parts[0].any(Char::isLetter)) { artist = parts[0].trim(); title = parts[1].trim() }
             }
             return LyricsQuery(title, artist)
         }

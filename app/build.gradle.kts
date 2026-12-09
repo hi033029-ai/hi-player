@@ -20,6 +20,9 @@ val oneDriveClientId = providers.gradleProperty("HI_PLAYER_ONEDRIVE_CLIENT_ID")
   .orElse(providers.environmentVariable("HI_PLAYER_ONEDRIVE_CLIENT_ID")).orNull.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
 val dropboxAppKey = providers.gradleProperty("HI_PLAYER_DROPBOX_APP_KEY")
   .orElse(providers.environmentVariable("HI_PLAYER_DROPBOX_APP_KEY")).orNull.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+// OpenSubtitles.com consumer API key (free registration); empty means online search shows setup-required.
+val openSubtitlesApiKey = providers.gradleProperty("HI_PLAYER_OPENSUBTITLES_API_KEY")
+  .orElse(providers.environmentVariable("HI_PLAYER_OPENSUBTITLES_API_KEY")).orNull.orEmpty().trim().replace("\\", "\\\\").replace("\"", "\\\"")
 val packagedAbis = providers.gradleProperty("HI_PLAYER_ABI_FILTERS").orNull
   ?.split(',')
   ?.map { it.trim() }
@@ -62,6 +65,7 @@ android {
     buildConfigField("boolean", "GOOGLE_DRIVE_ENABLED", googleDriveEnabled.toString())
     buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
     buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
+    buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"$openSubtitlesApiKey\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   installation {

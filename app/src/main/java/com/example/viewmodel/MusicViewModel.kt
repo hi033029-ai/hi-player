@@ -107,6 +107,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var loadTracksJob: Job? = null
 
     private var lyricsFetchJob: Job? = null
+    /** Track the current lyrics (or lookup) belong to; cleared with the lyrics. */
+    private var lyricsTrackUri: Uri? = null
     private var lyricsGeneration = 0L
     private val lyricsRepository = com.example.lyrics.LyricsRepository(application)
     private val _lyricsText = MutableStateFlow<String?>(null)
@@ -143,6 +145,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         lyricsFetchJob?.cancel()
         lyricsSyncJob?.cancel()
         val generation = ++lyricsGeneration
+        lyricsTrackUri = track.uri
         _activeSubtitle.value = null
         _lyricsText.value = null
         _currentLyricLineIndex.value = -1
@@ -198,6 +201,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearLyrics() {
         lyricsGeneration++
+        lyricsTrackUri = null
         lyricsFetchJob?.cancel()
         lyricsSyncJob?.cancel()
         lyricsLines = emptyList()
@@ -325,6 +329,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     _currentTrack.value = track
                     _currentPositionMs.value = 0L
                     _durationMs.value = track.durationMs
+                    // playTrack already started this song's lookup; don't restart it.
+                    if (track.uri == lyricsTrackUri) return
                     clearLyrics()
                     if (_lyricsEnabled.value) fetchAndSyncLyrics(track)
                 }
@@ -452,6 +458,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _currentTrack.value = track
         _isFullScreenPlayerOpen.value = true
         clearLyrics()
+        // Replaying the same song (or a queue that starts on it) reports no item
+        // transition, so look the lyrics up here rather than waiting for one.
+        if (_lyricsEnabled.value) fetchAndSyncLyrics(track)
         exoPlayer?.let { player ->
             player.stop()
             val items = playbackQueue.map { item ->

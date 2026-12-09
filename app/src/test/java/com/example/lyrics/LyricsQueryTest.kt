@@ -27,4 +27,10 @@ class LyricsQueryTest {
         assertTrue(q.score("Yellow", "Coldplay", 0, 267.0) >= 0.6)
         assertEquals(0.0, q.score("Different", "Coldplay", 0, 267.0), 0.001)
     }
+    @Test fun trackNumbersAreNotTreatedAsArtistOrTitle() {
+        assertEquals(LyricsQuery("Yellow", ""), LyricsQuery.from("01 - Yellow.mp3", "<unknown>"))
+        assertEquals(LyricsQuery("Yellow", "Coldplay"), LyricsQuery.from("07. Coldplay - Yellow.mp3", "Unknown Artist"))
+        assertEquals(LyricsQuery("7 Rings", "Ariana Grande"), LyricsQuery.from("7 Rings", "Ariana Grande"))
+        assertEquals(LyricsQuery("99 Problems", "Jay-Z"), LyricsQuery.from("99 Problems.mp3", "Jay-Z"))
+    }
 }
