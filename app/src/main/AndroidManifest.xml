@@ -114,6 +114,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Home-screen music widget: song playing now, previous, play/pause, next. -->
+        <receiver
+            android:name=".player.MusicWidgetProvider"
+            android:exported="false"
+            android:label="HiOne music">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/music_widget_info" />
+        </receiver>
+
         <!-- FileProvider for opening documents and extracted archives -->
         <provider
             android:name="androidx.core.content.FileProvider"

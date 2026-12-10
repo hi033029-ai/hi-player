@@ -37,6 +37,7 @@ class HiMediaSessionService : MediaSessionService() {
         fun startPlayback(context: Context, player: Player,
                           onNext: (() -> Unit)? = null, onPrevious: (() -> Unit)? = null) {
             if (sharedPlayer !== player) sharedPlayer?.pause()
+            widgetContext = context.applicationContext
             this.onNext = onNext
             this.onPrevious = onPrevious
             updatePlayer(player)
@@ -55,6 +56,7 @@ class HiMediaSessionService : MediaSessionService() {
             if (player == null || sharedPlayer !== player) return
             sharedPlayer = null
             sessionPlayer = null
+            watchForWidget(null)
             onNext = null
             onPrevious = null
             activeService?.let { service ->
@@ -67,6 +69,57 @@ class HiMediaSessionService : MediaSessionService() {
         /** Decoder replacement must not steal a music session or drop video queue commands. */
         fun replacePlayer(previous: Player?, replacement: Player?) {
             if (previous != null && sharedPlayer === previous) updatePlayer(replacement)
+        }
+
+        // ---- Home-screen music widget ----
+        private var widgetContext: Context? = null
+        private var widgetWatchedPlayer: Player? = null
+        private val widgetListener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_MEDIA_METADATA_CHANGED,
+                        Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    )) refreshWidget()
+            }
+        }
+
+        private fun watchForWidget(player: Player?) {
+            if (widgetWatchedPlayer !== player) {
+                widgetWatchedPlayer?.removeListener(widgetListener)
+                widgetWatchedPlayer = player
+                player?.addListener(widgetListener)
+            }
+            refreshWidget()
+        }
+
+        private fun refreshWidget() {
+            widgetContext?.let { MusicWidgetProvider.refresh(it) }
+        }
+
+        /** What the widget shows: title, artist and whether it is playing; null when nothing is loaded. */
+        fun nowPlaying(): Triple<String, String?, Boolean>? {
+            val player = sharedPlayer ?: return null
+            if (player.mediaItemCount == 0) return null
+            val meta = player.mediaMetadata
+            val title = (meta.title ?: meta.displayTitle)?.toString()?.takeIf { it.isNotBlank() } ?: "Playing in HiOne"
+            return Triple(title, meta.artist?.toString()?.takeIf { it.isNotBlank() }, player.isPlaying)
+        }
+
+        /** A widget button. Returns false when no player is loaded. Main thread only. */
+        fun handleWidgetAction(action: String): Boolean {
+            val player = sessionPlayer ?: return false
+            when (action) {
+                MusicWidgetProvider.ACTION_PLAY_PAUSE -> if (player.isPlaying) player.pause() else {
+                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                    player.play()
+                }
+                MusicWidgetProvider.ACTION_NEXT -> player.seekToNext()
+                MusicWidgetProvider.ACTION_PREVIOUS -> player.seekToPrevious()
+                else -> return false
+            }
+            return true
         }
 
         private fun forSession(player: Player): Player {
@@ -110,6 +163,7 @@ class HiMediaSessionService : MediaSessionService() {
         fun updatePlayer(player: androidx.media3.common.Player?) {
             sharedPlayer = player
             sessionPlayer = player?.let(::forSession)
+            watchForWidget(player)
             val service = activeService ?: return
             val target = sessionPlayer
             if (target == null) {

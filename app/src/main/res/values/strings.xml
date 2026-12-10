@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">HiOne</string>
+    <string name="widget_music_idle">Tap to open HiOne music</string>
+    <string name="widget_music_description">Play, pause and skip songs from your home screen</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_next">Next</string>
+    <string name="widget_previous">Previous</string>
 </resources>
