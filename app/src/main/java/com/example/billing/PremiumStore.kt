@@ -129,6 +129,15 @@ object PremiumStore {
 
     fun clearMessage() { _message.value = null }
 
+    /**
+     * Premium-only features check this. Builds not made for Google Play (the debug test APK)
+     * unlock them so they can be tried before Premium is on sale.
+     */
+    fun featuresUnlocked(): Boolean = _isPremium.value || !com.example.BuildConfig.PLAY_STORE_BUILD
+
+    /** Starts the cached Premium state early so Premium features know it at launch. */
+    fun init(context: Context) = start(context)
+
     private fun start(context: Context) {
         if (client != null) return
         val app = context.applicationContext

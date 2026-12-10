@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AspectRatio
@@ -159,6 +162,11 @@ fun ControlsOverlay(
     onCycleSpeed: () -> Unit,
     onBottomControlsHeight: (Int) -> Unit = {},
     onSeekBarTouch: (Boolean) -> Unit = {},
+    chapterStartsMs: List<Long> = emptyList(),
+    onOpenChapters: (() -> Unit)? = null,
+    onScreenshot: (() -> Unit)? = null,
+    isNightAudio: Boolean = false,
+    onToggleNightAudio: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiMetrics = LocalHiUiMetrics.current
@@ -264,6 +272,29 @@ fun ControlsOverlay(
                         )
                     }
 
+                    if (onOpenChapters != null && chapterStartsMs.isNotEmpty()) {
+                        IconButton(onClick = onOpenChapters, modifier = Modifier.testTag("player_chapters_button")) {
+                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Chapters", tint = chrome.content)
+                        }
+                    }
+                    if (onToggleNightAudio != null) {
+                        IconButton(
+                            onClick = onToggleNightAudio,
+                            modifier = Modifier.testTag("player_night_audio_button")
+                                .semantics { stateDescription = if (isNightAudio) "On" else "Off" },
+                        ) {
+                            Icon(
+                                Icons.Default.Bedtime,
+                                contentDescription = "Night audio",
+                                tint = if (isNightAudio) chrome.accent else chrome.content,
+                            )
+                        }
+                    }
+                    if (onScreenshot != null) {
+                        IconButton(onClick = onScreenshot, modifier = Modifier.testTag("player_screenshot_button")) {
+                            Icon(Icons.Default.PhotoCamera, contentDescription = "Save this frame as a picture", tint = chrome.content)
+                        }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     PlayerDeviceStatus()
 
@@ -369,6 +400,7 @@ fun ControlsOverlay(
                             onSeekTo = onSeekTo,
                             mediaUri = video?.uri,
                             onTouchChanged = onSeekBarTouch,
+                            chapterStartsMs = chapterStartsMs,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("player_seekbar")
@@ -454,6 +486,7 @@ internal fun HiVideoSeekBar(
     modifier: Modifier = Modifier,
     mediaUri: android.net.Uri? = null,
     onTouchChanged: (Boolean) -> Unit = {},
+    chapterStartsMs: List<Long> = emptyList(),
 ) {
     val chrome = rememberPlayerChromeColors()
     val density = LocalDensity.current
@@ -593,6 +626,20 @@ internal fun HiVideoSeekBar(
                         strokeWidth = strokeWidth,
                         cap = StrokeCap.Round
                     )
+                }
+
+                // Chapter marks: a small gap in the line where each chapter starts.
+                if (durationMs > 0) {
+                    val gap = 2.dp.toPx()
+                    chapterStartsMs.forEach { start ->
+                        if (start <= 0L || start >= durationMs) return@forEach
+                        val x = size.width * (start.toFloat() / durationMs.toFloat())
+                        drawRect(
+                            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.75f),
+                            topLeft = Offset(x - gap / 2f, 0f),
+                            size = androidx.compose.ui.geometry.Size(gap, size.height),
+                        )
+                    }
                 }
             }
 

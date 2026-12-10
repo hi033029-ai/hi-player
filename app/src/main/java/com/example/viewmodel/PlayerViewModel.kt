@@ -70,6 +70,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _currentVideo = MutableStateFlow<VideoItem?>(null)
     val currentVideo = _currentVideo.asStateFlow()
 
+    /** Chapter marks of the current video, read from MKV/WebM files. Empty when there are none. */
+    private val _chapters = MutableStateFlow<List<com.example.player.VideoChapter>>(emptyList())
+    val chapters = _chapters.asStateFlow()
+    private var chapterJob: Job? = null
+
     private val _showStartOverPrompt = MutableStateFlow(false)
     val showStartOverPrompt = _showStartOverPrompt.asStateFlow()
 
@@ -142,8 +147,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     var lastEnhancedPreset = ColorPresets.NATURAL_HDR
         private set
 
+    /** Night audio (Premium): softer peaks, clearer dialogue. */
+    val nightAudio = engine.nightAudio
+
     init {
         engine.onVideoEnded = { playAdjacentVideo(1) }
+        com.example.billing.PremiumStore.init(application)
+        if (lastPlayerControls.getBoolean("night_audio", false) && com.example.billing.PremiumStore.featuresUnlocked()) {
+            engine.setNightAudio(true)
+        }
         startProgressSync()
 
         viewModelScope.launch {
@@ -222,6 +234,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         pendingAudioTrack = null
         _currentVideo.value = video
         _showStartOverPrompt.value = false
+        loadChapters(video)
         playRequestJob = viewModelScope.launch {
             // These are independent local reads. Fetch them together so player
             // preparation is not delayed by settings I/O followed by DAO I/O.
@@ -500,6 +513,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun togglePlayPause() = setPlaying(!engine.isPlaying.value)
 
+    private fun loadChapters(video: VideoItem) {
+        chapterJob?.cancel()
+        _chapters.value = emptyList()
+        if (!com.example.player.MatroskaChapters.looksLikeMatroska(video.path, video.mimeType, video.title)) return
+        chapterJob = viewModelScope.launch {
+            val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.player.MatroskaChapters.read(getApplication(), video.uri)
+            }
+            // Only one mark is not a chapter list worth showing.
+            if (_currentVideo.value?.uri == video.uri) _chapters.value = found.takeIf { it.size > 1 }.orEmpty()
+        }
+    }
+
     fun seekTo(positionMs: Long) {
         engine.seekTo(positionMs)
         saveCurrentProgress()
@@ -550,6 +576,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val normalized = percent.coerceIn(0, 100)
         engine.setVolumeBoost(normalized)
         persistVolumeBoost(normalized)
+    }
+
+    enum class NightAudioResult { ON, OFF, NEEDS_PREMIUM, NOT_SUPPORTED }
+
+    fun toggleNightAudio(): NightAudioResult {
+        val turnOn = !engine.nightAudio.value
+        if (turnOn && !com.example.billing.PremiumStore.featuresUnlocked()) return NightAudioResult.NEEDS_PREMIUM
+        if (turnOn && !engine.nightAudioSupported) return NightAudioResult.NOT_SUPPORTED
+        val applied = engine.setNightAudio(turnOn)
+        if (!applied) {
+            engine.setNightAudio(false)
+            lastPlayerControls.edit().putBoolean("night_audio", false).apply()
+            return NightAudioResult.NOT_SUPPORTED
+        }
+        lastPlayerControls.edit().putBoolean("night_audio", turnOn).apply()
+        return if (turnOn) NightAudioResult.ON else NightAudioResult.OFF
     }
 
     fun setEqualizerPreset(preset: String) {

@@ -45,6 +45,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import com.example.ui.theme.AppAlertDialog as AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -203,6 +206,10 @@ fun PlayerScreen(
     val audioDelayMs by playerViewModel.engine.audioDelayMs.collectAsState()
     val subtitleOffsetMs by playerViewModel.engine.subtitleOffsetMs.collectAsState()
     val activeSheet by playerViewModel.activeSheet.collectAsState()
+    val chapters by playerViewModel.chapters.collectAsState()
+    val nightAudio by playerViewModel.nightAudio.collectAsState()
+    var showChapters by remember { mutableStateOf(false) }
+    var savingFrame by remember { mutableStateOf(false) }
     val showStartOverPrompt by playerViewModel.showStartOverPrompt.collectAsState()
     val sleepTimerMinutes by playerViewModel.sleepTimerMinutesLeft.collectAsState()
     val playerError by playerViewModel.engine.playerError.collectAsState()
@@ -1248,8 +1255,77 @@ fun PlayerScreen(
                 val nextSpeed = nextPlaybackSpeed(playbackSpeed)
                 playerViewModel.setPlaybackSpeed(nextSpeed)
                 showSpeedOverlay = true
-            }
+            },
+            chapterStartsMs = chapters.map { it.startMs },
+            onOpenChapters = { showChapters = true },
+            onScreenshot = screenshot@{
+                val host = activity ?: return@screenshot
+                if (savingFrame) return@screenshot
+                savingFrame = true
+                seekScope.launch {
+                    val result = com.example.player.FrameCapture.capture(
+                        host, currentVideo?.uri, currentPositionMs, currentVideo?.title)
+                    savingFrame = false
+                    val text = when (result) {
+                        is com.example.player.FrameCapture.Result.Saved -> "Frame saved to Pictures/HiOne"
+                        com.example.player.FrameCapture.Result.NeedsStoragePermission ->
+                            "Allow storage access for HiOne to save pictures"
+                        com.example.player.FrameCapture.Result.Failed -> "Couldn't save this frame. Try again."
+                    }
+                    android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+            isNightAudio = nightAudio,
+            onToggleNightAudio = {
+                val text = when (playerViewModel.toggleNightAudio()) {
+                    PlayerViewModel.NightAudioResult.ON -> "Night audio on: quieter peaks, clearer voices"
+                    PlayerViewModel.NightAudioResult.OFF -> "Night audio off"
+                    PlayerViewModel.NightAudioResult.NEEDS_PREMIUM -> "Night audio is part of HiOne Premium"
+                    PlayerViewModel.NightAudioResult.NOT_SUPPORTED ->
+                        if (usingVlc) "Night audio doesn't work with this video's player engine"
+                        else "Night audio isn't supported on this phone"
+                }
+                android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+            },
         )
+
+        if (showChapters && chapters.isNotEmpty()) {
+            val currentIndex = chapters.indexOfLast { it.startMs <= currentPositionMs }
+            AlertDialog(
+                onDismissRequest = { showChapters = false },
+                title = { Text("Chapters") },
+                text = {
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(chapters.size) { index ->
+                            val chapter = chapters[index]
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .clickable {
+                                        playerViewModel.seekTo(chapter.startMs)
+                                        showChapters = false
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    formatChapterTime(chapter.startMs),
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.width(72.dp),
+                                )
+                                Text(
+                                    chapter.title,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showChapters = false }) { Text("Close") } },
+            )
+        }
 
         if (firstFrameRendered && !isScreenLocked && areControlsVisible && !showHdrPresetMenu && !showHdrCustomizer && activeSheet == ActiveSheet.NONE) {
             com.example.ui.components.PlayerGestureCoach(
@@ -1516,4 +1592,12 @@ private fun hdrColorHue(color: Color): Float {
         else -> ((color.red - color.green) / chroma) + 4f
     }
     return ((raw / 6f) + 1f) % 1f
+}
+
+private fun formatChapterTime(ms: Long): String {
+    val total = ms / 1000
+    val h = total / 3600
+    val m = (total / 60) % 60
+    val sec = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
