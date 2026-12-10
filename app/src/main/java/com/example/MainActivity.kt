@@ -852,6 +852,8 @@ class MainActivity : FragmentActivity() {
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (videoScreenVisible && playerViewModel.handleVideoVolumeKey(event)) return true
+        if (videoScreenVisible && com.example.player.TvRemote.isRemoteKey(event.keyCode) &&
+            com.example.player.TvRemote.playerKeys?.invoke(event) == true) return true
         val handled = super.dispatchKeyEvent(event)
         if (event.action == android.view.KeyEvent.ACTION_UP && event.keyCode in listOf(
                 android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN,

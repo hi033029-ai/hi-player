@@ -552,6 +552,34 @@ fun PlayerScreen(
         if (activeSheet != ActiveSheet.NONE) glSurfaceRef?.dismissHud()
     }
 
+    // TV remote: with the controls hidden, OK plays or pauses, left/right skip
+    // 10 seconds, and up/down bring the controls back for normal focus moves.
+    val tvContext = androidx.compose.ui.platform.LocalContext.current
+    val isTv = remember { com.example.player.TvRemote.isTelevision(tvContext) }
+    val currentControlsVisible by androidx.compose.runtime.rememberUpdatedState(areControlsVisible)
+    val currentScreenLocked by androidx.compose.runtime.rememberUpdatedState(isScreenLocked)
+    androidx.compose.runtime.DisposableEffect(isTv) {
+        if (isTv) {
+            com.example.player.TvRemote.playerKeys = handler@{ event ->
+                if (currentControlsVisible || currentScreenLocked) return@handler false
+                if (event.action == android.view.KeyEvent.ACTION_UP) return@handler true
+                when (event.keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> playerViewModel.seekRelative(-10_000L)
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> playerViewModel.seekRelative(10_000L)
+                    android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (event.repeatCount == 0) areControlsVisible = true
+                    }
+                    else -> if (event.repeatCount == 0) {
+                        playerViewModel.togglePlayPause()
+                        areControlsVisible = true
+                    }
+                }
+                true
+            }
+        }
+        onDispose { com.example.player.TvRemote.playerKeys = null }
+    }
+
     LaunchedEffect(isScreenLocked) {
         if (isScreenLocked) {
             // Locking hides all player controls. The compact transparent unlock
