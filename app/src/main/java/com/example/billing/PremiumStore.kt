@@ -136,7 +136,11 @@ object PremiumStore {
     fun featuresUnlocked(): Boolean = _isPremium.value || !com.example.BuildConfig.PLAY_STORE_BUILD
 
     /** Starts the cached Premium state early so Premium features know it at launch. */
-    fun init(context: Context) = start(context)
+    /** Called when HiOne starts: checks Google Play for an earlier Premium purchase right away. */
+    fun init(context: Context) {
+        start(context)
+        refresh()
+    }
 
     private fun start(context: Context) {
         if (client != null) return
