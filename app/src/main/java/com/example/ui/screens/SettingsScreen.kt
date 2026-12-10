@@ -486,11 +486,16 @@ private fun SettingsCollapsibleSection(
     }
 }
 
-/** Shows what Premium will include. Nothing can be bought here yet, so nothing is charged
- * and no feature is claimed as unlocked. */
+/** Premium is a one-time Google Play purchase. The price comes from Google Play in the
+ * buyer's own currency; Play's sheet offers its supported payment methods (cards, Google Pay
+ * and others). Premium is shown as on only after Google Play confirms the purchase. */
 @Composable
 private fun PremiumEarlyAccessPanel() {
     val palette = LocalHiPalette.current
+    val context = LocalContext.current
+    val state by com.example.billing.PremiumStore.state.collectAsState()
+    val message by com.example.billing.PremiumStore.message.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.example.billing.PremiumStore.refresh(context) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
         Text(
             "HiOne Premium",
@@ -499,7 +504,7 @@ private fun PremiumEarlyAccessPanel() {
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            "Everything in HiOne stays free. Premium adds:",
+            "Everything in HiOne stays free. Premium is a one-time purchase that adds:",
             color = palette.textSecondary,
             fontSize = 12.sp,
             lineHeight = 18.sp
@@ -516,19 +521,69 @@ private fun PremiumEarlyAccessPanel() {
             subtitle = "Try new features before everyone else gets them."
         )
         Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { },
-            enabled = false,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        ) { Text("Coming soon") }
-        Text(
-            "Premium isn't available yet. Nothing is charged.",
-            color = palette.textSecondary,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(top = 6.dp)
-        )
+        val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        when (val current = state) {
+            is com.example.billing.PremiumStore.State.Owned -> {
+                Button(onClick = { }, enabled = false, modifier = buttonModifier) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Premium is on")
+                }
+            }
+            is com.example.billing.PremiumStore.State.ForSale -> {
+                val opening by com.example.billing.PremiumStore.purchaseInProgress.collectAsState()
+                Button(
+                    onClick = { context.premiumActivity()?.let { com.example.billing.PremiumStore.buy(it) } },
+                    enabled = !opening,
+                    modifier = buttonModifier
+                ) { Text("Get Premium · ${current.price}") }
+                Text(
+                    "One-time payment through Google Play. Pay by card, Google Pay or any other method Google Play offers in your country.",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            is com.example.billing.PremiumStore.State.Pending -> {
+                Button(onClick = { }, enabled = false, modifier = buttonModifier) { Text("Payment pending") }
+                Text(
+                    "Premium turns on once Google Play confirms your payment.",
+                    color = palette.textSecondary, fontSize = 12.sp, lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            is com.example.billing.PremiumStore.State.Loading -> {
+                Button(onClick = { }, enabled = false, modifier = buttonModifier) { Text("Checking Google Play…") }
+            }
+            is com.example.billing.PremiumStore.State.Unavailable,
+            is com.example.billing.PremiumStore.State.NotSetUp -> {
+                Button(onClick = { }, enabled = false, modifier = buttonModifier) { Text("Coming soon") }
+                Text(
+                    if (current is com.example.billing.PremiumStore.State.Unavailable)
+                        "Premium can be bought in HiOne installed from Google Play. Nothing is charged here."
+                    else "Premium isn't on sale yet. Nothing is charged.",
+                    color = palette.textSecondary, fontSize = 12.sp, lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
+        message?.let {
+            Text(it, color = palette.textPrimary, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (state !is com.example.billing.PremiumStore.State.Owned) {
+            TextButton(
+                onClick = { com.example.billing.PremiumStore.clearMessage(); com.example.billing.PremiumStore.refresh(context) },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Restore purchase") }
+        }
     }
+}
+
+private tailrec fun android.content.Context.premiumActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.premiumActivity()
+    else -> null
 }
 
 @Composable

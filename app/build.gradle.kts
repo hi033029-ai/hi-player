@@ -156,6 +156,8 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)
+  // Google Play Billing for the one-time HiOne Premium purchase.
+  implementation(libs.android.billing)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
   implementation("com.google.android.gms:play-services-auth:21.4.0")
