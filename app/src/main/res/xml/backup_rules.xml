@@ -4,4 +4,7 @@
     <exclude domain="sharedpref" path="hi_player_media_sources.xml" />
     <!-- This existing store also contains subtitle-service credentials. -->
     <exclude domain="file" path="datastore/hi_player_settings.preferences_pb" />
+    <!-- Private folder videos and its PIN stay on this phone only. -->
+    <exclude domain="file" path="private_vault/" />
+    <exclude domain="sharedpref" path="hione_private_vault.xml" />
 </full-backup-content>

@@ -1,0 +1,336 @@
+package com.example.privatevault
+
+import android.content.ContentValues
+import android.content.Context
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import com.example.model.VideoItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.UUID
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+/**
+ * Premium private folder. Videos are moved into HiOne's own app storage, where
+ * the gallery, other apps and Android's media list can't see them, and are
+ * shown only after the user unlocks with their HiOne PIN or fingerprint.
+ *
+ * Moves run in this object's own scope so leaving the screen never stops a
+ * copy halfway. The original file is removed only after the copy is complete.
+ */
+object PrivateVault {
+    data class Entry(
+        val id: String,
+        val name: String,
+        val originalPath: String,
+        val mimeType: String,
+        val sizeBytes: Long,
+        val addedAt: Long,
+        val file: File,
+    )
+
+    sealed interface Work {
+        data class Moving(val name: String, val done: Long, val total: Long) : Work
+        data class Restoring(val name: String, val done: Long, val total: Long) : Work
+    }
+
+    private const val PREFS = "hione_private_vault"
+    private const val KEY_SALT = "pin_salt"
+    private const val KEY_HASH = "pin_hash"
+    private const val KEY_FAILS = "pin_fails"
+    private const val KEY_LOCK_UNTIL = "pin_lock_until"
+    private const val DIR = "private_vault"
+    private const val META = "meta.json"
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _work = MutableStateFlow<Work?>(null)
+    val work: StateFlow<Work?> = _work.asStateFlow()
+    private val _entries = MutableStateFlow<List<Entry>>(emptyList())
+    val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    /** Unlocked state lives only in memory, so the folder locks again when HiOne is closed. */
+    private val _unlocked = MutableStateFlow(false)
+    val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
+    fun lock() { _unlocked.value = false }
+
+    fun clearMessage() { _message.value = null }
+
+    private fun root(context: Context) = File(context.applicationContext.filesDir, DIR)
+
+    fun isPrivate(context: Context, uri: Uri): Boolean {
+        if (uri.scheme != "file") return false
+        val path = uri.path ?: return false
+        val base = root(context).absolutePath + File.separator
+        return runCatching { File(path).canonicalPath.startsWith(base) }.getOrDefault(path.startsWith(base))
+    }
+
+    // ---- PIN ----
+
+    fun hasPin(context: Context): Boolean = prefs(context).contains(KEY_HASH)
+
+    fun setPin(context: Context, pin: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        prefs(context).edit()
+            .putString(KEY_SALT, salt.toHex())
+            .putString(KEY_HASH, hash(pin, salt).toHex())
+            .putInt(KEY_FAILS, 0)
+            .putLong(KEY_LOCK_UNTIL, 0L)
+            .apply()
+        _unlocked.value = true
+    }
+
+    sealed interface PinResult {
+        data object Ok : PinResult
+        data class Wrong(val triesLeft: Int) : PinResult
+        data class Locked(val seconds: Long) : PinResult
+    }
+
+    fun checkPin(context: Context, pin: String): PinResult {
+        val p = prefs(context)
+        val now = System.currentTimeMillis()
+        val until = p.getLong(KEY_LOCK_UNTIL, 0L)
+        if (until > now) return PinResult.Locked((until - now + 999) / 1000)
+        val salt = p.getString(KEY_SALT, null)?.fromHex() ?: return PinResult.Wrong(0)
+        val expected = p.getString(KEY_HASH, null)?.fromHex() ?: return PinResult.Wrong(0)
+        if (MessageDigest.isEqual(expected, hash(pin, salt))) {
+            p.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, 0L).apply()
+            _unlocked.value = true
+            return PinResult.Ok
+        }
+        val fails = p.getInt(KEY_FAILS, 0) + 1
+        return if (fails >= 5) {
+            p.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, now + 30_000L).apply()
+            PinResult.Locked(30)
+        } else {
+            p.edit().putInt(KEY_FAILS, fails).apply()
+            PinResult.Wrong(5 - fails)
+        }
+    }
+
+    /** Fingerprint or the phone's own screen lock passed. */
+    fun unlockedBySystem() { _unlocked.value = true }
+
+    private fun hash(pin: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 20_000, 256)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded
+        } finally { spec.clearPassword() }
+    }
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
+    private fun String.fromHex(): ByteArray? = runCatching {
+        ByteArray(length / 2) { substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }.getOrNull()
+
+    // ---- Files ----
+
+    fun refresh(context: Context) {
+        scope.launch { _entries.value = readEntries(context) }
+    }
+
+    private fun readEntries(context: Context): List<Entry> {
+        val dirs = root(context).listFiles()?.filter { it.isDirectory } ?: return emptyList()
+        return dirs.mapNotNull { dir ->
+            runCatching {
+                val meta = JSONObject(File(dir, META).readText())
+                val file = File(dir, meta.getString("file"))
+                if (!file.isFile) return@runCatching null
+                Entry(
+                    id = dir.name,
+                    name = meta.getString("name"),
+                    originalPath = meta.optString("originalPath"),
+                    mimeType = meta.optString("mimeType", "video/*"),
+                    sizeBytes = file.length(),
+                    addedAt = meta.optLong("addedAt"),
+                    file = file,
+                )
+            }.getOrNull()
+        }.sortedByDescending { it.addedAt }
+    }
+
+    fun asVideoItem(entry: Entry): VideoItem = VideoItem(
+        id = entry.addedAt,
+        uri = Uri.fromFile(entry.file),
+        title = entry.name,
+        sizeBytes = entry.sizeBytes,
+        mimeType = entry.mimeType,
+        dateAdded = entry.addedAt / 1000,
+        folderName = "Private folder",
+        path = entry.file.absolutePath,
+    )
+
+    /** Moves the videos into the private folder; [onDone] runs on the IO thread with how many moved. */
+    fun add(context: Context, videos: Collection<VideoItem>, onDone: (Int) -> Unit = {}) {
+        if (_work.value != null) { _message.value = "Please wait for the current move to finish."; return }
+        val app = context.applicationContext
+        scope.launch {
+            var moved = 0
+            var needsAccess = false
+            var failed = 0
+            try {
+                videos.forEach { video ->
+                    when (moveIn(app, video)) {
+                        MoveResult.Moved -> moved++
+                        MoveResult.NeedsAccess -> needsAccess = true
+                        MoveResult.Failed -> failed++
+                    }
+                }
+            } finally {
+                _work.value = null
+                _entries.value = readEntries(app)
+            }
+            _message.value = when {
+                needsAccess && moved == 0 -> "HiOne needs permission to manage files to move this video. You can allow it in Android settings."
+                needsAccess || failed > 0 -> "Moved $moved video${if (moved == 1) "" else "s"}. Some couldn't be moved."
+                else -> "Moved to your private folder."
+            }
+            onDone(moved)
+        }
+    }
+
+    private enum class MoveResult { Moved, NeedsAccess, Failed }
+
+    private fun moveIn(context: Context, video: VideoItem): MoveResult {
+        val source = video.path.takeIf { it.startsWith("/") }?.let(::File)?.takeIf { it.isFile }
+            ?: return MoveResult.Failed
+        if (source.canonicalPath.startsWith(root(context).canonicalPath)) return MoveResult.Failed
+        if (!source.canWrite()) return MoveResult.NeedsAccess
+        val total = source.length()
+        val base = root(context)
+        if (base.usableSpace < total + 64L * 1024 * 1024) return MoveResult.Failed
+        val id = UUID.randomUUID().toString()
+        val dir = File(base, id)
+        if (!dir.mkdirs()) return MoveResult.Failed
+        val ext = source.extension.takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
+        val target = File(dir, "video$ext")
+        val ok = try {
+            JSONObject()
+                .put("name", source.name)
+                .put("file", target.name)
+                .put("originalPath", source.absolutePath)
+                .put("mimeType", video.mimeType)
+                .put("addedAt", System.currentTimeMillis())
+                .let { File(dir, META).writeText(it.toString()) }
+            source.inputStream().use { copy(it, target, total) { done -> _work.value = Work.Moving(source.name, done, total) } }
+            target.length() == total
+        } catch (_: Exception) { false }
+        if (!ok) { dir.deleteRecursively(); return MoveResult.Failed }
+        if (!source.delete()) {
+            // The copy is complete but the original stays; remove the copy so nothing is doubled.
+            dir.deleteRecursively()
+            return MoveResult.NeedsAccess
+        }
+        MediaScannerConnection.scanFile(context, arrayOf(source.absolutePath), null, null)
+        return MoveResult.Moved
+    }
+
+    fun restore(context: Context, entry: Entry) {
+        if (_work.value != null) { _message.value = "Please wait for the current move to finish."; return }
+        val app = context.applicationContext
+        scope.launch {
+            val ok = try { moveOut(app, entry) } catch (_: Exception) { false } finally { _work.value = null }
+            _entries.value = readEntries(app)
+            _message.value = if (ok) "Put back in your videos." else "Couldn't put this video back. Check free space and try again."
+        }
+    }
+
+    private fun moveOut(context: Context, entry: Entry): Boolean {
+        val total = entry.file.length()
+        val progress: (Long) -> Unit = { done -> _work.value = Work.Restoring(entry.name, done, total) }
+        val original = File(entry.originalPath)
+        val fileTarget = when {
+            original.parentFile?.canWrite() == true && !original.exists() -> original
+            else -> {
+                val movies = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "HiOne")
+                if ((movies.isDirectory || movies.mkdirs()) && movies.canWrite()) uniqueFile(movies, entry.name) else null
+            }
+        }
+        if (fileTarget != null) {
+            val ok = runCatching {
+                entry.file.inputStream().use { copy(it, fileTarget, total, progress) }
+                fileTarget.length() == total
+            }.getOrDefault(false)
+            if (ok) {
+                File(context.filesDir, "$DIR/${entry.id}").deleteRecursively()
+                MediaScannerConnection.scanFile(context, arrayOf(fileTarget.absolutePath), null, null)
+                return true
+            }
+            fileTarget.delete()
+        }
+        // Without file access, Android 10+ still lets HiOne add a video to Movies/HiOne.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, entry.name)
+            put(MediaStore.Video.Media.MIME_TYPE, entry.mimeType.takeIf { it.startsWith("video/") && it != "video/*" } ?: "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/HiOne")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        val ok = runCatching {
+            resolver.openOutputStream(uri)?.use { out ->
+                entry.file.inputStream().use { input -> copyStream(input, out, progress) }
+            } != null
+        }.getOrDefault(false)
+        if (!ok) { resolver.delete(uri, null, null); return false }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+        File(context.filesDir, "$DIR/${entry.id}").deleteRecursively()
+        return true
+    }
+
+    /** Deletes the video for good. */
+    fun deleteForever(context: Context, entry: Entry) {
+        val app = context.applicationContext
+        scope.launch {
+            File(app.filesDir, "$DIR/${entry.id}").deleteRecursively()
+            _entries.value = readEntries(app)
+            _message.value = "Deleted."
+        }
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        var candidate = File(dir, name)
+        var n = 1
+        val stem = name.substringBeforeLast('.', name)
+        val ext = name.substringAfterLast('.', "").let { if (it.isBlank()) "" else ".$it" }
+        while (candidate.exists()) candidate = File(dir, "$stem ($n)$ext").also { n++ }
+        return candidate
+    }
+
+    private fun copy(input: InputStream, target: File, total: Long, onProgress: (Long) -> Unit) {
+        target.outputStream().use { out -> copyStream(input, out, onProgress) }
+        if (total >= 0) onProgress(total)
+    }
+
+    private fun copyStream(input: InputStream, out: java.io.OutputStream, onProgress: (Long) -> Unit) {
+        val buffer = ByteArray(1 shl 20)
+        var done = 0L
+        var lastReport = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+            done += read
+            if (done - lastReport >= 8L * 1024 * 1024) { onProgress(done); lastReport = done }
+        }
+        out.flush()
+        if (out is java.io.FileOutputStream) runCatching { out.fd.sync() }
+    }
+}

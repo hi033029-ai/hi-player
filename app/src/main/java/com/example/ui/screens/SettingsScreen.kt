@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.FormatSize
@@ -135,6 +136,8 @@ fun SettingsScreen(
     var pendingPlaybackPermission by remember { mutableStateOf<String?>(null) }
     var showAccountSources by rememberSaveable { mutableStateOf(true) }
     var showPremium by rememberSaveable { mutableStateOf(false) }
+    var showPrivateSection by rememberSaveable { mutableStateOf(false) }
+    var showPrivateFolder by rememberSaveable { mutableStateOf(false) }
     var showConnections by rememberSaveable { mutableStateOf(false) }
     var showThemes by rememberSaveable { mutableStateOf(false) }
     var showTextSize by rememberSaveable { mutableStateOf(false) }
@@ -142,6 +145,13 @@ fun SettingsScreen(
     var showPlayback by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
+
+    if (showPrivateFolder) {
+        PrivateFolderDialog(
+            onDismiss = { showPrivateFolder = false },
+            onPlay = { video -> showPrivateFolder = false; onPlayDriveMedia(video) }
+        )
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -184,6 +194,21 @@ fun SettingsScreen(
                 onToggle = { showPremium = !showPremium }
             ) {
                 PremiumEarlyAccessPanel()
+            }
+            SettingsCollapsibleSection(
+                title = "Private folder",
+                icon = Icons.Default.Lock,
+                subtitle = "Hide videos behind your PIN or fingerprint (Premium)",
+                expanded = showPrivateSection,
+                onToggle = { showPrivateSection = !showPrivateSection }
+            ) {
+                Text(
+                    "Videos you move here leave your gallery and video list, and open only after you unlock with your PIN or fingerprint.",
+                    color = palette.textSecondary,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { showPrivateFolder = true }) { Text("Open private folder") }
             }
             SettingsCollapsibleSection(
                 title = "Connections",

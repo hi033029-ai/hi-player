@@ -1005,6 +1005,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val video = _currentVideo.value ?: return
         // Signed playback URLs are session-only.
         if (video.uri.scheme in setOf("http", "https") && (video.uri.encodedQuery != null || video.uri.encodedFragment != null)) return
+        // Private folder videos never appear in history or Continue watching.
+        if (com.example.privatevault.PrivateVault.isPrivate(getApplication<Application>(), video.uri)) return
         // The selected library item changes before async settings/probing completes.
         // Never persist the previous decoder's clock under the newly selected URI.
         if (!engine.isPreparedFor(video.uri)) return
