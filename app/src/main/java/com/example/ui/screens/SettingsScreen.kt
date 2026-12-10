@@ -31,6 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.FormatSize
@@ -131,6 +134,7 @@ fun SettingsScreen(
     var showCustomTheme by rememberSaveable { mutableStateOf(settings.themeMode == AppThemeMode.CUSTOM) }
     var pendingPlaybackPermission by remember { mutableStateOf<String?>(null) }
     var showAccountSources by rememberSaveable { mutableStateOf(true) }
+    var showPremium by rememberSaveable { mutableStateOf(false) }
     var showConnections by rememberSaveable { mutableStateOf(false) }
     var showThemes by rememberSaveable { mutableStateOf(false) }
     var showTextSize by rememberSaveable { mutableStateOf(false) }
@@ -171,6 +175,15 @@ fun SettingsScreen(
                 onToggle = { showAccountSources = !showAccountSources }
             ) {
                 com.example.ui.components.GoogleAccountCard(onPlayDriveMedia = onPlayDriveMedia, includeDriveConnection = false)
+            }
+            SettingsCollapsibleSection(
+                title = "Premium & early access",
+                icon = Icons.Default.WorkspacePremium,
+                subtitle = "No ads and first access to new features",
+                expanded = showPremium,
+                onToggle = { showPremium = !showPremium }
+            ) {
+                PremiumEarlyAccessPanel()
             }
             SettingsCollapsibleSection(
                 title = "Connections",
@@ -469,6 +482,71 @@ private fun SettingsCollapsibleSection(
                     content = content
                 )
             }
+        }
+    }
+}
+
+/** Shows what Premium will include. Nothing can be bought here yet, so nothing is charged
+ * and no feature is claimed as unlocked. */
+@Composable
+private fun PremiumEarlyAccessPanel() {
+    val palette = LocalHiPalette.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+        Text(
+            "HiOne Premium",
+            color = palette.textPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            "Everything in HiOne stays free. Premium adds:",
+            color = palette.textSecondary,
+            fontSize = 12.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(6.dp))
+        PremiumFeatureRow(
+            icon = Icons.Default.Block,
+            title = "No ads",
+            subtitle = "No banners or pop-up ads anywhere in HiOne."
+        )
+        PremiumFeatureRow(
+            icon = Icons.Default.NewReleases,
+            title = "Early access",
+            subtitle = "Try new features before everyone else gets them."
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { },
+            enabled = false,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) { Text("Coming soon") }
+        Text(
+            "Premium isn't available yet. Nothing is charged.",
+            color = palette.textSecondary,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun PremiumFeatureRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String
+) {
+    val palette = LocalHiPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.primary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = palette.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
 }

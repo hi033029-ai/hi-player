@@ -737,6 +737,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (event.action == android.view.KeyEvent.ACTION_UP) return true
         if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
         if (direction == AudioManager.ADJUST_TOGGLE_MUTE && event.repeatCount > 0) return true
+        // Past the phone's maximum the buttons continue into the same 100-200% boost as the
+        // swipe, and step back down through the boost before lowering Android's own level.
+        val boostStep = 10
+        val maxBefore = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val volumeBefore = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val boostBefore = engine.volumeBoostPercent.value
+        val atSystemMax = volumeBefore >= maxBefore
+        val boostTarget = when {
+            direction == AudioManager.ADJUST_RAISE && atSystemMax -> (boostBefore + boostStep).coerceAtMost(100)
+            direction == AudioManager.ADJUST_LOWER && boostBefore > 0 -> (boostBefore - boostStep).coerceAtLeast(0)
+            else -> null
+        }
+        if (boostTarget != null) {
+            if (boostTarget != boostBefore) {
+                engine.setVolumeBoost(boostTarget)
+                persistVolumeBoost(boostTarget)
+            }
+            _volumeLevel.value = 1f + boostTarget / 100f
+            scheduleHudDismiss()
+            return true
+        }
         try {
             audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
         } catch (_: SecurityException) {
