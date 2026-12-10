@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.FormatSize
@@ -137,6 +138,7 @@ fun SettingsScreen(
     var showAccountSources by rememberSaveable { mutableStateOf(true) }
     var showPremium by rememberSaveable { mutableStateOf(false) }
     var showPrivateSection by rememberSaveable { mutableStateOf(false) }
+    var showDriveBackup by rememberSaveable { mutableStateOf(false) }
     var showPrivateFolder by rememberSaveable { mutableStateOf(false) }
     var showConnections by rememberSaveable { mutableStateOf(false) }
     var showThemes by rememberSaveable { mutableStateOf(false) }
@@ -209,6 +211,15 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { showPrivateFolder = true }) { Text("Open private folder") }
+            }
+            SettingsCollapsibleSection(
+                title = "Backup to Google Drive",
+                icon = Icons.Default.CloudUpload,
+                subtitle = "Watch progress, favorites and playlists (Premium)",
+                expanded = showDriveBackup,
+                onToggle = { showDriveBackup = !showDriveBackup }
+            ) {
+                com.example.ui.components.DriveBackupPanel()
             }
             SettingsCollapsibleSection(
                 title = "Connections",
