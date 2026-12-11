@@ -775,6 +775,11 @@ class MainActivity : FragmentActivity() {
                                                         playerViewModel.playVideo(video)
                                                         currentScreen = AppScreen.Player
                                                     },
+                                                    onPlayPrivateAudio = { track ->
+                                                        musicViewModel.playTrack(track, listOf(track))
+                                                        navigateTab(NavTab.MUSIC)
+                                                        musicViewModel.openFullScreenPlayer()
+                                                    },
                                                     includeHeader = false
                                                 )
                                             }

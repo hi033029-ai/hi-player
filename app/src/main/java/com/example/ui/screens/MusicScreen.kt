@@ -177,6 +177,7 @@ fun MusicScreen(
     val libraryMode = modes[pager.settledPage]
     var pendingDeleteTrack by remember { mutableStateOf<AudioItem?>(null) }
     var pendingDeleteTracks by remember { mutableStateOf<List<AudioItem>?>(null) }
+    var pendingPrivateTracks by remember { mutableStateOf<List<AudioItem>?>(null) }
     var selectedAudioKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var audioSelectionMode by remember { mutableStateOf(false) }
     var selectionCandidates by remember { mutableStateOf<List<AudioItem>>(emptyList()) }
@@ -270,6 +271,7 @@ fun MusicScreen(
                 onClear = { selectedAudioKeys = emptySet() },
                 onProperties = { showAudioProperties = true },
                 onDelete = { pendingDeleteTracks = selectedAudio },
+                onMoveToPrivate = { pendingPrivateTracks = selectedAudio },
             )
         } else audioToolbar()
         if (mediaAccess.granted) {
@@ -567,7 +569,7 @@ fun MusicScreen(
         )
     }
 
-    androidx.activity.compose.BackHandler(enabled = audioSelectionMode && pendingDeleteTracks == null && !showAudioProperties) { exitAudioSelection() }
+    androidx.activity.compose.BackHandler(enabled = audioSelectionMode && pendingDeleteTracks == null && pendingPrivateTracks == null && !showAudioProperties) { exitAudioSelection() }
 
     if (showAudioProperties) {
         AlertDialog(onDismissRequest = { showAudioProperties = false },
@@ -575,6 +577,41 @@ fun MusicScreen(
             text = { Text("${selectedAudio.size} track${if (selectedAudio.size == 1) "" else "s"}\n" +
                 selectedAudio.joinToString("\n") { it.title }.take(1200), maxLines = 12, overflow = TextOverflow.Ellipsis) },
             confirmButton = { TextButton(onClick = { showAudioProperties = false }) { Text("Close") } })
+    }
+    pendingPrivateTracks?.let { tracks ->
+        val canUsePrivate = com.example.billing.PremiumStore.privateFolderUnlocked()
+        val hasFileAccess = com.example.filemanager.StoragePermission.isGranted()
+        val count = "${tracks.size} song${if (tracks.size == 1) "" else "s"}"
+        AlertDialog(onDismissRequest = { pendingPrivateTracks = null },
+            title = { Text(if (canUsePrivate) "Move $count to private folder?" else "Private folder is Premium") },
+            text = { Text(when {
+                !canUsePrivate -> "The private folder is part of HiOne Premium. It hides videos and music behind your PIN or fingerprint."
+                !hasFileAccess -> "HiOne needs permission to manage files to move songs. Allow it, then try again."
+                else -> "They will leave your music list and Android's music apps. Open them from Settings, Private folder, with your PIN or fingerprint."
+            }) },
+            confirmButton = { TextButton(onClick = {
+                when {
+                    !canUsePrivate -> com.example.billing.PremiumStore.showPremium()
+                    !hasFileAccess -> runCatching { context.startActivity(com.example.filemanager.StoragePermission.buildRequestIntent(context)) }
+                    else -> {
+                        if (tracks.any { it.uri == currentTrack?.uri }) musicViewModel.stopTrack()
+                        android.widget.Toast.makeText(context, "Moving to your private folder…", android.widget.Toast.LENGTH_SHORT).show()
+                        com.example.privatevault.PrivateVault.addAudio(context, tracks) { moved ->
+                            val main = android.os.Handler(android.os.Looper.getMainLooper())
+                            main.post {
+                                android.widget.Toast.makeText(context,
+                                    if (moved == tracks.size) "Moved to your private folder." else "Moved $moved of ${tracks.size}. Some couldn't be moved.",
+                                    android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            // Give Android's media list a moment to drop the old files first.
+                            if (moved > 0) main.postDelayed({ musicViewModel.loadAudioTracks() }, 1500L)
+                        }
+                        exitAudioSelection()
+                    }
+                }
+                pendingPrivateTracks = null
+            }) { Text(when { !canUsePrivate -> "See Premium"; !hasFileAccess -> "Allow file access"; else -> "Move" }) } },
+            dismissButton = { TextButton(onClick = { pendingPrivateTracks = null }) { Text(if (canUsePrivate) "Cancel" else "Not now") } })
     }
     pendingDeleteTracks?.let { tracks ->
         AlertDialog(onDismissRequest = { pendingDeleteTracks = null },

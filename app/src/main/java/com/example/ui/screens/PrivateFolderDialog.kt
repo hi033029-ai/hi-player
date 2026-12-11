@@ -61,9 +61,13 @@ import com.example.privatevault.PrivateVault
 import com.example.ui.theme.AppAlertDialog
 import com.example.ui.theme.LocalHiPalette
 
-/** Full-screen private folder: PIN or fingerprint first, then the hidden videos. */
+/** Full-screen private folder: PIN or fingerprint first, then the hidden videos and music. */
 @Composable
-fun PrivateFolderDialog(onDismiss: () -> Unit, onPlay: (VideoItem) -> Unit) {
+fun PrivateFolderDialog(
+    onDismiss: () -> Unit,
+    onPlay: (VideoItem) -> Unit,
+    onPlayAudio: ((com.example.model.AudioItem) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
     val unlocked by PrivateVault.unlocked.collectAsState()
@@ -74,6 +78,16 @@ fun PrivateFolderDialog(onDismiss: () -> Unit, onPlay: (VideoItem) -> Unit) {
     var hasPin by remember { mutableStateOf(PrivateVault.hasPin(context)) }
     var resettingPin by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<PrivateVault.Entry?>(null) }
+    var showMusic by remember { mutableStateOf(false) }
+    var hasFileAccess by remember { mutableStateOf(com.example.filemanager.StoragePermission.isGranted()) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) hasFileAccess = com.example.filemanager.StoragePermission.isGranted()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) { PrivateVault.refresh(context) }
     LaunchedEffect(message) {
@@ -97,7 +111,7 @@ fun PrivateFolderDialog(onDismiss: () -> Unit, onPlay: (VideoItem) -> Unit) {
             when {
                 !isPremium && !PremiumStore.privateFolderUnlocked() && entries.isEmpty() && !hasPin -> {
                     Text(
-                        "The private folder is part of HiOne Premium. It hides videos behind your PIN or fingerprint.",
+                        "The private folder is part of HiOne Premium. It hides videos and music behind your PIN or fingerprint.",
                         color = palette.textSecondary, fontSize = 14.sp
                     )
                     Spacer(Modifier.height(10.dp))
@@ -123,14 +137,36 @@ fun PrivateFolderDialog(onDismiss: () -> Unit, onPlay: (VideoItem) -> Unit) {
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                         )
                     }
-                    if (entries.isEmpty()) {
+                    if (!hasFileAccess) {
+                        // Without it, Android doesn't let HiOne take a file out of the gallery and music apps.
+                        Text("To hide files from your gallery and music apps, HiOne needs file access.",
+                            color = palette.textSecondary, fontSize = 13.sp)
+                        OutlinedButton(onClick = {
+                            runCatching { context.startActivity(com.example.filemanager.StoragePermission.buildRequestIntent(context)) }
+                        }) { Text("Allow file access") }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    androidx.compose.material3.TabRow(
+                        selectedTabIndex = if (showMusic) 1 else 0,
+                        containerColor = palette.background,
+                        contentColor = palette.primary,
+                    ) {
+                        androidx.compose.material3.Tab(selected = !showMusic, onClick = { showMusic = false },
+                            text = { Text("Videos (${entries.count { !PrivateVault.isAudio(it) }})") })
+                        androidx.compose.material3.Tab(selected = showMusic, onClick = { showMusic = true },
+                            text = { Text("Music (${entries.count { PrivateVault.isAudio(it) }})") })
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    val shown = entries.filter { PrivateVault.isAudio(it) == showMusic }
+                    if (shown.isEmpty()) {
                         Text(
-                            "Nothing here yet. To hide a video, open its menu in your videos and tap Move to private folder.",
+                            if (showMusic) "No music here yet. To hide a song, select it in Music and tap Move to private folder."
+                            else "Nothing here yet. To hide a video, open its menu in your videos and tap Move to private folder.",
                             color = palette.textSecondary, fontSize = 14.sp
                         )
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(entries, key = { it.id }) { entry ->
+                            items(shown, key = { it.id }) { entry ->
                                 Row(
                                     Modifier.fillMaxWidth()
                                         .background(palette.surface, RoundedCornerShape(14.dp))
@@ -141,11 +177,14 @@ fun PrivateFolderDialog(onDismiss: () -> Unit, onPlay: (VideoItem) -> Unit) {
                                         Text(entry.name, color = palette.textPrimary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Text(formatPrivateSize(entry.sizeBytes), color = palette.textSecondary, fontSize = 12.sp)
                                     }
-                                    IconButton(onClick = { onPlay(PrivateVault.asVideoItem(entry)) }) {
+                                    IconButton(onClick = {
+                                        if (PrivateVault.isAudio(entry) && onPlayAudio != null) onPlayAudio(PrivateVault.asAudioItem(entry))
+                                        else onPlay(PrivateVault.asVideoItem(entry))
+                                    }) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = palette.primary)
                                     }
                                     IconButton(onClick = { PrivateVault.restore(context, entry) }, enabled = work == null) {
-                                        Icon(Icons.Default.Restore, contentDescription = "Put back in videos", tint = palette.textPrimary)
+                                        Icon(Icons.Default.Restore, contentDescription = if (PrivateVault.isAudio(entry)) "Put back in music" else "Put back in videos", tint = palette.textPrimary)
                                     }
                                     IconButton(onClick = { confirmDelete = entry }, enabled = work == null) {
                                         Icon(Icons.Default.Delete, contentDescription = "Delete", tint = palette.textSecondary)

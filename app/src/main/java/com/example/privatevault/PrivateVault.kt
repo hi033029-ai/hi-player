@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.example.model.AudioItem
 import com.example.model.VideoItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 /**
- * Premium private folder. Videos are moved into HiOne's own app storage, where
+ * Premium private folder. Videos and songs are moved into HiOne's own app storage, where
  * the gallery, other apps and Android's media list can't see them, and are
  * shown only after the user unlocks with their HiOne PIN or fingerprint.
  *
@@ -165,6 +166,20 @@ object PrivateVault {
         }.sortedByDescending { it.addedAt }
     }
 
+    fun isAudio(entry: Entry): Boolean = entry.mimeType.startsWith("audio/")
+
+    fun asAudioItem(entry: Entry): AudioItem = AudioItem(
+        id = entry.addedAt,
+        uri = Uri.fromFile(entry.file),
+        title = entry.name.substringBeforeLast('.', entry.name),
+        artist = "Private folder",
+        album = "Private folder",
+        sizeBytes = entry.sizeBytes,
+        path = entry.file.absolutePath,
+        mimeType = entry.mimeType,
+        dateAdded = entry.addedAt / 1000,
+    )
+
     fun asVideoItem(entry: Entry): VideoItem = VideoItem(
         id = entry.addedAt,
         uri = Uri.fromFile(entry.file),
@@ -176,8 +191,18 @@ object PrivateVault {
         path = entry.file.absolutePath,
     )
 
+    /** A file to hide: where it is on the phone and what kind of file it is. */
+    private data class Source(val path: String, val mimeType: String)
+
+    /** Moves the songs into the private folder; [onDone] runs on the IO thread with how many moved. */
+    fun addAudio(context: Context, tracks: Collection<AudioItem>, onDone: (Int) -> Unit = {}) =
+        addSources(context, tracks.map { Source(it.path, it.mimeType.takeIf { m -> m.startsWith("audio/") } ?: "audio/*") }, "song", onDone)
+
     /** Moves the videos into the private folder; [onDone] runs on the IO thread with how many moved. */
-    fun add(context: Context, videos: Collection<VideoItem>, onDone: (Int) -> Unit = {}) {
+    fun add(context: Context, videos: Collection<VideoItem>, onDone: (Int) -> Unit = {}) =
+        addSources(context, videos.map { Source(it.path, it.mimeType) }, "video", onDone)
+
+    private fun addSources(context: Context, sources: List<Source>, noun: String, onDone: (Int) -> Unit) {
         if (_work.value != null) { _message.value = "Please wait for the current move to finish."; return }
         val app = context.applicationContext
         scope.launch {
@@ -185,8 +210,8 @@ object PrivateVault {
             var needsAccess = false
             var failed = 0
             try {
-                videos.forEach { video ->
-                    when (moveIn(app, video)) {
+                sources.forEach { source ->
+                    when (moveIn(app, source)) {
                         MoveResult.Moved -> moved++
                         MoveResult.NeedsAccess -> needsAccess = true
                         MoveResult.Failed -> failed++
@@ -197,8 +222,8 @@ object PrivateVault {
                 _entries.value = readEntries(app)
             }
             _message.value = when {
-                needsAccess && moved == 0 -> "HiOne needs permission to manage files to move this video. You can allow it in Android settings."
-                needsAccess || failed > 0 -> "Moved $moved video${if (moved == 1) "" else "s"}. Some couldn't be moved."
+                needsAccess && moved == 0 -> "HiOne needs permission to manage files to move this $noun. You can allow it in Android settings."
+                needsAccess || failed > 0 -> "Moved $moved $noun${if (moved == 1) "" else "s"}. Some couldn't be moved."
                 else -> "Moved to your private folder."
             }
             onDone(moved)
@@ -207,7 +232,7 @@ object PrivateVault {
 
     private enum class MoveResult { Moved, NeedsAccess, Failed }
 
-    private fun moveIn(context: Context, video: VideoItem): MoveResult {
+    private fun moveIn(context: Context, video: Source): MoveResult {
         val source = video.path.takeIf { it.startsWith("/") }?.let(::File)?.takeIf { it.isFile }
             ?: return MoveResult.Failed
         if (source.canonicalPath.startsWith(root(context).canonicalPath)) return MoveResult.Failed
@@ -219,7 +244,7 @@ object PrivateVault {
         val dir = File(base, id)
         if (!dir.mkdirs()) return MoveResult.Failed
         val ext = source.extension.takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
-        val target = File(dir, "video$ext")
+        val target = File(dir, (if (video.mimeType.startsWith("audio/")) "audio" else "video") + ext)
         val ok = try {
             JSONObject()
                 .put("name", source.name)
@@ -247,7 +272,8 @@ object PrivateVault {
         scope.launch {
             val ok = try { moveOut(app, entry) } catch (_: Exception) { false } finally { _work.value = null }
             _entries.value = readEntries(app)
-            _message.value = if (ok) "Put back in your videos." else "Couldn't put this video back. Check free space and try again."
+            val kind = if (isAudio(entry)) "music" else "videos"
+            _message.value = if (ok) "Put back in your $kind." else "Couldn't put this file back. Check free space and try again."
         }
     }
 
@@ -258,7 +284,8 @@ object PrivateVault {
         val fileTarget = when {
             original.parentFile?.canWrite() == true && !original.exists() -> original
             else -> {
-                val movies = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "HiOne")
+                val movies = File(Environment.getExternalStoragePublicDirectory(
+                    if (isAudio(entry)) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES), "HiOne")
                 if ((movies.isDirectory || movies.mkdirs()) && movies.canWrite()) uniqueFile(movies, entry.name) else null
             }
         }
@@ -277,20 +304,23 @@ object PrivateVault {
         // Without file access, Android 10+ still lets HiOne add a video to Movies/HiOne.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val resolver = context.contentResolver
+        val audio = isAudio(entry)
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, entry.name)
-            put(MediaStore.Video.Media.MIME_TYPE, entry.mimeType.takeIf { it.startsWith("video/") && it != "video/*" } ?: "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/HiOne")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, entry.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, if (audio) entry.mimeType.takeIf { it != "audio/*" } ?: "audio/mpeg"
+                else entry.mimeType.takeIf { it.startsWith("video/") && it != "video/*" } ?: "video/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (audio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES) + "/HiOne")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        val collection = if (audio) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(collection, values) ?: return false
         val ok = runCatching {
             resolver.openOutputStream(uri)?.use { out ->
                 entry.file.inputStream().use { input -> copyStream(input, out, progress) }
             } != null
         }.getOrDefault(false)
         if (!ok) { resolver.delete(uri, null, null); return false }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+        resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         File(context.filesDir, "$DIR/${entry.id}").deleteRecursively()
         return true
     }

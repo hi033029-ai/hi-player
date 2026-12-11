@@ -127,7 +127,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     includeHeader: Boolean = true,
-    onPlayDriveMedia: (com.example.model.VideoItem) -> Unit = {}
+    onPlayDriveMedia: (com.example.model.VideoItem) -> Unit = {},
+    onPlayPrivateAudio: ((com.example.model.AudioItem) -> Unit)? = null
 ) {
     val settings by libraryViewModel.playerSettings.collectAsState()
     val palette = LocalHiPalette.current
@@ -164,7 +165,8 @@ fun SettingsScreen(
     if (showPrivateFolder) {
         PrivateFolderDialog(
             onDismiss = { showPrivateFolder = false },
-            onPlay = { video -> showPrivateFolder = false; onPlayDriveMedia(video) }
+            onPlay = { video -> showPrivateFolder = false; onPlayDriveMedia(video) },
+            onPlayAudio = onPlayPrivateAudio?.let { play -> { track: com.example.model.AudioItem -> showPrivateFolder = false; play(track) } }
         )
     }
 
