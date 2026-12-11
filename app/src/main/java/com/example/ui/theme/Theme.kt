@@ -103,12 +103,17 @@ fun HiPlayerTheme(
     uiTextScale: Float = AppTextSize.scale(AppTextSize.DEFAULT),
     customPalette: HiThemePalette? = null,
     systemDarkOverride: Boolean? = null,
+    colourful: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val targetPalette = if (themeMode == AppThemeMode.CUSTOM) {
+    val basePalette = if (themeMode == AppThemeMode.CUSTOM) {
         customPalette ?: IceBluePalette
     } else {
         getPaletteForTheme(themeMode, systemDarkOverride ?: isSystemInDarkTheme())
+    }
+    val colourfulStyle = remember(basePalette, colourful) { if (colourful) colourfulStyleFor(basePalette) else null }
+    val targetPalette = remember(basePalette, colourfulStyle) {
+        colourfulStyle?.let { colourfulPalette(basePalette, it) } ?: basePalette
     }
     val palette = animatedThemePalette(targetPalette)
     // Notifications follow the app theme; services read this saved copy.
@@ -131,6 +136,7 @@ fun HiPlayerTheme(
 
     CompositionLocalProvider(
         LocalHiPalette provides palette,
+        LocalColourfulStyle provides colourfulStyle,
         LocalHiUiMetrics provides uiMetrics,
         LocalUnscaledDensity provides baseDensity,
         LocalAppDensity provides scaledDensity,

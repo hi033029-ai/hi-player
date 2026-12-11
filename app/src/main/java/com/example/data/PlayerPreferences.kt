@@ -87,6 +87,8 @@ enum class HwAccelerationMode(val id: String, val displayName: String, val descr
  */
 data class AppPlayerSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    /** Theme style: false is Simple (unchanged look), true is Colourful. */
+    val colourfulUi: Boolean = false,
     val isFirstLaunch: Boolean = true,
     val hwAccelerationMode: HwAccelerationMode = HwAccelerationMode.HW,
     val hardwareDecoding: Boolean = true,
@@ -141,6 +143,7 @@ data class NamedSettingsProfile(val id: String, val name: String, val kind: Stri
 class PlayerPreferencesRepository(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val COLOURFUL_UI = booleanPreferencesKey("colourful_ui")
         val IS_FIRST_LAUNCH = booleanPreferencesKey("is_first_launch")
         val HW_ACCEL_MODE = stringPreferencesKey("hw_accel_mode")
         val HW_DECODING = booleanPreferencesKey("hw_decoding")
@@ -212,6 +215,7 @@ class PlayerPreferencesRepository(private val context: Context) {
             picturePreset = if (presetName == ColorPresets.CUSTOM.name) customPicture
                 else ColorPresets.ALL.firstOrNull { it.name == presetName } ?: ColorPresets.NATURAL_HDR,
             themeMode = AppThemeMode.fromId(themeStr),
+            colourfulUi = prefs[Keys.COLOURFUL_UI] ?: false,
             isFirstLaunch = isFirst,
             hwAccelerationMode = hwMode,
             hardwareDecoding = hwMode != HwAccelerationMode.SW,
@@ -259,6 +263,10 @@ class PlayerPreferencesRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.id }
+    }
+
+    suspend fun setColourfulUi(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.COLOURFUL_UI] = enabled }
     }
 
     // Only this explicit allowlist enters profiles. Account, server, subtitle-service

@@ -706,6 +706,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setColourfulUi(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepo.setColourfulUi(enabled) }
+    }
+
     fun setCustomThemeColors(
         textHex: String,
         backgroundHex: String,

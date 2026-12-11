@@ -242,7 +242,7 @@ fun MusicScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.background)
+            .background(com.example.ui.theme.hiScreenContainerColor())
     ) {
         val audioToolbar: @Composable () -> Unit = {
             MusicLibraryToolbar(

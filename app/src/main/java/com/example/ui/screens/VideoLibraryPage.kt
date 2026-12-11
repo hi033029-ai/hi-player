@@ -463,7 +463,7 @@ internal fun VideoLibraryPage(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = palette.background,
+        containerColor = com.example.ui.theme.hiScreenContainerColor(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (includeHeader) TopAppBar(

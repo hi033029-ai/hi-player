@@ -171,7 +171,7 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = palette.background,
+        containerColor = com.example.ui.theme.hiScreenContainerColor(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -264,6 +264,32 @@ fun SettingsScreen(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                 )
 
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Theme style: Simple keeps every theme as it is; Colourful tints it and adds its own wallpaper.
+                Row(
+                    Modifier.padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.FilterChip(
+                        selected = !settings.colourfulUi,
+                        onClick = { libraryViewModel.setColourfulUi(false) },
+                        label = { Text("Simple") },
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = settings.colourfulUi,
+                        onClick = { libraryViewModel.setColourfulUi(true) },
+                        label = { Text("Colourful") },
+                    )
+                }
+                Text(
+                    text = if (settings.colourfulUi) "Each theme gets brighter colours and its own background wallpaper."
+                        else "Simple keeps the theme's plain look.",
+                    fontSize = 12.sp,
+                    color = palette.textSecondary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Horizontal Theme Selector

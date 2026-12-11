@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.theme.hiScreenBackground
 import com.example.data.AppTextSize
 
 import android.Manifest
@@ -179,6 +180,7 @@ class MainActivity : FragmentActivity() {
                 themeMode = settings.themeMode,
                 uiTextScale = AppTextSize.scale(settings.uiTextSizeSp),
                 customPalette = getCustomPalette(settings),
+                colourful = settings.colourfulUi,
             ) {
                 val palette = LocalHiPalette.current
                 val libraryRefreshing by libraryViewModel.isLoading.collectAsStateWithLifecycle()
@@ -466,7 +468,7 @@ class MainActivity : FragmentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(palette.background)
+                            .hiScreenBackground()
                     ) {
                         when {
                             (isPip && !browserPip) || currentScreen == AppScreen.Player -> {
@@ -516,7 +518,7 @@ class MainActivity : FragmentActivity() {
                             else -> {
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize(),
-                                    containerColor = palette.background,
+                                    containerColor = com.example.ui.theme.hiScreenContainerColor(),
                                     topBar = {
                                         if (currentTab != NavTab.BROWSER) {
                                             HiPlayerHeader(

@@ -423,7 +423,7 @@ fun FileManagerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.background)
+            .background(com.example.ui.theme.hiScreenContainerColor())
     ) {
         // Local header can be disabled when the root shell owns the global header.
         if (includeHeader) {
