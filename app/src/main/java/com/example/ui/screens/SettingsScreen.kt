@@ -541,14 +541,14 @@ private fun SettingsCollapsibleSection(
  * buyer's own currency; Play's sheet offers its supported payment methods (cards, Google Pay
  * and others). Premium is shown as on only after Google Play confirms the purchase. */
 @Composable
-private fun PremiumEarlyAccessPanel() {
+internal fun PremiumEarlyAccessPanel(showHeading: Boolean = true) {
     val palette = LocalHiPalette.current
     val context = LocalContext.current
     val state by com.example.billing.PremiumStore.state.collectAsState()
     val message by com.example.billing.PremiumStore.message.collectAsState()
     androidx.compose.runtime.LaunchedEffect(Unit) { com.example.billing.PremiumStore.refresh(context) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
-        Text(
+        if (showHeading) Text(
             "HiOne Premium",
             color = palette.textPrimary,
             fontSize = 15.sp,
