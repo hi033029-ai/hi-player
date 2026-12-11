@@ -73,26 +73,13 @@ fun PrivateFolderDialog(
     val unlocked by PrivateVault.unlocked.collectAsState()
     val entries by PrivateVault.entries.collectAsState()
     val work by PrivateVault.work.collectAsState()
-    val message by PrivateVault.message.collectAsState()
     val isPremium by PremiumStore.isPremium.collectAsState()
     var hasPin by remember { mutableStateOf(PrivateVault.hasPin(context)) }
     var resettingPin by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<PrivateVault.Entry?>(null) }
     var showMusic by remember { mutableStateOf(false) }
-    var hasFileAccess by remember { mutableStateOf(com.example.filemanager.StoragePermission.isGranted()) }
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) hasFileAccess = com.example.filemanager.StoragePermission.isGranted()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     LaunchedEffect(Unit) { PrivateVault.refresh(context) }
-    LaunchedEffect(message) {
-        message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); PrivateVault.clearMessage() }
-    }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(palette.background).padding(16.dp)) {
@@ -136,15 +123,6 @@ fun PrivateFolderDialog(
                             progress = { if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f },
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                         )
-                    }
-                    if (!hasFileAccess) {
-                        // Without it, Android doesn't let HiOne take a file out of the gallery and music apps.
-                        Text("To hide files from your gallery and music apps, HiOne needs file access.",
-                            color = palette.textSecondary, fontSize = 13.sp)
-                        OutlinedButton(onClick = {
-                            runCatching { context.startActivity(com.example.filemanager.StoragePermission.buildRequestIntent(context)) }
-                        }) { Text("Allow file access") }
-                        Spacer(Modifier.height(8.dp))
                     }
                     androidx.compose.material3.TabRow(
                         selectedTabIndex = if (showMusic) 1 else 0,

@@ -1,5 +1,7 @@
 package com.example.privatevault
 
+import android.app.PendingIntent
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
@@ -9,13 +11,17 @@ import android.os.Environment
 import android.provider.MediaStore
 import com.example.model.AudioItem
 import com.example.model.VideoItem
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -71,6 +77,16 @@ object PrivateVault {
     fun lock() { _unlocked.value = false }
 
     fun clearMessage() { _message.value = null }
+
+    /**
+     * Without all-files access, Android 11+ removes a gallery file only after its own
+     * "Allow HiOne to delete?" prompt. MainActivity shows these prompts and answers with
+     * [finishDeleteRequest].
+     */
+    private val deletePrompts = Channel<PendingIntent>(Channel.BUFFERED)
+    val deleteRequests = deletePrompts.receiveAsFlow()
+    @Volatile private var deleteReply: CompletableDeferred<Boolean>? = null
+    fun finishDeleteRequest(approved: Boolean) { deleteReply?.complete(approved) }
 
     private fun root(context: Context) = File(context.applicationContext.filesDir, DIR)
 
@@ -209,34 +225,95 @@ object PrivateVault {
             var moved = 0
             var needsAccess = false
             var failed = 0
+            var declined = false
             try {
+                val askAndroid = mutableListOf<MoveResult.AskAndroid>()
                 sources.forEach { source ->
-                    when (moveIn(app, source)) {
+                    when (val result = moveIn(app, source)) {
                         MoveResult.Moved -> moved++
                         MoveResult.NeedsAccess -> needsAccess = true
                         MoveResult.Failed -> failed++
+                        is MoveResult.AskAndroid -> askAndroid += result
+                    }
+                }
+                if (askAndroid.isNotEmpty()) {
+                    val approved = askAndroidToDelete(app, askAndroid.map { it.mediaUri })
+                    askAndroid.forEach { pending ->
+                        if (approved && !File(pending.path).exists()) {
+                            moved++
+                            MediaScannerConnection.scanFile(app, arrayOf(pending.path), null, null)
+                        } else {
+                            // The original stays, so drop the copy and nothing is doubled.
+                            pending.copyDir.deleteRecursively()
+                            if (approved) failed++ else declined = true
+                        }
                     }
                 }
             } finally {
                 _work.value = null
                 _entries.value = readEntries(app)
             }
+            val plural = if (moved == 1) "" else "s"
             _message.value = when {
+                moved == 0 && declined -> "Nothing was moved. Android needs your OK to take the $noun out of your gallery."
                 needsAccess && moved == 0 -> "HiOne needs permission to manage files to move this $noun. You can allow it in Android settings."
-                needsAccess || failed > 0 -> "Moved $moved $noun${if (moved == 1) "" else "s"}. Some couldn't be moved."
-                else -> "Moved to your private folder."
+                moved == 0 -> "Couldn't move this $noun. Check free space and try again."
+                needsAccess || failed > 0 || declined -> "Moved $moved $noun$plural. Some couldn't be moved."
+                else -> "Moved $moved $noun$plural to your private folder."
             }
             onDone(moved)
         }
     }
 
-    private enum class MoveResult { Moved, NeedsAccess, Failed }
+    /** Shows Android's delete prompt for the originals; true only when the user allows it. */
+    private suspend fun askAndroidToDelete(context: Context, uris: List<Uri>): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val request = runCatching { MediaStore.createDeleteRequest(context.contentResolver, uris) }.getOrNull() ?: return false
+        val decision = CompletableDeferred<Boolean>()
+        deleteReply = decision
+        return try {
+            deletePrompts.send(request)
+            withTimeoutOrNull(3 * 60_000L) { decision.await() } ?: false
+        } finally {
+            deleteReply = null
+        }
+    }
+
+    /** The MediaStore row of a file on the phone, so Android can be asked to delete it. */
+    private fun mediaUriFor(context: Context, path: String): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.Files.FileColumns.MEDIA_TYPE)
+        return runCatching {
+            context.contentResolver.query(collection, projection, "${MediaStore.MediaColumns.DATA} = ?", arrayOf(path), null)?.use { c ->
+                if (!c.moveToFirst()) return@use null
+                val volume = c.getString(1) ?: return@use null
+                val base = when (c.getInt(2)) {
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.getContentUri(volume)
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> MediaStore.Audio.Media.getContentUri(volume)
+                    else -> return@use null
+                }
+                ContentUris.withAppendedId(base, c.getLong(0))
+            }
+        }.getOrNull()
+    }
+
+    private sealed interface MoveResult {
+        data object Moved : MoveResult
+        data object NeedsAccess : MoveResult
+        data object Failed : MoveResult
+        /** Copied; the original goes once Android's delete prompt is allowed. */
+        data class AskAndroid(val copyDir: File, val mediaUri: Uri, val path: String) : MoveResult
+    }
 
     private fun moveIn(context: Context, video: Source): MoveResult {
         val source = video.path.takeIf { it.startsWith("/") }?.let(::File)?.takeIf { it.isFile }
             ?: return MoveResult.Failed
         if (source.canonicalPath.startsWith(root(context).canonicalPath)) return MoveResult.Failed
-        if (!source.canWrite()) return MoveResult.NeedsAccess
+        val canDeleteDirectly = source.canWrite()
+        val mediaUri = if (canDeleteDirectly) null else mediaUriFor(context, source.absolutePath)
+        if (!canDeleteDirectly && mediaUri == null) return MoveResult.NeedsAccess
         val total = source.length()
         val base = root(context)
         if (base.usableSpace < total + 64L * 1024 * 1024) return MoveResult.Failed
@@ -253,10 +330,13 @@ object PrivateVault {
                 .put("mimeType", video.mimeType)
                 .put("addedAt", System.currentTimeMillis())
                 .let { File(dir, META).writeText(it.toString()) }
-            source.inputStream().use { copy(it, target, total) { done -> _work.value = Work.Moving(source.name, done, total) } }
+            val input = if (source.canRead()) source.inputStream()
+                else mediaUri?.let { context.contentResolver.openInputStream(it) } ?: error("unreadable")
+            input.use { copy(it, target, total) { done -> _work.value = Work.Moving(source.name, done, total) } }
             target.length() == total
         } catch (_: Exception) { false }
         if (!ok) { dir.deleteRecursively(); return MoveResult.Failed }
+        if (mediaUri != null) return MoveResult.AskAndroid(dir, mediaUri, source.absolutePath)
         if (!source.delete()) {
             // The copy is complete but the original stays; remove the copy so nothing is doubled.
             dir.deleteRecursively()

@@ -580,37 +580,29 @@ fun MusicScreen(
     }
     pendingPrivateTracks?.let { tracks ->
         val canUsePrivate = com.example.billing.PremiumStore.privateFolderUnlocked()
-        val hasFileAccess = com.example.filemanager.StoragePermission.isGranted()
         val count = "${tracks.size} song${if (tracks.size == 1) "" else "s"}"
         AlertDialog(onDismissRequest = { pendingPrivateTracks = null },
             title = { Text(if (canUsePrivate) "Move $count to private folder?" else "Private folder is Premium") },
             text = { Text(when {
                 !canUsePrivate -> "The private folder is part of HiOne Premium. It hides videos and music behind your PIN or fingerprint."
-                !hasFileAccess -> "HiOne needs permission to manage files to move songs. Allow it, then try again."
-                else -> "They will leave your music list and Android's music apps. Open them from Settings, Private folder, with your PIN or fingerprint."
+                else -> "They will leave your music list and Android's music apps. Android may ask you to allow this. Open them from Settings, Private folder, with your PIN or fingerprint."
             }) },
             confirmButton = { TextButton(onClick = {
                 when {
                     !canUsePrivate -> com.example.billing.PremiumStore.showPremium()
-                    !hasFileAccess -> runCatching { context.startActivity(com.example.filemanager.StoragePermission.buildRequestIntent(context)) }
                     else -> {
                         if (tracks.any { it.uri == currentTrack?.uri }) musicViewModel.stopTrack()
                         android.widget.Toast.makeText(context, "Moving to your private folder…", android.widget.Toast.LENGTH_SHORT).show()
                         com.example.privatevault.PrivateVault.addAudio(context, tracks) { moved ->
-                            val main = android.os.Handler(android.os.Looper.getMainLooper())
-                            main.post {
-                                android.widget.Toast.makeText(context,
-                                    if (moved == tracks.size) "Moved to your private folder." else "Moved $moved of ${tracks.size}. Some couldn't be moved.",
-                                    android.widget.Toast.LENGTH_SHORT).show()
-                            }
                             // Give Android's media list a moment to drop the old files first.
-                            if (moved > 0) main.postDelayed({ musicViewModel.loadAudioTracks() }, 1500L)
+                            if (moved > 0) android.os.Handler(android.os.Looper.getMainLooper())
+                                .postDelayed({ musicViewModel.loadAudioTracks() }, 1500L)
                         }
                         exitAudioSelection()
                     }
                 }
                 pendingPrivateTracks = null
-            }) { Text(when { !canUsePrivate -> "See Premium"; !hasFileAccess -> "Allow file access"; else -> "Move" }) } },
+            }) { Text(if (canUsePrivate) "Move" else "See Premium") } },
             dismissButton = { TextButton(onClick = { pendingPrivateTracks = null }) { Text(if (canUsePrivate) "Cancel" else "Not now") } })
     }
     pendingDeleteTracks?.let { tracks ->

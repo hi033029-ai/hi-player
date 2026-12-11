@@ -197,6 +197,29 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
+                // Android's own "Allow HiOne to delete?" prompt for files moved into the private folder.
+                val privateDeleteConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    com.example.privatevault.PrivateVault.finishDeleteRequest(result.resultCode == android.app.Activity.RESULT_OK)
+                }
+                LaunchedEffect(Unit) {
+                    com.example.privatevault.PrivateVault.deleteRequests.collect { request ->
+                        try {
+                            privateDeleteConsent.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            com.example.privatevault.PrivateVault.finishDeleteRequest(false)
+                        } catch (_: android.content.IntentSender.SendIntentException) {
+                            com.example.privatevault.PrivateVault.finishDeleteRequest(false)
+                        }
+                    }
+                }
+                // Private folder results show wherever the move was started, not only inside the folder.
+                val privateFolderMessage by com.example.privatevault.PrivateVault.message.collectAsStateWithLifecycle()
+                LaunchedEffect(privateFolderMessage) {
+                    privateFolderMessage?.let {
+                        android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show()
+                        com.example.privatevault.PrivateVault.clearMessage()
+                    }
+                }
                 val fileActionMessage by fileManagerViewModel.deleteResultMessage.collectAsStateWithLifecycle()
                 LaunchedEffect(fileActionMessage) {
                     fileActionMessage?.let {

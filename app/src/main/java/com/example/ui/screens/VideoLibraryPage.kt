@@ -948,7 +948,7 @@ internal fun VideoLibraryPage(
             title = { Text(if (canUsePrivate) "Move to private folder?" else "Private folder is Premium") },
             text = {
                 Text(
-                    if (canUsePrivate) "${videoToHide.title} will leave your video list and gallery. Open it from Settings, Private folder, with your PIN or fingerprint."
+                    if (canUsePrivate) "${videoToHide.title} will leave your video list and gallery. Android may ask you to allow this. Open it from Settings, Private folder, with your PIN or fingerprint."
                     else "The private folder is part of HiOne Premium. It hides videos behind your PIN or fingerprint."
                 )
             },
