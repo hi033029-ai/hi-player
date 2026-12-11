@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,7 +60,7 @@ private fun openDeviceGoogleAccounts(context: Context): Boolean {
 
 @Composable
 internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -> Unit = {}, model: GoogleAccountViewModel = viewModel(),
-    includeDriveConnection: Boolean = true) {
+    includeDriveConnection: Boolean = true, premiumWindowRequest: Int = 0) {
     val palette = LocalHiPalette.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -72,6 +74,8 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
     }
     var showDrive by remember { mutableStateOf(false) }
     var showPremiumWindow by remember { mutableStateOf(false) }
+    // A locked Premium feature was tapped somewhere: open the Premium window.
+    LaunchedEffect(premiumWindowRequest) { if (premiumWindowRequest > 0) showPremiumWindow = true }
     if (showPremiumWindow) PremiumWindow(onDismiss = { showPremiumWindow = false })
     val profile by model.profile.collectAsState()
     var confirmDelete by remember(profile?.uid) { mutableStateOf(false) }
@@ -137,21 +141,33 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
                 if (!model.configured) Text("Google sign-in setup required: configure the OAuth Web client ID and enable Google in Firebase Authentication.", color = palette.textSecondary)
             } else {
                 Text("Signed in to HiOne. Your session is managed by Firebase Authentication.", color = palette.textSecondary)
-                OutlinedButton(enabled = !busy, onClick = { openWebsiteAccountChooser() }) { Text("Open Google website sign-in (optional)") }
-                OutlinedButton(enabled = !busy, onClick = model::signOut) { Text("Sign out of HiOne") }
-                OutlinedButton(enabled = !busy, onClick = { confirmDelete = true }) { Text("Delete HiOne account") }
             }
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-            TextButton(onClick = {
-                runCatching { uriHandler.openUri("https://github.com/hi033029-ai/hi-player/blob/fix/popup-confirmation-source-only/docs/privacy.md") }
-                    .onFailure { Toast.makeText(context, "Could not open privacy policy.", Toast.LENGTH_SHORT).show() }
-            }) { Text("Privacy policy") }
+            // One swipeable row of small buttons; each keeps what it did before.
+            val rowButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (profile != null) {
+                    OutlinedButton(enabled = !busy, onClick = { openWebsiteAccountChooser() }, contentPadding = rowButtonPadding) {
+                        Text("Google website sign-in", fontSize = 13.sp, maxLines = 1)
+                    }
+                    OutlinedButton(enabled = !busy, onClick = model::signOut, contentPadding = rowButtonPadding) {
+                        Text("Sign out", fontSize = 13.sp, maxLines = 1)
+                    }
+                    OutlinedButton(enabled = !busy, onClick = { confirmDelete = true }, contentPadding = rowButtonPadding) {
+                        Text("Delete account", fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+                OutlinedButton(onClick = {
+                    runCatching { uriHandler.openUri("https://github.com/hi033029-ai/hi-player/blob/fix/popup-confirmation-source-only/docs/privacy.md") }
+                        .onFailure { Toast.makeText(context, "Could not open privacy policy.", Toast.LENGTH_SHORT).show() }
+                }, contentPadding = rowButtonPadding) { Text("Privacy policy", fontSize = 13.sp, maxLines = 1) }
+                // Independent of HiOne sign-in, so it stays usable while sign-in is in progress.
+                OutlinedButton(onClick = {
+                    if (!openDeviceGoogleAccounts(context)) Toast.makeText(context, "Open Android Settings > Accounts to add a Google account.", Toast.LENGTH_LONG).show()
+                }, contentPadding = rowButtonPadding) { Text("Add Google account to phone", fontSize = 13.sp, maxLines = 1) }
+            }
             message?.let { Text(it, color = palette.textSecondary) }
-            // Independent of HiOne sign-in, so it stays usable while sign-in is in progress.
-            OutlinedButton(onClick = {
-                if (!openDeviceGoogleAccounts(context)) Toast.makeText(context, "Open Android Settings > Accounts to add a Google account.", Toast.LENGTH_LONG).show()
-            }) { Text("Add Google account to this phone (for other apps)") }
-            Text("Google sign-in connects your HiOne profile. Drive permission is requested only when you open your files. In HiBrowser, choose \"Sign in to Google for websites\" once and sites that offer Google sign-in can use that account. Other apps use the Google accounts added to Android.", color = palette.textSecondary)
             if (includeDriveConnection && profile != null) FilledTonalButton(enabled = !busy, onClick = { showDrive = true }) { Text("My Drive · videos & music") }
 
         }

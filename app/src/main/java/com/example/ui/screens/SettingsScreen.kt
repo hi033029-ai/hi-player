@@ -137,11 +137,10 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showCustomTheme by rememberSaveable { mutableStateOf(settings.themeMode == AppThemeMode.CUSTOM) }
     var pendingPlaybackPermission by remember { mutableStateOf<String?>(null) }
-    var showPremium by rememberSaveable { mutableStateOf(false) }
     val isPremium by com.example.billing.PremiumStore.isPremium.collectAsState()
     val premiumRequested by com.example.billing.PremiumStore.premiumRequested.collectAsState()
     val settingsScroll = rememberScrollState()
-    var premiumSectionTop by remember { mutableStateOf(0) }
+    var premiumWindowRequest by remember { mutableStateOf(0) }
     var showPrivateSection by rememberSaveable { mutableStateOf(false) }
     var showDriveBackup by rememberSaveable { mutableStateOf(false) }
     var showPrivateFolder by rememberSaveable { mutableStateOf(false) }
@@ -153,11 +152,11 @@ fun SettingsScreen(
 
     BackHandler(onBack = onBack)
 
-    // Someone tapped a Premium feature without Premium: open the Premium section and scroll to it.
+    // Someone tapped a Premium feature without Premium: scroll up and open the Google card's Premium window.
     androidx.compose.runtime.LaunchedEffect(premiumRequested) {
         if (premiumRequested) {
-            showPremium = true
-            settingsScroll.animateScrollTo(premiumSectionTop)
+            premiumWindowRequest++
+            settingsScroll.animateScrollTo(0)
             com.example.billing.PremiumStore.premiumShown()
         }
     }
@@ -196,18 +195,8 @@ fun SettingsScreen(
         ) {
             // Always open at the top, so tapping it never folds it away like the sections below.
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                com.example.ui.components.GoogleAccountCard(onPlayDriveMedia = onPlayDriveMedia, includeDriveConnection = false)
-            }
-            Box(Modifier.fillMaxWidth().onGloballyPositioned { premiumSectionTop = it.positionInParent().y.toInt() }) {
-                SettingsCollapsibleSection(
-                    title = "Premium & early access",
-                    icon = Icons.Default.WorkspacePremium,
-                    subtitle = "No ads, early access, private folder and Drive backup",
-                    expanded = showPremium,
-                    onToggle = { showPremium = !showPremium }
-                ) {
-                    PremiumEarlyAccessPanel()
-                }
+                com.example.ui.components.GoogleAccountCard(onPlayDriveMedia = onPlayDriveMedia, includeDriveConnection = false,
+                    premiumWindowRequest = premiumWindowRequest)
             }
             SettingsCollapsibleSection(
                 title = "Private folder",
