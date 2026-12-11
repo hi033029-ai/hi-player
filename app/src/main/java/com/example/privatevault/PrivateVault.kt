@@ -226,13 +226,14 @@ object PrivateVault {
             var needsAccess = false
             var failed = 0
             var declined = false
+            var spaceNeeded = 0L
             try {
                 val askAndroid = mutableListOf<MoveResult.AskAndroid>()
                 sources.forEach { source ->
                     when (val result = moveIn(app, source)) {
                         MoveResult.Moved -> moved++
                         MoveResult.NeedsAccess -> needsAccess = true
-                        MoveResult.Failed -> failed++
+                        is MoveResult.Failed -> { failed++; spaceNeeded = maxOf(spaceNeeded, result.noSpaceNeeded) }
                         is MoveResult.AskAndroid -> askAndroid += result
                     }
                 }
@@ -257,7 +258,8 @@ object PrivateVault {
             _message.value = when {
                 moved == 0 && declined -> "Nothing was moved. Android needs your OK to take the $noun out of your gallery."
                 needsAccess && moved == 0 -> "HiOne needs permission to manage files to move this $noun. You can allow it in Android settings."
-                moved == 0 -> "Couldn't move this $noun. Check free space and try again."
+                moved == 0 && spaceNeeded > 0 -> "Not enough free space. Moving this $noun needs about ${android.text.format.Formatter.formatShortFileSize(app, spaceNeeded)} free on your phone."
+                moved == 0 -> "Couldn't move this $noun. Please try again."
                 needsAccess || failed > 0 || declined -> "Moved $moved $noun$plural. Some couldn't be moved."
                 else -> "Moved $moved $noun$plural to your private folder."
             }
@@ -302,24 +304,28 @@ object PrivateVault {
     private sealed interface MoveResult {
         data object Moved : MoveResult
         data object NeedsAccess : MoveResult
-        data object Failed : MoveResult
+        /** [noSpaceNeeded] is set when the phone hasn't got room for the copy. */
+        data class Failed(val noSpaceNeeded: Long = 0L) : MoveResult
         /** Copied; the original goes once Android's delete prompt is allowed. */
         data class AskAndroid(val copyDir: File, val mediaUri: Uri, val path: String) : MoveResult
     }
 
     private fun moveIn(context: Context, video: Source): MoveResult {
         val source = video.path.takeIf { it.startsWith("/") }?.let(::File)?.takeIf { it.isFile }
-            ?: return MoveResult.Failed
-        if (source.canonicalPath.startsWith(root(context).canonicalPath)) return MoveResult.Failed
+            ?: return MoveResult.Failed()
+        if (source.canonicalPath.startsWith(root(context).canonicalPath)) return MoveResult.Failed()
         val canDeleteDirectly = source.canWrite()
         val mediaUri = if (canDeleteDirectly) null else mediaUriFor(context, source.absolutePath)
         if (!canDeleteDirectly && mediaUri == null) return MoveResult.NeedsAccess
         val total = source.length()
         val base = root(context)
-        if (base.usableSpace < total + 64L * 1024 * 1024) return MoveResult.Failed
+        // The folder must exist first: Android reports 0 bytes free for a folder that doesn't.
+        if (!base.isDirectory && !base.mkdirs()) return MoveResult.Failed()
+        val needed = total + 64L * 1024 * 1024
+        if (base.usableSpace < needed) return MoveResult.Failed(noSpaceNeeded = needed)
         val id = UUID.randomUUID().toString()
         val dir = File(base, id)
-        if (!dir.mkdirs()) return MoveResult.Failed
+        if (!dir.mkdirs()) return MoveResult.Failed()
         val ext = source.extension.takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
         val target = File(dir, (if (video.mimeType.startsWith("audio/")) "audio" else "video") + ext)
         val ok = try {
@@ -335,7 +341,7 @@ object PrivateVault {
             input.use { copy(it, target, total) { done -> _work.value = Work.Moving(source.name, done, total) } }
             target.length() == total
         } catch (_: Exception) { false }
-        if (!ok) { dir.deleteRecursively(); return MoveResult.Failed }
+        if (!ok) { dir.deleteRecursively(); return MoveResult.Failed() }
         if (mediaUri != null) return MoveResult.AskAndroid(dir, mediaUri, source.absolutePath)
         if (!source.delete()) {
             // The copy is complete but the original stays; remove the copy so nothing is doubled.
