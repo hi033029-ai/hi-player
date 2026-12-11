@@ -11,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -36,7 +38,6 @@ import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -135,8 +136,11 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showCustomTheme by rememberSaveable { mutableStateOf(settings.themeMode == AppThemeMode.CUSTOM) }
     var pendingPlaybackPermission by remember { mutableStateOf<String?>(null) }
-    var showAccountSources by rememberSaveable { mutableStateOf(true) }
     var showPremium by rememberSaveable { mutableStateOf(false) }
+    val isPremium by com.example.billing.PremiumStore.isPremium.collectAsState()
+    val premiumRequested by com.example.billing.PremiumStore.premiumRequested.collectAsState()
+    val settingsScroll = rememberScrollState()
+    var premiumSectionTop by remember { mutableStateOf(0) }
     var showPrivateSection by rememberSaveable { mutableStateOf(false) }
     var showDriveBackup by rememberSaveable { mutableStateOf(false) }
     var showPrivateFolder by rememberSaveable { mutableStateOf(false) }
@@ -147,6 +151,15 @@ fun SettingsScreen(
     var showPlayback by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
+
+    // Someone tapped a Premium feature without Premium: open the Premium section and scroll to it.
+    androidx.compose.runtime.LaunchedEffect(premiumRequested) {
+        if (premiumRequested) {
+            showPremium = true
+            settingsScroll.animateScrollTo(premiumSectionTop)
+            com.example.billing.PremiumStore.premiumShown()
+        }
+    }
 
     if (showPrivateFolder) {
         PrivateFolderDialog(
@@ -175,32 +188,31 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(settingsScroll)
                 .padding(horizontal = 0.dp, vertical = 0.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            SettingsCollapsibleSection(
-                title = "Google account",
-                icon = Icons.Default.AccountCircle,
-                subtitle = "Your HiOne profile and sign-in",
-                expanded = showAccountSources,
-                onToggle = { showAccountSources = !showAccountSources }
-            ) {
+            // Always open at the top, so tapping it never folds it away like the sections below.
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                 com.example.ui.components.GoogleAccountCard(onPlayDriveMedia = onPlayDriveMedia, includeDriveConnection = false)
             }
-            SettingsCollapsibleSection(
-                title = "Premium & early access",
-                icon = Icons.Default.WorkspacePremium,
-                subtitle = "No ads and first access to new features",
-                expanded = showPremium,
-                onToggle = { showPremium = !showPremium }
-            ) {
-                PremiumEarlyAccessPanel()
+            Box(Modifier.fillMaxWidth().onGloballyPositioned { premiumSectionTop = it.positionInParent().y.toInt() }) {
+                SettingsCollapsibleSection(
+                    title = "Premium & early access",
+                    icon = Icons.Default.WorkspacePremium,
+                    subtitle = "No ads, early access, private folder and Drive backup",
+                    expanded = showPremium,
+                    onToggle = { showPremium = !showPremium }
+                ) {
+                    PremiumEarlyAccessPanel()
+                }
             }
             SettingsCollapsibleSection(
                 title = "Private folder",
                 icon = Icons.Default.Lock,
-                subtitle = "Hide videos behind your PIN or fingerprint (Premium)",
+                subtitle = if (com.example.billing.PremiumStore.PRIVATE_FOLDER_OPEN_FOR_TESTING)
+                    "Hide videos behind your PIN or fingerprint (open to everyone for now)"
+                else "Hide videos behind your PIN or fingerprint (Premium)",
                 expanded = showPrivateSection,
                 onToggle = { showPrivateSection = !showPrivateSection }
             ) {
@@ -212,14 +224,17 @@ fun SettingsScreen(
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { showPrivateFolder = true }) { Text("Open private folder") }
             }
-            SettingsCollapsibleSection(
-                title = "Backup to Google Drive",
-                icon = Icons.Default.CloudUpload,
-                subtitle = "Watch progress, favorites and playlists (Premium)",
-                expanded = showDriveBackup,
-                onToggle = { showDriveBackup = !showDriveBackup }
-            ) {
-                com.example.ui.components.DriveBackupPanel()
+            // Shown once Premium is bought. Before that, Drive backup is listed in the Premium section.
+            if (isPremium) {
+                SettingsCollapsibleSection(
+                    title = "Backup to Google Drive",
+                    icon = Icons.Default.CloudUpload,
+                    subtitle = "Watch progress, favorites and playlists",
+                    expanded = showDriveBackup,
+                    onToggle = { showDriveBackup = !showDriveBackup }
+                ) {
+                    com.example.ui.components.DriveBackupPanel()
+                }
             }
             SettingsCollapsibleSection(
                 title = "Connections",
@@ -555,6 +570,16 @@ private fun PremiumEarlyAccessPanel() {
             icon = Icons.Default.NewReleases,
             title = "Early access",
             subtitle = "Try new features before everyone else gets them."
+        )
+        PremiumFeatureRow(
+            icon = Icons.Default.Lock,
+            title = "Private folder",
+            subtitle = "Hide videos behind your PIN or fingerprint."
+        )
+        PremiumFeatureRow(
+            icon = Icons.Default.CloudUpload,
+            title = "Backup to Google Drive",
+            subtitle = "Save watch progress, favorites and playlists to your Drive. Appears in Settings once Premium is on."
         )
         Spacer(Modifier.height(8.dp))
         val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)

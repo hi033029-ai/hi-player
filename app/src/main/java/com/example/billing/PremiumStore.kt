@@ -135,6 +135,20 @@ object PremiumStore {
      */
     fun featuresUnlocked(): Boolean = _isPremium.value || !com.example.BuildConfig.PLAY_STORE_BUILD
 
+    /** For now the private folder is open to everyone so it can be tried on real phones. Set to false to make it Premium again. */
+    const val PRIVATE_FOLDER_OPEN_FOR_TESTING = true
+
+    fun privateFolderUnlocked(): Boolean = PRIVATE_FOLDER_OPEN_FOR_TESTING || featuresUnlocked()
+
+    private val _premiumRequested = MutableStateFlow(false)
+
+    /** True when someone tapped a Premium feature without Premium: HiOne opens Settings at the Premium section. */
+    val premiumRequested: StateFlow<Boolean> = _premiumRequested.asStateFlow()
+
+    fun showPremium() { _premiumRequested.value = true }
+
+    fun premiumShown() { _premiumRequested.value = false }
+
     /** Starts the cached Premium state early so Premium features know it at launch. */
     /** Called when HiOne starts: checks Google Play for an earlier Premium purchase right away. */
     fun init(context: Context) {

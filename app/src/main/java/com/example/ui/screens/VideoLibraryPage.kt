@@ -941,7 +941,7 @@ internal fun VideoLibraryPage(
     }
 
     pendingPrivateVideo?.let { videoToHide ->
-        val canUsePrivate = com.example.billing.PremiumStore.featuresUnlocked()
+        val canUsePrivate = com.example.billing.PremiumStore.privateFolderUnlocked()
         AlertDialog(
             modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { pendingPrivateVideo = null },
@@ -949,7 +949,7 @@ internal fun VideoLibraryPage(
             text = {
                 Text(
                     if (canUsePrivate) "${videoToHide.title} will leave your video list and gallery. Open it from Settings, Private folder, with your PIN or fingerprint."
-                    else "Get HiOne Premium in Settings to hide videos behind your PIN or fingerprint."
+                    else "The private folder is part of HiOne Premium. It hides videos behind your PIN or fingerprint."
                 )
             },
             confirmButton = {
@@ -961,11 +961,13 @@ internal fun VideoLibraryPage(
                             if (moved > 0) android.os.Handler(android.os.Looper.getMainLooper())
                                 .postDelayed({ libraryViewModel.refreshVideos(silent = true) }, 1500L)
                         }
+                    } else {
+                        com.example.billing.PremiumStore.showPremium()
                     }
                     pendingPrivateVideo = null
-                }) { Text(if (canUsePrivate) "Move" else "OK") }
+                }) { Text(if (canUsePrivate) "Move" else "See Premium") }
             },
-            dismissButton = if (canUsePrivate) ({ TextButton(onClick = { pendingPrivateVideo = null }) { Text("Cancel") } }) else null
+            dismissButton = { TextButton(onClick = { pendingPrivateVideo = null }) { Text(if (canUsePrivate) "Cancel" else "Not now") } }
         )
     }
 

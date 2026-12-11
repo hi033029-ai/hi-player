@@ -220,6 +220,14 @@ class MainActivity : FragmentActivity() {
                 fun backToPreviousTab() {
                     tabHistory = ArrayList(com.example.ui.navigation.TabHistory.back(tabHistory))
                 }
+                // A Premium feature was tapped without Premium: show the Premium section in Settings.
+                val premiumRequested by com.example.billing.PremiumStore.premiumRequested.collectAsStateWithLifecycle()
+                LaunchedEffect(premiumRequested) {
+                    if (premiumRequested) {
+                        currentScreen = AppScreen.Main
+                        navigateTab(NavTab.SETTINGS)
+                    }
+                }
                 androidx.activity.compose.BackHandler(enabled = currentScreen == AppScreen.Main && tabHistory.size > 1) {
                     backToPreviousTab()
                 }

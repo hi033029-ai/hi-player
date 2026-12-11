@@ -105,6 +105,7 @@ fun DriveBackupPanel() {
         )
         if (!isPremium && !PremiumStore.featuresUnlocked()) {
             Text("Drive backup is part of HiOne Premium.", color = palette.textPrimary, fontSize = 13.sp)
+            Button(onClick = { PremiumStore.showPremium() }) { Text("See Premium") }
             return@Column
         }
         Text(

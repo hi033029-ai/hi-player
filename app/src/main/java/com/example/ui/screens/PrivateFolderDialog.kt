@@ -95,11 +95,13 @@ fun PrivateFolderDialog(onDismiss: () -> Unit, onPlay: (VideoItem) -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             when {
-                !isPremium && !PremiumStore.featuresUnlocked() && entries.isEmpty() && !hasPin -> {
+                !isPremium && !PremiumStore.privateFolderUnlocked() && entries.isEmpty() && !hasPin -> {
                     Text(
-                        "The private folder is part of HiOne Premium. Get Premium in Settings to hide videos behind your PIN or fingerprint.",
+                        "The private folder is part of HiOne Premium. It hides videos behind your PIN or fingerprint.",
                         color = palette.textSecondary, fontSize = 14.sp
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { PremiumStore.showPremium(); onDismiss() }) { Text("See Premium") }
                 }
                 !hasPin || resettingPin -> PinSetup(onDone = { pin ->
                     PrivateVault.setPin(context, pin)
