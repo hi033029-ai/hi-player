@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalHiPalette
+import com.example.ui.theme.hiBarBackground
 
 private data class TabSpec(
     val tab: NavTab,
@@ -66,10 +67,11 @@ fun HiBottomNavigationBar(
     }
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-            .testTag("hi_bottom_navigation_bar"),
+            .testTag("hi_bottom_navigation_bar").hiBarBackground(RoundedCornerShape(26.dp)),
         shape = RoundedCornerShape(26.dp),
-        color = palette.surface,
-        shadowElevation = 3.dp,
+        color = com.example.ui.theme.hiBarSurfaceColor(),
+        // A shadow shows through a see-through bar, so the Colourful bar has none.
+        shadowElevation = if (com.example.ui.theme.LocalColourfulStyle.current != null) 0.dp else 3.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup().padding(4.dp),

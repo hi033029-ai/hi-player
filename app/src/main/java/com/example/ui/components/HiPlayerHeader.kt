@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalHiPalette
+import com.example.ui.theme.hiBarBackground
 import com.example.ui.theme.LocalHiUiMetrics
 
 /** One status-bar inset and one center-aligned row at every phone width.
@@ -56,7 +57,7 @@ fun HiPlayerHeader(
         onAccountClick?.let { GoogleAccountAvatar(onClick = it) }
     }
     Surface(modifier.fillMaxWidth().statusBarsPadding()
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).testTag(testTag), color = palette.surface) {
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).testTag(testTag).hiBarBackground(), color = com.example.ui.theme.hiBarSurfaceColor()) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = metrics.headerHeight)
                 .padding(horizontal = 12.dp, vertical = 8.dp),

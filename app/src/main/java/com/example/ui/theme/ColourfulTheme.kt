@@ -8,6 +8,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 
@@ -85,3 +87,31 @@ fun Modifier.hiScreenBackground(): Modifier {
 @Composable
 fun hiScreenContainerColor(): Color =
     if (LocalColourfulStyle.current != null) Color.Transparent else LocalHiPalette.current.background
+
+/** Fill for bars that also take [hiBarBackground]: the plain surface in Simple, see-through in Colourful. */
+@Composable
+fun hiBarSurfaceColor(): Color =
+    if (LocalColourfulStyle.current != null) Color.Transparent else LocalHiPalette.current.surface
+
+/** Header, tab strip and bottom bar: nothing added in Simple; a band of the theme's own colours in Colourful. */
+@Composable
+fun Modifier.hiBarBackground(shape: Shape = RectangleShape): Modifier {
+    val palette = LocalHiPalette.current
+    val style = LocalColourfulStyle.current ?: return this
+    val mix = if (palette.isDark) 0.30f else 0.22f
+    return this.background(
+        Brush.horizontalGradient(listOf(
+            lerp(palette.surface, style.first, mix).copy(alpha = 0.85f),
+            lerp(palette.surface, style.second, mix).copy(alpha = 0.85f),
+        )),
+        shape,
+    )
+}
+
+/** Unselected tabs and the search box: the raised surface in Simple, tinted with the theme in Colourful. */
+@Composable
+fun hiChipColor(): Color {
+    val palette = LocalHiPalette.current
+    val style = LocalColourfulStyle.current ?: return palette.surfaceElevated
+    return lerp(palette.surfaceElevated, style.second, if (palette.isDark) 0.28f else 0.20f)
+}
