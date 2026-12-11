@@ -11,6 +11,7 @@ internal data class AudioLibraryPresentation(
 internal fun buildAudioLibraryPresentation(
     tracks: List<AudioItem>, searchQuery: String, audioSort: String,
     libraryMode: String, selectedCollection: String?,
+    playCounts: Map<String, Int> = emptyMap(),
 ): AudioLibraryPresentation {
     val filtered =
         tracks.filter { track ->
@@ -20,7 +21,7 @@ internal fun buildAudioLibraryPresentation(
                     track.album.contains(searchQuery, ignoreCase = true)
 
             val matchesLibrary = when (libraryMode) {
-                "Playlists" -> track.isFavorite
+                "Playlists" -> track.isFavorite || (playCounts[audioLibraryKey(track)] ?: 0) > 0
                 else -> true
             }
             val matchesCollection = selectedCollection?.let { collection ->
@@ -46,6 +47,7 @@ internal fun buildAudioLibraryPresentation(
                 }
             }
         }
+    if (libraryMode == "Playlists") return playlistsPresentation(filtered, playCounts, selectedCollection)
     val grouped =
         when (libraryMode) {
             "Folders" -> filtered.groupBy { it.path.substringBeforeLast('/', "").substringAfterLast('/', "Music") }
@@ -54,4 +56,32 @@ internal fun buildAudioLibraryPresentation(
             else -> emptyMap()
         }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
     return AudioLibraryPresentation(filtered, grouped)
+}
+
+internal const val MOST_PLAYED_PLAYLIST = "Most played"
+internal const val FAVORITES_PLAYLIST = "Favorites"
+private const val MOST_PLAYED_LIMIT = 50
+
+/**
+ * Playlists: "Most played" (songs listened to, most first) and "Favorites". With nothing played
+ * yet, the page stays the plain favorites list it was before.
+ */
+private fun playlistsPresentation(
+    tracks: List<AudioItem>, playCounts: Map<String, Int>, selectedCollection: String?,
+): AudioLibraryPresentation {
+    val mostPlayed = tracks.filter { (playCounts[audioLibraryKey(it)] ?: 0) > 0 }
+        .sortedByDescending { playCounts[audioLibraryKey(it)] ?: 0 }
+        .take(MOST_PLAYED_LIMIT)
+    val favorites = tracks.filter { it.isFavorite }
+    if (mostPlayed.isEmpty()) return AudioLibraryPresentation(favorites, emptyMap())
+    return when (selectedCollection) {
+        MOST_PLAYED_PLAYLIST -> AudioLibraryPresentation(mostPlayed, emptyMap())
+        FAVORITES_PLAYLIST -> AudioLibraryPresentation(favorites, emptyMap())
+        else -> {
+            val groups = LinkedHashMap<String, List<AudioItem>>()
+            groups[MOST_PLAYED_PLAYLIST] = mostPlayed
+            if (favorites.isNotEmpty()) groups[FAVORITES_PLAYLIST] = favorites
+            AudioLibraryPresentation((mostPlayed + favorites).distinctBy { audioLibraryKey(it) }, groups)
+        }
+    }
 }

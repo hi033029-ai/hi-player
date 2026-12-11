@@ -227,12 +227,13 @@ fun MusicScreen(
         enabled = compactAudioView
     )
 
+    val playCounts by musicViewModel.playCounts.collectAsStateWithLifecycle()
     val presentations by androidx.compose.runtime.produceState<Map<String, AudioLibraryPresentation>>(
-        emptyMap(), audioList, searchQuery, audioSort,
+        emptyMap(), audioList, searchQuery, audioSort, playCounts,
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             modes.associateWith { mode ->
-                buildAudioLibraryPresentation(audioList, searchQuery, audioSort, mode, null)
+                buildAudioLibraryPresentation(audioList, searchQuery, audioSort, mode, null, playCounts)
             }
         }
     }
@@ -448,7 +449,7 @@ fun MusicScreen(
                                             onLongClick = { toggleAudioSelection(track) },
                                             isPlaying = isSelected && isPlaying,
                                             onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
-                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) },
+                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, tracks) },
                                             modifier = Modifier.padding(4.dp),
                                         )
                                     }
@@ -509,7 +510,7 @@ fun MusicScreen(
                                             onLongClick = { toggleAudioSelection(track) },
                                         isPlaying = isSelected && isPlaying,
                                         onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
-                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) }
+                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, tracks) }
                                     )
                                 }
                             }
