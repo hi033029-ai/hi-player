@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -30,8 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -163,11 +160,7 @@ fun ControlsOverlay(
     onCycleSpeed: () -> Unit,
     onBottomControlsHeight: (Int) -> Unit = {},
     onSeekBarTouch: (Boolean) -> Unit = {},
-    chapterStartsMs: List<Long> = emptyList(),
-    onOpenChapters: (() -> Unit)? = null,
     onScreenshot: (() -> Unit)? = null,
-    isNightAudio: Boolean = false,
-    onToggleNightAudio: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiMetrics = LocalHiUiMetrics.current
@@ -207,7 +200,7 @@ fun ControlsOverlay(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
@@ -227,17 +220,14 @@ fun ControlsOverlay(
                         )
                     )
             ) {
-                // A phone turned sideways is short: three rows of labelled buttons covered
-                // most of the picture. There the same buttons go icon-only into fewer rows.
-                val compactLandscape = maxWidth > maxHeight && maxHeight < 480.dp
                 // 1. TOP BAR: Back (left), title + filename (center), Audio/CC/actions (right)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .heightIn(min = if (compactLandscape) 48.dp else uiMetrics.headerHeight)
+                        .heightIn(min = uiMetrics.headerHeight)
                         .align(Alignment.TopCenter)
-                        .padding(horizontal = 12.dp, vertical = if (compactLandscape) 2.dp else 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -276,24 +266,6 @@ fun ControlsOverlay(
                         )
                     }
 
-                    if (onOpenChapters != null && chapterStartsMs.isNotEmpty()) {
-                        IconButton(onClick = onOpenChapters, modifier = Modifier.testTag("player_chapters_button")) {
-                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Chapters", tint = chrome.content)
-                        }
-                    }
-                    if (onToggleNightAudio != null) {
-                        IconButton(
-                            onClick = onToggleNightAudio,
-                            modifier = Modifier.testTag("player_night_audio_button")
-                                .semantics { stateDescription = if (isNightAudio) "On" else "Off" },
-                        ) {
-                            Icon(
-                                Icons.Default.Bedtime,
-                                contentDescription = "Night audio",
-                                tint = if (isNightAudio) chrome.accent else chrome.content,
-                            )
-                        }
-                    }
                     if (onScreenshot != null) {
                         IconButton(onClick = onScreenshot, modifier = Modifier.testTag("player_screenshot_button")) {
                             Icon(Icons.Default.PhotoCamera, contentDescription = "Save this frame as a picture", tint = chrome.content)
@@ -308,28 +280,7 @@ fun ControlsOverlay(
 
 
                 // 6. BOTTOM CONTROLS & SEEK BAR
-                if (compactLandscape) {
-                    CompactLandscapeBottomControls(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        isPlaying = isPlaying, currentPositionMs = currentPositionMs, durationMs = durationMs,
-                        bufferedPositionMs = bufferedPositionMs, video = video, aspectLabel = referenceAspectLabel,
-                        playbackSpeed = playbackSpeed, isHdrEnhanceActive = isHdrEnhanceActive,
-                        isHdrSwitching = isHdrSwitching, pictureModeLabel = pictureModeLabel,
-                        equalizerPresets = equalizerPresets, selectedEqualizerPreset = selectedEqualizerPreset,
-                        chapterStartsMs = chapterStartsMs,
-                        onTogglePlayPause = onTogglePlayPause, onSeekTo = onSeekTo, onRewind10 = onRewind10,
-                        onFastForward10 = onFastForward10, onPrevious = onPrevious, onNext = onNext,
-                        onToggleLock = onToggleLock, onRotateScreen = onRotateScreen, onEnterPip = onEnterPip,
-                        onToggleBgPlay = onToggleBgPlay, onToggleHdrEnhance = onToggleHdrEnhance,
-                        onLongPressHdrEnhance = onLongPressHdrEnhance, onHdrBounds = onHdrBounds,
-                        onAspectBounds = onAspectBounds, onEqualizerBounds = onEqualizerBounds,
-                        onEqualizerPresetSelected = onEqualizerPresetSelected, onToggleSubtitles = onToggleSubtitles,
-                        onOpenAudioSettings = onOpenAudioSettings, onOpenEqualizer = onOpenEqualizer,
-                        onCycleAspectRatio = onCycleAspectRatio, onLongPressAspectRatio = onLongPressAspectRatio,
-                        onCycleSpeed = onCycleSpeed, onBottomControlsHeight = onBottomControlsHeight,
-                        onSeekBarTouch = onSeekBarTouch,
-                    )
-                } else Column(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
@@ -405,7 +356,55 @@ fun ControlsOverlay(
                     }
                     // Timebar and Timestamps: no extra spacers. The bar's own touch area already
                     // leaves room above and below; spacers on top made it look like a separate band.
-                    PlayerSeekRow(currentPositionMs, durationMs, bufferedPositionMs, onSeekTo, video, onSeekBarTouch, chapterStartsMs)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = formatDuration(currentPositionMs),
+                            color = chrome.content,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        HiVideoSeekBar(
+                            currentPositionMs = currentPositionMs,
+                            durationMs = durationMs,
+                            bufferedPositionMs = bufferedPositionMs,
+                            onSeekTo = onSeekTo,
+                            mediaUri = video?.uri,
+                            onTouchChanged = onSeekBarTouch,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("player_seekbar")
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        // Tap the end time to switch between the total length and the time left.
+                        // The choice is kept for every video.
+                        val timePrefs = androidx.compose.ui.platform.LocalContext.current
+                            .getSharedPreferences("player_controls", android.content.Context.MODE_PRIVATE)
+                        var showRemaining by remember { mutableStateOf(timePrefs.getBoolean("show_time_left", false)) }
+                        Text(
+                            text = if (showRemaining && durationMs > 0)
+                                "\u2212" + formatDuration((durationMs - currentPositionMs).coerceAtLeast(0))
+                            else formatDuration(durationMs),
+                            color = chrome.content.copy(alpha = 0.7f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clickable(
+                                    onClickLabel = if (showRemaining) "Show total length" else "Show time left",
+                                ) {
+                                    showRemaining = !showRemaining
+                                    timePrefs.edit().putBoolean("show_time_left", showRemaining).apply()
+                                }
+                                .padding(horizontal = 4.dp, vertical = 12.dp)
+                        )
+                    }
 
                     // Keep transport centred and utilities at the edges, as before.
                     // Five transport targets plus four utilities need 480dp. Split
@@ -454,223 +453,6 @@ fun ControlsOverlay(
 }
 
 @Composable
-private fun PlayerSeekRow(
-    currentPositionMs: Long,
-    durationMs: Long,
-    bufferedPositionMs: Long,
-    onSeekTo: (Long) -> Unit,
-    video: VideoItem?,
-    onSeekBarTouch: (Boolean) -> Unit,
-    chapterStartsMs: List<Long>,
-) {
-    val chrome = rememberPlayerChromeColors()
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = formatDuration(currentPositionMs),
-            color = chrome.content,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        HiVideoSeekBar(
-            currentPositionMs = currentPositionMs,
-            durationMs = durationMs,
-            bufferedPositionMs = bufferedPositionMs,
-            onSeekTo = onSeekTo,
-            mediaUri = video?.uri,
-            onTouchChanged = onSeekBarTouch,
-            chapterStartsMs = chapterStartsMs,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("player_seekbar")
-        )
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        // Tap the end time to switch between the total length and the time left.
-        // The choice is kept for every video.
-        val timePrefs = androidx.compose.ui.platform.LocalContext.current
-            .getSharedPreferences("player_controls", android.content.Context.MODE_PRIVATE)
-        var showRemaining by remember { mutableStateOf(timePrefs.getBoolean("show_time_left", false)) }
-        Text(
-            text = if (showRemaining && durationMs > 0)
-                "\u2212" + formatDuration((durationMs - currentPositionMs).coerceAtLeast(0))
-            else formatDuration(durationMs),
-            color = chrome.content.copy(alpha = 0.7f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier
-                .clickable(
-                    onClickLabel = if (showRemaining) "Show total length" else "Show time left",
-                ) {
-                    showRemaining = !showRemaining
-                    timePrefs.edit().putBoolean("show_time_left", showRemaining).apply()
-                }
-                .padding(horizontal = 4.dp, vertical = 12.dp)
-        )
-    }
-}
-
-/** Phone turned sideways: seek bar, then every button icon-only in one row (two when narrow). */
-@Composable
-private fun CompactLandscapeBottomControls(
-    modifier: Modifier,
-    isPlaying: Boolean,
-    currentPositionMs: Long,
-    durationMs: Long,
-    bufferedPositionMs: Long,
-    video: VideoItem?,
-    aspectLabel: String,
-    playbackSpeed: Float,
-    isHdrEnhanceActive: Boolean,
-    isHdrSwitching: Boolean,
-    pictureModeLabel: String,
-    equalizerPresets: List<String>,
-    selectedEqualizerPreset: String,
-    chapterStartsMs: List<Long>,
-    onTogglePlayPause: () -> Unit,
-    onSeekTo: (Long) -> Unit,
-    onRewind10: () -> Unit,
-    onFastForward10: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onToggleLock: () -> Unit,
-    onRotateScreen: () -> Unit,
-    onEnterPip: () -> Unit,
-    onToggleBgPlay: () -> Unit,
-    onToggleHdrEnhance: () -> Unit,
-    onLongPressHdrEnhance: () -> Unit,
-    onHdrBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    onAspectBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    onEqualizerBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    onEqualizerPresetSelected: (String) -> Unit,
-    onToggleSubtitles: () -> Unit,
-    onOpenAudioSettings: () -> Unit,
-    onOpenEqualizer: () -> Unit,
-    onCycleAspectRatio: () -> Unit,
-    onLongPressAspectRatio: () -> Unit,
-    onCycleSpeed: () -> Unit,
-    onBottomControlsHeight: (Int) -> Unit,
-    onSeekBarTouch: (Boolean) -> Unit,
-) {
-    val chrome = rememberPlayerChromeColors()
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .onSizeChanged { onBottomControlsHeight(it.height) }
-            .navigationBarsPadding()
-            .displayCutoutPadding()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-    ) {
-        PlayerSeekRow(currentPositionMs, durationMs, bufferedPositionMs, onSeekTo, video, onSeekBarTouch, chapterStartsMs)
-        val leftTools: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CompactToolButton(Icons.Default.LockOpen, "Lock", onToggleLock, testTag = "bottom_lock_button")
-                CompactToolButton(
-                    Icons.Default.AspectRatio, aspectLabel, onCycleAspectRatio,
-                    onLongClick = onLongPressAspectRatio, testTag = "bottom_aspect_button",
-                    modifier = Modifier.onGloballyPositioned { onAspectBounds(it.boundsInWindow()) },
-                )
-                CompactToolButton(Icons.Default.ScreenRotation, "Rotate Screen", onRotateScreen)
-                CompactToolButton(Icons.Default.PictureInPictureAlt, "Floating Window", onEnterPip)
-                HdrIcon(
-                    isActive = isHdrEnhanceActive,
-                    isSwitching = isHdrSwitching,
-                    onClick = onToggleHdrEnhance,
-                    onLongClick = onLongPressHdrEnhance,
-                    modifier = Modifier.size(44.dp)
-                        .semantics { stateDescription = pictureModeLabel }
-                        .onGloballyPositioned { onHdrBounds(it.boundsInWindow()) },
-                )
-            }
-        }
-        val rightTools: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(width = 52.dp, height = 44.dp).clickable(onClickLabel = "Change speed", onClick = onCycleSpeed),
-                    contentAlignment = Alignment.Center) {
-                    Text(String.format("%.1fX", playbackSpeed), color = chrome.content, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                CompactToolButton(Icons.Default.Headphones, "Play as Audio", onToggleBgPlay)
-                Box {
-                    var showEqPresets by remember { mutableStateOf(false) }
-                    CompactToolButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer,
-                        onLongClick = if (equalizerPresets.isEmpty()) null else ({ showEqPresets = true }),
-                        modifier = Modifier.onGloballyPositioned { onEqualizerBounds(it.boundsInWindow()) })
-                    androidx.compose.material3.DropdownMenu(
-                        expanded = showEqPresets,
-                        onDismissRequest = { showEqPresets = false },
-                        modifier = Modifier.heightIn(max = 280.dp),
-                    ) {
-                        equalizerPresets.forEach { preset ->
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(preset) },
-                                leadingIcon = {
-                                    if (preset == selectedEqualizerPreset) Icon(Icons.Default.Check, contentDescription = "Selected")
-                                    else Spacer(Modifier.size(24.dp))
-                                },
-                                onClick = {
-                                    showEqPresets = false
-                                    onEqualizerPresetSelected(preset)
-                                },
-                            )
-                        }
-                    }
-                }
-                CompactToolButton(Icons.Default.ClosedCaption, "CC", onToggleSubtitles, testTag = "bottom_subtitles_cc_button")
-                CompactToolButton(Icons.Default.Audiotrack, "Language", onOpenAudioSettings, testTag = "bottom_audio_tracks_button")
-            }
-        }
-        val transport: @Composable () -> Unit = {
-            PlayerTransportControls(isPlaying, onTogglePlayPause, onPrevious, onNext, onRewind10, onFastForward10)
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val layoutScale = LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
-            if (maxWidth >= 720.dp * layoutScale) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    leftTools(); transport(); rightTools()
-                }
-            } else {
-                // Too narrow for one row: play controls centred, the other buttons below.
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { transport() }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        leftTools(); rightTools()
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CompactToolButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    testTag: String = "",
-    onLongClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .size(44.dp)
-            .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onClickLabel = label),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = label, tint = rememberPlayerChromeColors().content, modifier = Modifier.size(22.dp))
-    }
-}
-
-@Composable
 internal fun HiVideoSeekBar(
     currentPositionMs: Long,
     durationMs: Long,
@@ -679,7 +461,6 @@ internal fun HiVideoSeekBar(
     modifier: Modifier = Modifier,
     mediaUri: android.net.Uri? = null,
     onTouchChanged: (Boolean) -> Unit = {},
-    chapterStartsMs: List<Long> = emptyList(),
 ) {
     val chrome = rememberPlayerChromeColors()
     val density = LocalDensity.current
@@ -819,20 +600,6 @@ internal fun HiVideoSeekBar(
                         strokeWidth = strokeWidth,
                         cap = StrokeCap.Round
                     )
-                }
-
-                // Chapter marks: a small gap in the line where each chapter starts.
-                if (durationMs > 0) {
-                    val gap = 2.dp.toPx()
-                    chapterStartsMs.forEach { start ->
-                        if (start <= 0L || start >= durationMs) return@forEach
-                        val x = size.width * (start.toFloat() / durationMs.toFloat())
-                        drawRect(
-                            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.75f),
-                            topLeft = Offset(x - gap / 2f, 0f),
-                            size = androidx.compose.ui.geometry.Size(gap, size.height),
-                        )
-                    }
                 }
             }
 

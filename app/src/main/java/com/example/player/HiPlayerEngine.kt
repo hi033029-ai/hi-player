@@ -263,11 +263,6 @@ class HiPlayerEngine(
     private var pendingBackendSubtitleIndex: Int? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var equalizer: Equalizer? = null
-    /** Night audio: compresses loud peaks and lifts quiet dialogue (Android 9+, Media3 engine). */
-    private var nightProcessor: android.media.audiofx.DynamicsProcessing? = null
-    private var nightAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
-    private val _nightAudio = MutableStateFlow(false)
-    val nightAudio = _nightAudio.asStateFlow()
     private var progressJob: Job? = null
     private var audioSelectionRecoveryParameters: DefaultTrackSelector.Parameters? = null
     private var audioSelectionRecoveryUri: Uri? = null
@@ -1094,51 +1089,6 @@ class HiPlayerEngine(
         } catch (_: Exception) {
             equalizer?.release()
             equalizer = null
-        }
-        val session = sessionId ?: exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
-        if (session != C.AUDIO_SESSION_ID_UNSET && session != nightAudioSessionId) {
-            nightProcessor?.release()
-            nightProcessor = null
-            nightAudioSessionId = session
-            applyNightAudio()
-        }
-    }
-
-    /** Returns false when this device or engine can't apply night audio. */
-    fun setNightAudio(enabled: Boolean): Boolean {
-        _nightAudio.value = enabled
-        return applyNightAudio()
-    }
-
-    /** True when night audio can work on this device for the current engine. */
-    val nightAudioSupported: Boolean
-        get() = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && !_usesVlc.value
-
-    private fun applyNightAudio(): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) return false
-        val session = nightAudioSessionId
-        if (session == C.AUDIO_SESSION_ID_UNSET) return !_nightAudio.value
-        return try {
-            val processor = nightProcessor ?: run {
-                val config = android.media.audiofx.DynamicsProcessing.Config.Builder(
-                    android.media.audiofx.DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                    2, false, 0, true, 1, false, 0, true,
-                ).build()
-                // One full-range compressor: peaks above -30 dBFS are squeezed 4:1, then
-                // the level is lifted so quiet speech gets louder. The limiter stops clipping.
-                config.setMbcBandAllChannelsTo(0, android.media.audiofx.DynamicsProcessing.MbcBand(
-                    true, 20_000f, 3f, 120f, 4f, -30f, 6f, -90f, 1f, 0f, 9f))
-                config.setLimiterAllChannelsTo(android.media.audiofx.DynamicsProcessing.Limiter(
-                    true, true, 0, 1f, 60f, 10f, -2f, 0f))
-                android.media.audiofx.DynamicsProcessing(0, session, config).also { nightProcessor = it }
-            }
-            processor.enabled = _nightAudio.value
-            true
-        } catch (_: Exception) {
-            // Some devices refuse this effect on a session; leave the audio unchanged.
-            nightProcessor?.release()
-            nightProcessor = null
-            false
         }
     }
 
@@ -2237,9 +2187,6 @@ class HiPlayerEngine(
         loudnessEnhancer = null
         equalizer?.release()
         equalizer = null
-        nightProcessor?.release()
-        nightProcessor = null
-        nightAudioSessionId = C.AUDIO_SESSION_ID_UNSET
         _presentedPlayer.value = null
         _playerInstance.value = null
         exoPlayer?.removeListener(playerListener)
