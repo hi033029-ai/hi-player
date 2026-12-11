@@ -154,6 +154,8 @@ class MainActivity : FragmentActivity() {
     // Web page opened from a home-screen shortcut created by Hi Browser.
     private val pendingBrowserUrl = mutableStateOf<String?>(null)
     private val pendingBrowserDownloads = mutableStateOf(false)
+    /** Set by the music widget or the playback notification: which screen to open. */
+    private val pendingOpenFromOutside = mutableStateOf<String?>(null)
     /** The id of a finished download to play from its notification. */
     private val pendingPlayDownload = mutableStateOf<Long?>(null)
 
@@ -219,6 +221,23 @@ class MainActivity : FragmentActivity() {
                 }
                 fun backToPreviousTab() {
                     tabHistory = ArrayList(com.example.ui.navigation.TabHistory.back(tabHistory))
+                }
+                // The music widget opens Music; the playback notification opens what is playing.
+                val openFromOutside = pendingOpenFromOutside.value
+                LaunchedEffect(openFromOutside) {
+                    when (openFromOutside) {
+                        // An open video stays on screen; its own Back decides what happens to it.
+                        com.example.player.MusicWidgetProvider.ACTION_OPEN_MUSIC -> navigateTab(NavTab.MUSIC)
+                        com.example.player.HiMediaSessionService.ACTION_OPEN_NOW_PLAYING -> {
+                            if (com.example.player.HiMediaSessionService.sessionIsVideo() && playerViewModel.currentVideo.value != null) {
+                                currentScreen = AppScreen.Player
+                            } else if (musicViewModel.currentTrack.value != null && currentScreen != AppScreen.Player) {
+                                navigateTab(NavTab.MUSIC)
+                                musicViewModel.openFullScreenPlayer()
+                            }
+                        }
+                    }
+                    if (openFromOutside != null) pendingOpenFromOutside.value = null
                 }
                 // A Premium feature was tapped without Premium: show the Premium section in Settings.
                 val premiumRequested by com.example.billing.PremiumStore.premiumRequested.collectAsStateWithLifecycle()
@@ -889,6 +908,11 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val incoming = intent ?: return
+        if (incoming.action == com.example.player.MusicWidgetProvider.ACTION_OPEN_MUSIC ||
+            incoming.action == com.example.player.HiMediaSessionService.ACTION_OPEN_NOW_PLAYING) {
+            pendingOpenFromOutside.value = incoming.action
+            return
+        }
         if (incoming.action == "com.example.OPEN_BROWSER_DOWNLOADS") {
             pendingBrowserDownloads.value = true
             return

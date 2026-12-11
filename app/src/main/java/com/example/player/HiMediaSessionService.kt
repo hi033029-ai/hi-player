@@ -25,6 +25,8 @@ class HiMediaSessionService : MediaSessionService() {
     companion object {
         const val CHANNEL_ID = "hi_player_playback_channel"
         const val NOTIFICATION_ID = 4001
+        /** Tapping the playback notification opens what is playing: the video player or the music player. */
+        const val ACTION_OPEN_NOW_PLAYING = "com.example.hiplayer.OPEN_NOW_PLAYING"
         var sharedPlayer: androidx.media3.common.Player? = null
             private set
 
@@ -46,6 +48,9 @@ class HiMediaSessionService : MediaSessionService() {
                     Intent(context.applicationContext, HiMediaSessionService::class.java))
             }
         }
+
+        /** True while the notification controls a video (videos step through their folder queue). */
+        fun sessionIsVideo(): Boolean = sharedPlayer != null && onNext != null
 
         /** Pauses a different session player (e.g. music) without taking over the notification. */
         fun pauseOtherPlayback(player: Player) {
@@ -191,7 +196,8 @@ class HiMediaSessionService : MediaSessionService() {
 
     private fun createSession(player: androidx.media3.common.Player) {
         val sessionActivityIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            action = ACTION_OPEN_NOW_PLAYING
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
@@ -201,6 +207,8 @@ class HiMediaSessionService : MediaSessionService() {
         )
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(pendingIntent)
+            // Shows the song's cover or a frame of the video in the notification.
+            .setBitmapLoader(androidx.media3.session.CacheBitmapLoader(com.example.notifications.ThumbnailBitmapLoader(this)))
             .build()
             .also { addSession(it) }
     }

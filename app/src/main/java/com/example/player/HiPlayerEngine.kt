@@ -1359,7 +1359,10 @@ class HiPlayerEngine(
         // Videos carry no cover art: give the background-play card the app-theme
         // artwork (Android 13+ colors the media card from it). Audio keeps its own art.
         val metadata = androidx.media3.common.MediaMetadata.Builder().setTitle(title)
-        if (mediaMimeType?.startsWith("audio/") != true) {
+        if (mediaMimeType?.startsWith("audio/") != true && uri.scheme in setOf("content", "file")) {
+            // A video on the phone shows its own frame in the notification.
+            metadata.setArtworkUri(uri)
+        } else if (mediaMimeType?.startsWith("audio/") != true) {
             runCatching { com.example.notifications.MediaArtwork.png(context) }.getOrNull()?.let {
                 metadata.setArtworkData(it, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             }

@@ -12,8 +12,8 @@ import com.example.R
 
 /**
  * Home-screen widget for HiOne music: the song playing now, with previous,
- * play/pause and next. When nothing is playing every tap opens HiOne, since
- * Android doesn't let a widget start the app's player in the background.
+ * play/pause and next. Tapping the widget opens HiOne's Music screen. When nothing is
+ * playing every tap opens it, since Android doesn't let a widget start the player in the background.
  */
 class MusicWidgetProvider : AppWidgetProvider() {
 
@@ -34,6 +34,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
         const val ACTION_PLAY_PAUSE = "com.example.widget.PLAY_PAUSE"
         const val ACTION_NEXT = "com.example.widget.NEXT"
         const val ACTION_PREVIOUS = "com.example.widget.PREVIOUS"
+        /** Opens HiOne on its Music screen. */
+        const val ACTION_OPEN_MUSIC = "com.example.hiplayer.OPEN_MUSIC"
 
         fun refresh(context: Context) {
             val app = context.applicationContext
@@ -44,7 +46,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(app.packageName, R.layout.widget_music)
             val openApp = PendingIntent.getActivity(
                 app, 0,
-                Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                Intent(app, MainActivity::class.java).setAction(ACTION_OPEN_MUSIC)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             views.setOnClickPendingIntent(R.id.widget_root, openApp)

@@ -64,6 +64,31 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             .apply()
     }
 
+    // ---- Play counts for the "Most played" playlist ----
+    private val _playCounts = MutableStateFlow(loadPlayCounts())
+    /** How many times each song was listened to (by library key), for the Most played playlist. */
+    val playCounts = _playCounts.asStateFlow()
+    private var countedPlayUri: Uri? = null
+
+    private fun loadPlayCounts(): Map<String, Int> = runCatching {
+        val json = org.json.JSONObject(musicPrefs.getString(PLAY_COUNTS_KEY, "{}") ?: "{}")
+        json.keys().asSequence().associateWith { json.optInt(it) }.filterValues { it > 0 }
+    }.getOrDefault(emptyMap())
+
+    /** A song counts as played once it has played 30 seconds, or half of a shorter song. */
+    private fun countPlayIfListened(player: ExoPlayer) {
+        val track = _currentTrack.value ?: return
+        if (countedPlayUri == track.uri) return
+        val duration = player.duration.takeIf { it > 0 } ?: track.durationMs
+        val needed = if (duration in 1 until 60_000) duration / 2 else 30_000L
+        if (player.currentPosition < needed) return
+        countedPlayUri = track.uri
+        val key = com.example.ui.screens.audioLibraryKey(track)
+        val updated = _playCounts.value + (key to ((_playCounts.value[key] ?: 0) + 1))
+        _playCounts.value = updated
+        musicPrefs.edit().putString(PLAY_COUNTS_KEY, org.json.JSONObject(updated).toString()).apply()
+    }
+
     private val _audioList = MutableStateFlow<List<AudioItem>>(emptyList())
     val audioList = kotlinx.coroutines.flow.combine(
         _audioList, com.example.data.RecycleBinVisibility.hiddenPaths
@@ -342,6 +367,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     audioEqualizer.attach(audioSessionId)
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    countedPlayUri = null // Each new play (and each repeat) can count again.
                     val track = playbackQueue.getOrNull(currentMediaItemIndex) ?: return
                     _currentTrack.value = track
                     _currentPositionMs.value = 0L
@@ -473,6 +499,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         playbackQueue = com.example.player.PlaybackQueue.snapshot(queue) { it.uri.toString() }
             .takeIf { items -> items.any { it.uri == track.uri } } ?: listOf(track)
         _currentTrack.value = track
+        countedPlayUri = null
         _isFullScreenPlayerOpen.value = true
         clearLyrics()
         // Replaying the same song (or a queue that starts on it) reports no item
@@ -484,7 +511,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 MediaItem.Builder().setUri(item.uri).setMediaId(item.uri.toString())
                     .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder()
                         .setTitle(item.title).setArtist(item.artist).setAlbumTitle(item.album)
-                        .setArtworkUri(item.albumArtUri ?: item.artworkUrl?.let(Uri::parse))
+                        .setArtworkUri(item.artworkUrl?.let(Uri::parse) ?: item.uri.takeIf { it.scheme == "content" || it.scheme == "file" } ?: item.albumArtUri)
                         .setIsPlayable(true).build()).build()
             }
             com.example.data.PlaybackLoudness.restoreForPlayback(getApplication())
@@ -578,7 +605,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         progressJob = viewModelScope.launch {
             while (isActive) {
                 exoPlayer?.let { player ->
-                    if (player.isPlaying) com.example.data.PlaybackLoudness.capture(getApplication())
+                    if (player.isPlaying) {
+                        com.example.data.PlaybackLoudness.capture(getApplication())
+                        countPlayIfListened(player)
+                    }
                     _currentPositionMs.value = player.currentPosition.coerceAtLeast(0L)
                     _durationMs.value = player.duration.coerceAtLeast(0L)
                 }
@@ -600,5 +630,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val LYRICS_OFFSET_KEY = "lyrics_offset_all_v1"
+        const val PLAY_COUNTS_KEY = "play_counts_v1"
     }
 }
