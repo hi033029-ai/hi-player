@@ -28,6 +28,9 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material3.Button
@@ -123,7 +126,7 @@ internal fun PremiumPlansScreen(onDismiss: () -> Unit) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "No ads · Early access · Private folder · Drive backup",
+                            "No ads · MP3 converter · Equalizer · Colourful themes · Private folder · Drive backup",
                             color = palette.textSecondary, fontSize = 14.sp, lineHeight = 20.sp,
                         )
                     }
@@ -172,6 +175,9 @@ internal fun PremiumPlansScreen(onDismiss: () -> Unit) {
                     PremiumFeatureLine(Icons.Default.NewReleases, "Early access", "Try new features before everyone else")
                     PremiumFeatureLine(Icons.Default.Lock, "Private folder", "Hide videos behind your PIN or fingerprint")
                     PremiumFeatureLine(Icons.Default.CloudUpload, "Backup to Google Drive", "Save watch progress, favorites and playlists to your Drive")
+                    PremiumFeatureLine(Icons.Default.MusicNote, "MP3 converter", "Save the sound of any video as an MP3")
+                    PremiumFeatureLine(Icons.Default.GraphicEq, "Powerful equalizer", "Presets and custom bands for videos and music")
+                    PremiumFeatureLine(Icons.Default.Palette, "Colourful themes", "Brighter colours and a wallpaper for every theme")
                 }
                 Spacer(Modifier.height(16.dp))
             }

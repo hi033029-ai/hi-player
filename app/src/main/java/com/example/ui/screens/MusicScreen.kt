@@ -161,6 +161,7 @@ fun MusicScreen(
     val lyricsEnabled by musicViewModel.lyricsEnabled.collectAsStateWithLifecycle()
 
     var showEqDialog by remember { mutableStateOf(false) }
+    var showPremiumPlans by remember { mutableStateOf(false) }
     val toggleLyrics: () -> Unit = {
         val enabled = !lyricsEnabled
         musicViewModel.setLyricsEnabled(enabled)
@@ -564,7 +565,10 @@ fun MusicScreen(
         }
         MusicPlaybackSurface(
             musicViewModel = musicViewModel,
-            onOpenEq = { showEqDialog = true },
+            onOpenEq = {
+                // The music equalizer is a Premium feature; test builds unlock it.
+                if (com.example.billing.PremiumStore.premiumExtrasUnlocked()) showEqDialog = true else showPremiumPlans = true
+            },
             toggleLyrics = toggleLyrics,
         )
     }
@@ -630,6 +634,7 @@ fun MusicScreen(
         )
     }
 
+    if (showPremiumPlans) PremiumPlansScreen(onDismiss = { showPremiumPlans = false })
     if (showEqDialog) {
         com.example.ui.components.MusicEqualizerDialog(
             state = equalizerState,

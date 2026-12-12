@@ -268,7 +268,7 @@ private fun PremiumAccountRow(onClick: () -> Unit) {
                 style = androidx.compose.ui.text.TextStyle(brush = premiumGradient),
                 fontWeight = FontWeight.Bold,
             )
-            Text("No ads, early access, private folder, Drive backup", color = palette.textSecondary,
+            Text("No ads, MP3 converter, equalizer, colourful themes and more", color = palette.textSecondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontSize = 12.sp)
         }

@@ -174,13 +174,16 @@ class MainActivity : FragmentActivity() {
             val settings by libraryViewModel.playerSettings.collectAsStateWithLifecycle()
             val settingsLoaded by libraryViewModel.isSettingsLoaded.collectAsStateWithLifecycle()
             var isShowingSplash by rememberSaveable { mutableStateOf(true) }
+            val premiumOwned by com.example.billing.PremiumStore.isPremium.collectAsStateWithLifecycle()
 
             Box(Modifier.fillMaxSize()) {
             HiPlayerTheme(
                 themeMode = settings.themeMode,
                 uiTextScale = AppTextSize.scale(settings.uiTextSizeSp),
                 customPalette = getCustomPalette(settings),
-                colourful = settings.colourfulUi,
+                // Colourful is a Premium feature (test builds unlock it); without Premium the theme stays Simple.
+                colourful = settings.colourfulUi &&
+                    (premiumOwned || com.example.billing.PremiumStore.premiumExtrasUnlocked()),
             ) {
                 val palette = LocalHiPalette.current
                 val libraryRefreshing by libraryViewModel.isLoading.collectAsStateWithLifecycle()

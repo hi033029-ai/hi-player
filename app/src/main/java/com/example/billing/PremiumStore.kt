@@ -166,6 +166,16 @@ object PremiumStore {
 
     fun privateFolderUnlocked(): Boolean = PRIVATE_FOLDER_OPEN_FOR_TESTING || featuresUnlocked()
 
+    /**
+     * For now the MP3 converter, the video and music equalizers and Colourful themes are open to
+     * everyone, so they can be tried on real phones in the test APK (Premium can't be bought there).
+     * Set to false before the Play release to make them Premium-only.
+     */
+    const val PREMIUM_EXTRAS_OPEN_FOR_TESTING = true
+
+    /** MP3 converter, equalizers and Colourful themes check this. */
+    fun premiumExtrasUnlocked(): Boolean = PREMIUM_EXTRAS_OPEN_FOR_TESTING || featuresUnlocked()
+
     private val _premiumRequested = MutableStateFlow(false)
 
     /** True when someone tapped a Premium feature without Premium: HiOne opens Settings at the Premium section. */

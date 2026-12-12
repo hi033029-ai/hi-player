@@ -179,6 +179,8 @@ internal fun VideoLibraryPage(
     // A one-item delete must never turn on the library action bar.
     var pendingDeleteVideos by remember { mutableStateOf<List<VideoItem>?>(null) }
     var pendingPrivateVideo by remember { mutableStateOf<VideoItem?>(null) }
+    var pendingMp3Video by remember { mutableStateOf<VideoItem?>(null) }
+    var showPremiumPlans by remember { mutableStateOf(false) }
     var showSelectionProperties by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val selectionMode = isVideoSelectionMode
@@ -768,6 +770,12 @@ internal fun VideoLibraryPage(
                                         exitVideoSelectionMode()
                                         pendingPrivateVideo = video
                                     },
+                                    onConvertToMp3 = {
+                                        exitVideoSelectionMode()
+                                        // MP3 converter is a Premium feature; test builds unlock it.
+                                        if (com.example.billing.PremiumStore.premiumExtrasUnlocked()) pendingMp3Video = video
+                                        else showPremiumPlans = true
+                                    },
                                     reorderHandle = {
                                         Icon(
                                             Icons.Default.DragHandle,
@@ -846,6 +854,12 @@ internal fun VideoLibraryPage(
                                     onMoveToPrivate = {
                                         exitVideoSelectionMode()
                                         pendingPrivateVideo = video
+                                    },
+                                    onConvertToMp3 = {
+                                        exitVideoSelectionMode()
+                                        // MP3 converter is a Premium feature; test builds unlock it.
+                                        if (com.example.billing.PremiumStore.premiumExtrasUnlocked()) pendingMp3Video = video
+                                        else showPremiumPlans = true
                                     },
                                     reorderHandle = {
                                         Icon(
@@ -939,6 +953,19 @@ internal fun VideoLibraryPage(
             confirmButton = { TextButton(onClick = { showSelectionProperties = false }) { Text("Close") } }
         )
     }
+
+    pendingMp3Video?.let { video ->
+        com.example.ui.components.Mp3ConvertConfirmDialog(
+            title = video.title,
+            onConfirm = {
+                pendingMp3Video = null
+                com.example.audio.Mp3Converter.start(context, video.uri, video.title)
+            },
+            onDismiss = { pendingMp3Video = null },
+        )
+    }
+    com.example.ui.components.Mp3ConvertStatusDialog()
+    if (showPremiumPlans) PremiumPlansScreen(onDismiss = { showPremiumPlans = false })
 
     pendingPrivateVideo?.let { videoToHide ->
         val canUsePrivate = com.example.billing.PremiumStore.privateFolderUnlocked()

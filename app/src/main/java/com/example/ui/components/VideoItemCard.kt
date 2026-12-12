@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -76,6 +77,7 @@ fun VideoItemCard(
     onRename: () -> Unit = {},
     onDelete: () -> Unit = {},
     onMoveToPrivate: (() -> Unit)? = null,
+    onConvertToMp3: (() -> Unit)? = null,
     progressFraction: Float = 0f,
     modifier: Modifier = Modifier,
     reorderHandle: (@Composable () -> Unit)? = null,
@@ -390,6 +392,11 @@ fun VideoItemCard(
                                 text = { Text("Move to private folder", color = palette.textPrimary, fontSize = 13.sp) },
                                 onClick = { menuExpanded = false; onMoveToPrivate() }
                             )
+                            if (onConvertToMp3 != null) DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.MusicNote, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp)) },
+                                text = { Text("Convert to MP3", color = palette.textPrimary, fontSize = 13.sp) },
+                                onClick = { menuExpanded = false; onConvertToMp3() }
+                            )
                             DropdownMenuItem(
                                 leadingIcon = {
                                     Icon(Icons.Default.Info, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp))
@@ -423,6 +430,7 @@ fun VideoGridCard(
     onRename: () -> Unit = {},
     onDelete: () -> Unit = {},
     onMoveToPrivate: (() -> Unit)? = null,
+    onConvertToMp3: (() -> Unit)? = null,
     progressFraction: Float = 0f,
     modifier: Modifier = Modifier,
     reorderHandle: (@Composable () -> Unit)? = null,
@@ -644,6 +652,10 @@ fun VideoGridCard(
                             if (onMoveToPrivate != null) DropdownMenuItem(
                                 text = { Text("Move to private folder", color = palette.textPrimary, fontSize = 12.sp) },
                                 onClick = { menuExpanded = false; onMoveToPrivate() }
+                            )
+                            if (onConvertToMp3 != null) DropdownMenuItem(
+                                text = { Text("Convert to MP3", color = palette.textPrimary, fontSize = 12.sp) },
+                                onClick = { menuExpanded = false; onConvertToMp3() }
                             )
                             DropdownMenuItem(
                                 text = { Text("Properties", color = palette.textPrimary, fontSize = 12.sp) },

@@ -139,6 +139,7 @@ fun SettingsScreen(
     var pendingPlaybackPermission by remember { mutableStateOf<String?>(null) }
     val isPremium by com.example.billing.PremiumStore.isPremium.collectAsState()
     val premiumRequested by com.example.billing.PremiumStore.premiumRequested.collectAsState()
+    var showColourfulPlans by remember { mutableStateOf(false) }
     val settingsScroll = rememberScrollState()
     var premiumWindowRequest by remember { mutableStateOf(0) }
     var showPrivateSection by rememberSaveable { mutableStateOf(false) }
@@ -277,14 +278,25 @@ fun SettingsScreen(
                         onClick = { libraryViewModel.setColourfulUi(false) },
                         label = { Text("Simple") },
                     )
+                    // Colourful is a Premium feature; test builds unlock it.
+                    val colourfulUnlocked = isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()
                     androidx.compose.material3.FilterChip(
-                        selected = settings.colourfulUi,
-                        onClick = { libraryViewModel.setColourfulUi(true) },
+                        selected = settings.colourfulUi && colourfulUnlocked,
+                        onClick = {
+                            if (colourfulUnlocked) libraryViewModel.setColourfulUi(true) else showColourfulPlans = true
+                        },
                         label = { Text("Colourful") },
+                        leadingIcon = if (colourfulUnlocked) null else ({
+                            Icon(Icons.Default.Lock, contentDescription = "Premium", modifier = Modifier.size(16.dp))
+                        }),
                     )
                 }
+                if (showColourfulPlans) PremiumPlansScreen(onDismiss = { showColourfulPlans = false })
                 Text(
-                    text = if (settings.colourfulUi) "Each theme gets brighter colours and its own background wallpaper."
+                    text = if (settings.colourfulUi && (isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()))
+                        "Each theme gets brighter colours and its own background wallpaper."
+                        else if (!(isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()))
+                        "Simple keeps the theme's plain look. Colourful comes with Premium."
                         else "Simple keeps the theme's plain look.",
                     fontSize = 12.sp,
                     color = palette.textSecondary,

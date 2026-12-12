@@ -295,6 +295,10 @@ fun PlayerScreen(
     var guideHdrBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var guideAspectBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var guideEqualizerBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var showPremiumPlans by remember { mutableStateOf(false) }
+    val premiumOwned by com.example.billing.PremiumStore.isPremium.collectAsState()
+    // The video equalizer is a Premium feature; test builds unlock it.
+    val equalizerUnlocked = premiumOwned || com.example.billing.PremiumStore.premiumExtrasUnlocked()
     var guideRootOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val playerTip = com.example.ui.components.rememberFirstUseTip("video_player_hand_guide_v3")
     val isMuted by playerViewModel.isMuted.collectAsState()
@@ -1234,7 +1238,7 @@ fun PlayerScreen(
             onHdrBounds = { guideHdrBounds = it },
             onAspectBounds = { guideAspectBounds = it },
             onEqualizerBounds = { guideEqualizerBounds = it },
-            equalizerPresets = com.example.ui.components.EqualizerPresetNames,
+            equalizerPresets = if (equalizerUnlocked) com.example.ui.components.EqualizerPresetNames else emptyList(),
             selectedEqualizerPreset = equalizerPreset,
             onEqualizerPresetSelected = { playerViewModel.setEqualizerPreset(it) },
             onLongPressHdrEnhance = {
@@ -1256,7 +1260,9 @@ fun PlayerScreen(
                 }
             },
             onOpenEqualizer = {
-                if (activeSheet == ActiveSheet.EQUALIZER) {
+                if (!equalizerUnlocked) {
+                    showPremiumPlans = true
+                } else if (activeSheet == ActiveSheet.EQUALIZER) {
                     playerViewModel.closeSheet()
                 } else {
                     playerViewModel.openSheet(ActiveSheet.EQUALIZER)
@@ -1468,6 +1474,7 @@ fun PlayerScreen(
         }
 
         // 4. Modal Bottom Sheets & Dialogs
+        if (showPremiumPlans) PremiumPlansScreen(onDismiss = { showPremiumPlans = false })
         when (activeSheet) {
             ActiveSheet.AUDIO_SETTINGS -> {
                 AudioSettingsBottomSheet(
