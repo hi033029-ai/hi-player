@@ -463,7 +463,7 @@ class VlcPlaybackEngine(
                 nativePlayer.setEqualizer(null)
             } else {
                 val equalizer = MediaPlayer.Equalizer.create()
-                val bands = equalizer.bandCount
+                val bands = MediaPlayer.Equalizer.getBandCount()
                 for (band in 0 until minOf(bands, amps.size)) equalizer.setAmp(band, amps[band])
                 equalizer.setPreAmp(if ((amps.maxOrNull() ?: 0f) > 6f) -4f else 0f)
                 nativePlayer.setEqualizer(equalizer)
