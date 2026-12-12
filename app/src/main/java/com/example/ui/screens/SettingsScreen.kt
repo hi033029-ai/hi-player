@@ -761,6 +761,7 @@ private fun PreviousProcessExit() {
                     android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
                     android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Low memory"
                     android.app.ApplicationExitInfo.REASON_ANR -> "App stopped responding"
+                    android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "App closed itself (code ${exit.status})"
                     else -> "Android reason ${exit.reason}"
                 }
                 val line = "Last app exit · $reason · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(exit.timestamp))}"

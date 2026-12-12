@@ -18,6 +18,8 @@ internal object LocalVideoProbe {
 
     fun submit(context: Context, uri: Uri, result: (Result) -> Unit): Boolean = try {
         executor.execute {
+            // Load LibVLC's libraries here, off the main thread, before routing decides.
+            VlcNativeLibraries.ensureLoaded()
             val extractor = MediaExtractor()
             val useMedia3 = try {
                 extractor.setDataSource(context, uri, null)

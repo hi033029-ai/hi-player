@@ -1257,7 +1257,14 @@ class HiPlayerEngine(
             // Native initialization can throw UnsatisfiedLinkError on a device
             // even when the APK passed ELF checks in CI. Do not force-close
             // the entire app or stop a working Media3 instance first.
-            val backend = try {
+            // LibVLC's own loader exits the app on that error, so load it ourselves first.
+            // A file that already ended the app inside LibVLC opens with Media3.
+            val vlcSafe = VlcNativeLibraries.ensureLoaded()
+            if (!vlcSafe) vlcInitializationFailed = true
+            val backend = if (!vlcSafe || VlcCrashGuard.crashedOn(context, uri)) {
+                vlcExoFallbackUri = uri
+                null
+            } else try {
                 vlcSurfaceEngine
             } catch (error: LinkageError) {
                 vlcInitializationFailed = true
@@ -1287,6 +1294,7 @@ class HiPlayerEngine(
                     backend.setSpeed(_playbackSpeed.value)
                     backend.setMuted(rememberedMuted, _volumeBoostPercent.value)
                     backend.setDelays(_audioDelayMs.value, _subtitleOffsetMs.value)
+                    VlcCrashGuard.markOpening(context, uri)
                     backend.open(uri, startPositionMs, autoPlay, isGrowingDownloadUri(uri))
                     return
                 } catch (error: LinkageError) {
@@ -1309,6 +1317,7 @@ class HiPlayerEngine(
             vlcPlayback = null
             _usesVlc.value = false
             retiring?.release()
+            VlcCrashGuard.markClosed(context)
             // A newly selected paused Media3 player may never emit an
             // onIsPlayingChanged(false) callback: it has always been paused.
             // Do not retain the old VLC instance's last asynchronous sample.
@@ -1599,6 +1608,7 @@ class HiPlayerEngine(
         routingTimeout?.let(mainHandler::removeCallbacks)
         routingTimeout = null
         if (_usesVlc.value) { vlcPlayback?.stop(); _usesVlc.value = false }
+        VlcCrashGuard.markClosed(context)
         vlcActiveUri = null
         vlcExoFallbackUri = null
         growingRetryJob?.cancel()

@@ -114,6 +114,8 @@ class VlcPlaybackEngine(
     init {
         worker.post {
             try {
+                // LibVLC's loader would exit the whole app if its libraries can't load.
+                if (!VlcNativeLibraries.ensureLoaded()) throw UnsatisfiedLinkError("LibVLC native libraries unavailable")
                 library = LibVLC(appContext, arrayListOf(
                     "--no-video-title-show", "--avcodec-hw=any", "--file-caching=250",
                 ))
