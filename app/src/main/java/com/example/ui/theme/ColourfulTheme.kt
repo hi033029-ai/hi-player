@@ -37,10 +37,10 @@ private fun shiftHue(c: Color, degrees: Float): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
-/** The three wallpaper colours for a theme; grey themes borrow violet and cyan. */
+/** The three wallpaper colours for a theme; grey themes borrow teal. */
 fun colourfulStyleFor(palette: HiThemePalette): ColourfulStyle {
     val first = if (saturation(palette.primary) >= 0.25f) palette.primary
-        else if (palette.isDark) Color(0xFFB39DFF) else Color(0xFF7C4DFF)
+        else if (palette.isDark) Color(0xFF4DD0E1) else Color(0xFF00838F)
     val second = if (saturation(palette.secondary) >= 0.25f && palette.secondary != palette.primary) palette.secondary
         else shiftHue(first, 150f)
     return ColourfulStyle(first, second, shiftHue(first, -45f))

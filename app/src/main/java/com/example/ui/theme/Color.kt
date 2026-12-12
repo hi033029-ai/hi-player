@@ -117,19 +117,6 @@ private val BlackGoldPalette = HiThemePalette(
     isDark = true,
 )
 
-private val SoftLavenderPalette = HiThemePalette(
-    background = Color(0xFF202034),
-    surface = Color(0xFF2C2C44),
-    surfaceElevated = Color(0xFF40445C),
-    surfaceBorder = visibleThemeBorder(Color(0xFF2C2C44), Color(0xFFE9CBE2), true),
-    primary = Color(0xFFE9CBE2),
-    secondary = Color(0xFFD8BFB6),
-    textPrimary = Color(0xFFF4EAE7),
-    textSecondary = Color(0xFFE0D3DC),
-    textTertiary = Color(0xFFD1C0D1),
-    isDark = true,
-)
-
 private val DeepSeaPalette = HiThemePalette(
     background = Color(0xFF0D1E2C),
     surface = Color(0xFF172434),
@@ -183,11 +170,53 @@ private val PorcelainBluePalette = HiThemePalette(
     textPrimary = Color(0xFF283853), textSecondary = Color(0xFF45546C), textTertiary = Color(0xFF556078), isDark = false,
 )
 
-private val RosePaperPalette = HiThemePalette(
-    background = Color(0xFFF8EFF0), surface = Color(0xFFFFFAFA), surfaceElevated = Color(0xFFF1DFE3),
-    surfaceBorder = visibleThemeBorder(Color(0xFFFFFAFA), Color(0xFF814A61), false),
-    primary = Color(0xFF814A61), secondary = Color(0xFF705456),
-    textPrimary = Color(0xFF402C35), textSecondary = Color(0xFF634C56), textTertiary = Color(0xFF735B65), isDark = false,
+private val EmeraldNightPalette = HiThemePalette(
+    background = Color(0xFF0A1A14), surface = Color(0xFF12251D), surfaceElevated = Color(0xFF1D3A2E),
+    surfaceBorder = visibleThemeBorder(Color(0xFF12251D), Color(0xFF3DDC97), true),
+    primary = Color(0xFF3DDC97), secondary = Color(0xFF9BE7C4),
+    textPrimary = Color(0xFFEEF8F2), textSecondary = Color(0xFFB8D6C7), textTertiary = Color(0xFF9BC0AE), isDark = true,
+)
+
+private val OceanTealPalette = HiThemePalette(
+    background = Color(0xFF071D22), surface = Color(0xFF0F2A31), surfaceElevated = Color(0xFF1A4049),
+    surfaceBorder = visibleThemeBorder(Color(0xFF0F2A31), Color(0xFF2EC4D6), true),
+    primary = Color(0xFF2EC4D6), secondary = Color(0xFF8FE3D9),
+    textPrimary = Color(0xFFEDF8F9), textSecondary = Color(0xFFB5D5DA), textTertiary = Color(0xFF98BEC4), isDark = true,
+)
+
+private val SunsetEmberPalette = HiThemePalette(
+    background = Color(0xFF1C0F0A), surface = Color(0xFF2A1711), surfaceElevated = Color(0xFF43261C),
+    surfaceBorder = visibleThemeBorder(Color(0xFF2A1711), Color(0xFFFF8A4C), true),
+    primary = Color(0xFFFF8A4C), secondary = Color(0xFFFFC66B),
+    textPrimary = Color(0xFFFFF4EC), textSecondary = Color(0xFFEBCBB8), textTertiary = Color(0xFFD6AE98), isDark = true,
+)
+
+private val CrimsonNoirPalette = HiThemePalette(
+    background = Color(0xFF0D0A0B), surface = Color(0xFF1A1416), surfaceElevated = Color(0xFF2B2124),
+    surfaceBorder = visibleThemeBorder(Color(0xFF1A1416), Color(0xFFFF4D5E), true),
+    primary = Color(0xFFFF4D5E), secondary = Color(0xFFFFB3A7),
+    textPrimary = Color(0xFFFAF4F4), textSecondary = Color(0xFFDCC9CB), textTertiary = Color(0xFFC2ABAE), isDark = true,
+)
+
+private val MochaPalette = HiThemePalette(
+    background = Color(0xFF1A1411), surface = Color(0xFF261D18), surfaceElevated = Color(0xFF3A2D25),
+    surfaceBorder = visibleThemeBorder(Color(0xFF261D18), Color(0xFFE0A96D), true),
+    primary = Color(0xFFE0A96D), secondary = Color(0xFFC9B59A),
+    textPrimary = Color(0xFFF7EFE7), textSecondary = Color(0xFFD8C8B8), textTertiary = Color(0xFFBFAD9C), isDark = true,
+)
+
+private val MintFreshPalette = HiThemePalette(
+    background = Color(0xFFEEF8F3), surface = Color(0xFFFAFFFC), surfaceElevated = Color(0xFFDCEFE5),
+    surfaceBorder = visibleThemeBorder(Color(0xFFFAFFFC), Color(0xFF0E7A55), false),
+    primary = Color(0xFF0E7A55), secondary = Color(0xFF2F6B73),
+    textPrimary = Color(0xFF14362A), textSecondary = Color(0xFF3F5F52), textTertiary = Color(0xFF4C6B5E), isDark = false,
+)
+
+private val SkyCoralPalette = HiThemePalette(
+    background = Color(0xFFF2F6FB), surface = Color(0xFFFFFFFF), surfaceElevated = Color(0xFFE3ECF6),
+    surfaceBorder = visibleThemeBorder(Color(0xFFFFFFFF), Color(0xFFC23B2F), false),
+    primary = Color(0xFFC23B2F), secondary = Color(0xFF2D6A9F),
+    textPrimary = Color(0xFF1B2A3A), textSecondary = Color(0xFF44566A), textTertiary = Color(0xFF51647A), isDark = false,
 )
 
 fun getPaletteForTheme(mode: AppThemeMode, systemDark: Boolean = false): HiThemePalette {
@@ -195,13 +224,18 @@ fun getPaletteForTheme(mode: AppThemeMode, systemDark: Boolean = false): HiTheme
         AppThemeMode.SYSTEM -> if (systemDark) MonochromeDarkPalette else MonochromeLightPalette
         AppThemeMode.HI_PLAYER_BLUE -> IceBluePalette
         AppThemeMode.BLACK_GOLD -> BlackGoldPalette
-        AppThemeMode.SOFT_LAVENDER -> SoftLavenderPalette
         AppThemeMode.DEEP_SEA -> DeepSeaPalette
         AppThemeMode.WARM_NEUTRAL -> WarmNeutralPalette
         AppThemeMode.BOLD_BERRY -> BoldBerryPalette
         AppThemeMode.SAGE_LINEN -> SageLinenPalette
         AppThemeMode.PORCELAIN_BLUE -> PorcelainBluePalette
-        AppThemeMode.ROSE_PAPER -> RosePaperPalette
+        AppThemeMode.EMERALD_NIGHT -> EmeraldNightPalette
+        AppThemeMode.OCEAN_TEAL -> OceanTealPalette
+        AppThemeMode.SUNSET_EMBER -> SunsetEmberPalette
+        AppThemeMode.CRIMSON_NOIR -> CrimsonNoirPalette
+        AppThemeMode.MOCHA -> MochaPalette
+        AppThemeMode.MINT_FRESH -> MintFreshPalette
+        AppThemeMode.SKY_CORAL -> SkyCoralPalette
         AppThemeMode.CUSTOM -> IceBluePalette
     }
 }
