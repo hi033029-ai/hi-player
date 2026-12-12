@@ -139,3 +139,10 @@
 -keep class androidx.credentials.playservices.** {
   *;
 }
+
+# LibVLC (MKV/WebM playback, the VLC equalizer and the MP3 converter). libvlcjni's
+# JNI_OnLoad looks up these classes, fields and *FromNative callbacks by name. When R8
+# renamed them the library failed to load in every release build, so VLC never started
+# and Convert to MP3 said "This phone couldn't load the converter."
+-keep,includedescriptorclasses class org.videolan.libvlc.** { *; }
+-dontwarn org.videolan.libvlc.**
