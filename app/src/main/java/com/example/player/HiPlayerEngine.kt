@@ -1,7 +1,9 @@
 package com.example.player
 
 import android.content.Context
+import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.Virtualizer
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Handler
@@ -184,7 +186,7 @@ class HiPlayerEngine(
     private var localProbeUsesMedia3 = true
 
     val vlcSurfaceEngine: VlcPlaybackEngine
-        get() = vlcPlayback ?: createVlc().also { vlcPlayback = it }
+        get() = vlcPlayback ?: createVlc().also { vlcPlayback = it; it.setEqualizerAmps(vlcEqualizerAmps()) }
 
     private fun createVlc() = VlcPlaybackEngine(
         context,
@@ -263,6 +265,8 @@ class HiPlayerEngine(
     private var pendingBackendSubtitleIndex: Int? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var virtualizer: Virtualizer? = null
     private var progressJob: Job? = null
     private var audioSelectionRecoveryParameters: DefaultTrackSelector.Parameters? = null
     private var audioSelectionRecoveryUri: Uri? = null
@@ -303,6 +307,13 @@ class HiPlayerEngine(
 
     private val _equalizerBandsDb = MutableStateFlow(List(5) { 0f })
     val equalizerBandsDb = _equalizerBandsDb.asStateFlow()
+    private val audioEffectsPrefs = context.getSharedPreferences("video_audio_effects", Context.MODE_PRIVATE)
+    private val _bassBoostStrength = MutableStateFlow(audioEffectsPrefs.getInt("bass", 0).coerceIn(0, 1000))
+    /** Extra bass for videos, 0 to 1000. */
+    val bassBoostStrength = _bassBoostStrength.asStateFlow()
+    private val _surroundStrength = MutableStateFlow(audioEffectsPrefs.getInt("surround", 0).coerceIn(0, 1000))
+    /** 3D surround for videos, 0 to 1000. Works on videos played by the main engine (Media3). */
+    val surroundStrength = _surroundStrength.asStateFlow()
 
     private val _audioDelayMs = MutableStateFlow(0L)
     val audioDelayMs = _audioDelayMs.asStateFlow()
@@ -1090,12 +1101,88 @@ class HiPlayerEngine(
             equalizer?.release()
             equalizer = null
         }
+        setupBassAndSurround(sessionId)
+    }
+
+    /** Bass boost and 3D surround ride on the same Media3 audio session as the equalizer. */
+    private fun setupBassAndSurround(sessionId: Int?) {
+        val audioSessionId = sessionId ?: exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
+        runCatching { bassBoost?.release() }; bassBoost = null
+        runCatching { virtualizer?.release() }; virtualizer = null
+        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET) return
+        bassBoost = runCatching { BassBoost(0, audioSessionId).takeIf { it.strengthSupported } }.getOrNull()
+        virtualizer = runCatching { Virtualizer(0, audioSessionId).takeIf { it.strengthSupported } }.getOrNull()
+        applyBassAndSurround()
+    }
+
+    private fun applyBassAndSurround() {
+        runCatching {
+            bassBoost?.apply {
+                setStrength(_bassBoostStrength.value.toShort())
+                enabled = _bassBoostStrength.value > 0
+            }
+        }
+        runCatching {
+            virtualizer?.apply {
+                setStrength(_surroundStrength.value.toShort())
+                enabled = _surroundStrength.value > 0
+            }
+        }
+    }
+
+    fun setBassBoost(strength: Int) {
+        val value = strength.coerceIn(0, 1000)
+        _bassBoostStrength.value = value
+        audioEffectsPrefs.edit().putInt("bass", value).apply()
+        applyBassAndSurround()
+        vlcPlayback?.setEqualizerAmps(vlcEqualizerAmps())
+    }
+
+    fun setSurround(strength: Int) {
+        val value = strength.coerceIn(0, 1000)
+        _surroundStrength.value = value
+        audioEffectsPrefs.edit().putInt("surround", value).apply()
+        applyBassAndSurround()
+    }
+
+    /** Back to Flat with no extra bass or surround. */
+    fun resetAudioEffects() {
+        setBassBoost(0)
+        setSurround(0)
+    }
+
+    /** The video equalizer's five bands for [preset], in dB. */
+    private fun presetGains(preset: String): FloatArray = when (preset) {
+        "Custom" -> _equalizerBandsDb.value.toFloatArray()
+        else -> VideoEqualizerPresets.gains[preset] ?: floatArrayOf(0f, 0f, 0f, 0f, 0f)
+    }
+
+    /**
+     * The same sound for videos LibVLC plays (MKV and others): VLC's own 10-band equalizer,
+     * fed from the five bands plus bass boost on the lowest bands. Null when everything is flat.
+     */
+    private fun vlcEqualizerAmps(): FloatArray? {
+        val gains = presetGains(_equalizerPreset.value)
+        val bassDb = _bassBoostStrength.value / 1000f * 8f
+        if (gains.all { it == 0f } && bassDb == 0f) return null
+        // VLC bands: 60, 170, 310, 600, 1k, 3k, 6k, 12k, 14k, 16k Hz -> positions on the 5-band curve.
+        val positions = floatArrayOf(0f, 0.5f, 1f, 1.5f, 2f, 2.7f, 3.2f, 3.8f, 4f, 4f)
+        val bassShare = floatArrayOf(1f, 0.8f, 0.4f, 0.1f, 0f, 0f, 0f, 0f, 0f, 0f)
+        return FloatArray(10) { band ->
+            val position = positions[band]
+            val low = position.toInt().coerceIn(0, gains.lastIndex)
+            val high = (low + 1).coerceAtMost(gains.lastIndex)
+            val fraction = position - low
+            val db = gains[low] + (gains[high] - gains[low]) * fraction + bassDb * bassShare[band]
+            db.coerceIn(-20f, 20f)
+        }
     }
 
     fun setEqualizerPreset(preset: String) {
         val normalized = preset.trim().ifBlank { "Flat" }
         _equalizerPreset.value = normalized
         applyEqualizerPreset(normalized)
+        vlcPlayback?.setEqualizerAmps(vlcEqualizerAmps())
     }
 
     fun setCustomEqualizerBand(index: Int, gainDb: Float) {
@@ -1105,25 +1192,13 @@ class HiPlayerEngine(
         _equalizerBandsDb.value = updated
         _equalizerPreset.value = "Custom"
         applyEqualizerPreset("Custom")
+        vlcPlayback?.setEqualizerAmps(vlcEqualizerAmps())
     }
 
     private fun applyEqualizerPreset(preset: String) {
         val eq = equalizer ?: return
         try {
-            val gainsDb = when (preset) {
-                "Bass Boost" -> floatArrayOf(8f, 5f, 2f, 0f, -1f)
-                "Jazz" -> floatArrayOf(4f, 2f, 0f, 2f, 4f)
-                "Rock" -> floatArrayOf(6f, 3f, -1f, 3f, 5f)
-                "Classical" -> floatArrayOf(3f, 0f, 2f, 4f, 3f)
-                "Vocal" -> floatArrayOf(-1f, 2f, 5f, 2f, -1f)
-                "Dance" -> floatArrayOf(6f, 3f, 0f, 4f, 6f)
-                "Electronic" -> floatArrayOf(5f, 1f, -2f, 3f, 7f)
-                "Acoustic" -> floatArrayOf(2f, 3f, 4f, 3f, 1f)
-                "Podcast" -> floatArrayOf(-2f, 1f, 5f, 3f, -3f)
-                "Movie" -> floatArrayOf(5f, 2f, 0f, 3f, 5f)
-                "Custom" -> _equalizerBandsDb.value.toFloatArray()
-                else -> floatArrayOf(0f, 0f, 0f, 0f, 0f)
-            }
+            val gainsDb = presetGains(preset)
             val range = eq.bandLevelRange
             val minLevel = range[0].toInt()
             val maxLevel = range[1].toInt()
@@ -2200,6 +2275,8 @@ class HiPlayerEngine(
         loudnessEnhancer = null
         equalizer?.release()
         equalizer = null
+        runCatching { bassBoost?.release() }; bassBoost = null
+        runCatching { virtualizer?.release() }; virtualizer = null
         _presentedPlayer.value = null
         _playerInstance.value = null
         exoPlayer?.removeListener(playerListener)

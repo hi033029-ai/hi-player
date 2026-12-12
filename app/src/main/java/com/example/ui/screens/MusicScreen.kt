@@ -642,6 +642,7 @@ fun MusicScreen(
             onPreset = musicViewModel::setEqualizerPreset,
             onBand = musicViewModel::setEqualizerBand,
             onBass = musicViewModel::setEqualizerBass,
+            onSurround = musicViewModel::setEqualizerSurround,
             onReset = musicViewModel::resetEqualizer,
             onDismiss = { showEqDialog = false },
         )

@@ -200,6 +200,8 @@ fun PlayerScreen(
     val volumeBoostPercent by playerViewModel.engine.volumeBoostPercent.collectAsState()
     val equalizerPreset by playerViewModel.engine.equalizerPreset.collectAsState()
     val equalizerBandsDb by playerViewModel.engine.equalizerBandsDb.collectAsState()
+    val bassBoostStrength by playerViewModel.engine.bassBoostStrength.collectAsState()
+    val surroundStrength by playerViewModel.engine.surroundStrength.collectAsState()
     val audioDelayMs by playerViewModel.engine.audioDelayMs.collectAsState()
     val subtitleOffsetMs by playerViewModel.engine.subtitleOffsetMs.collectAsState()
     val activeSheet by playerViewModel.activeSheet.collectAsState()
@@ -1502,6 +1504,15 @@ fun PlayerScreen(
                         playerViewModel.setCustomEqualizerBand(index, gainDb)
                     },
                     onDismiss = { playerViewModel.closeSheet() },
+                    bassStrength = bassBoostStrength,
+                    surroundStrength = surroundStrength,
+                    surroundAvailable = !usingVlc,
+                    onBassChange = { playerViewModel.engine.setBassBoost(it) },
+                    onSurroundChange = { playerViewModel.engine.setSurround(it) },
+                    onReset = {
+                        playerViewModel.setEqualizerPreset("Flat")
+                        playerViewModel.engine.resetAudioEffects()
+                    },
                 )
             }
             ActiveSheet.VIDEO_SETTINGS -> {

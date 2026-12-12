@@ -3,6 +3,7 @@ package com.example.audio
 import android.content.Context
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.Virtualizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
@@ -17,6 +18,8 @@ data class AudioEqState(
     val maxDb: Float = 12f,
     val bassSupported: Boolean = false,
     val bassStrength: Int = 0,
+    val surroundSupported: Boolean = false,
+    val surroundStrength: Int = 0,
     val status: String = "Play a track to connect the equalizer",
 )
 
@@ -41,10 +44,12 @@ internal class AudioEqualizerController(context: Context) {
     }
     private var eq: Equalizer? = null
     private var bass: BassBoost? = null
+    private var surround: Virtualizer? = null
     private var session = 0
     private val savedPreset = prefs.getString("preset", "Flat").orEmpty().takeIf { it in EqualizerCurves.presets || it == "Custom" } ?: "Flat"
     private val _state = MutableStateFlow(AudioEqState(enabled = prefs.getBoolean("enabled", false), preset = savedPreset,
-        bassStrength = prefs.getInt("bass", 0).coerceIn(0, 1000)))
+        bassStrength = prefs.getInt("bass", 0).coerceIn(0, 1000),
+        surroundStrength = prefs.getInt("surround", 0).coerceIn(0, 1000)))
     val state = _state.asStateFlow()
     private val _preset = MutableStateFlow(savedPreset)
     val preset = _preset.asStateFlow()
@@ -60,6 +65,10 @@ internal class AudioEqualizerController(context: Context) {
             if (bass?.strengthSupported != true) { bass?.release(); bass = null }
         } catch (_: Exception) { runCatching { bass?.release() }; bass = null }
         try {
+            surround = Virtualizer(EFFECT_PRIORITY, sessionId)
+            if (surround?.strengthSupported != true) { surround?.release(); surround = null }
+        } catch (_: Exception) { runCatching { surround?.release() }; surround = null }
+        try {
             val effect = eq
             val range = effect?.bandLevelRange
             val min = range?.get(0)?.div(100f)?.coerceAtLeast(-12f) ?: -12f
@@ -74,12 +83,12 @@ internal class AudioEqualizerController(context: Context) {
                 AudioEqBand(index, hz, gain.coerceIn(min, max))
             }
             _state.value = _state.value.copy(available = effect != null && bands.isNotEmpty(), bands = bands,
-                minDb = min, maxDb = max, bassSupported = bass != null, status = "")
+                minDb = min, maxDb = max, bassSupported = bass != null, surroundSupported = surround != null, status = "")
             apply()
         } catch (_: Exception) {
             releaseEffects()
             _state.value = _state.value.copy(available = false, bands = emptyList(), bassSupported = false,
-                status = "Audio effects are not available on this device or output")
+                surroundSupported = false, status = "Audio effects are not available on this device or output")
         }
     }
 
@@ -130,7 +139,13 @@ internal class AudioEqualizerController(context: Context) {
         prefs.edit().putInt("bass", strength).putBoolean("enabled", _state.value.enabled).apply()
         apply()
     }
-    fun reset() { setBass(0); setPreset("Flat") }
+    fun setSurround(value: Int) {
+        val strength = value.coerceIn(0, 1000)
+        _state.value = _state.value.copy(surroundStrength = strength, enabled = _state.value.enabled || strength > 0)
+        prefs.edit().putInt("surround", strength).putBoolean("enabled", _state.value.enabled).apply()
+        apply()
+    }
+    fun reset() { setBass(0); setSurround(0); setPreset("Flat") }
 
     private fun apply() {
         val s = _state.value
@@ -149,6 +164,12 @@ internal class AudioEqualizerController(context: Context) {
                 effect.enabled = s.enabled && s.bassStrength > 0
             }
         } catch (_: Exception) { error = true }
+        try {
+            surround?.let { effect ->
+                effect.setStrength(s.surroundStrength.toShort())
+                effect.enabled = s.enabled && s.surroundStrength > 0
+            }
+        } catch (_: Exception) { error = true }
         _state.value = s.copy(status = when {
             error -> "This output could not apply all audio effects"
             !s.available && !s.bassSupported -> "Audio effects are not supported on this output"
@@ -159,10 +180,11 @@ internal class AudioEqualizerController(context: Context) {
     private fun releaseEffects() {
         runCatching { eq?.release() }; eq = null
         runCatching { bass?.release() }; bass = null
+        runCatching { surround?.release() }; surround = null
     }
     fun release() {
         releaseEffects(); session = 0
         _state.value = _state.value.copy(available = false, bands = emptyList(), bassSupported = false,
-            status = "Play a track to connect the equalizer")
+            surroundSupported = false, status = "Play a track to connect the equalizer")
     }
 }

@@ -68,6 +68,8 @@ class VlcPlaybackEngine(
     @Volatile private var boost = 0
     @Volatile private var audioDelayUs = 0L
     @Volatile private var subtitleDelayUs = 0L
+    /** Ten gains in dB for VLC's equalizer, or null for no equalizer. */
+    @Volatile private var equalizerAmps: FloatArray? = null
     @Volatile private var selectedAudio: Int? = null
     @Volatile private var selectedSubtitle: Int? = null
 
@@ -442,11 +444,31 @@ class VlcPlaybackEngine(
     fun setDelays(audioMs: Long, subtitleMs: Long) {
         audioDelayUs = audioMs * 1_000; subtitleDelayUs = subtitleMs * 1_000; active(::applyControls)
     }
+    /** The video equalizer for files LibVLC plays; null turns it off. */
+    fun setEqualizerAmps(amps: FloatArray?) {
+        equalizerAmps = amps?.copyOf()
+        active(::applyEqualizer)
+    }
     private fun applyControls(nativePlayer: MediaPlayer) {
         nativePlayer.setRate(speed)
         nativePlayer.setVolume(if (muted) 0 else 100 + boost)
         nativePlayer.setAudioDelay(audioDelayUs)
         nativePlayer.setSpuDelay(subtitleDelayUs)
+        applyEqualizer(nativePlayer)
+    }
+    private fun applyEqualizer(nativePlayer: MediaPlayer) {
+        runCatching {
+            val amps = equalizerAmps
+            if (amps == null) {
+                nativePlayer.setEqualizer(null)
+            } else {
+                val equalizer = MediaPlayer.Equalizer.create()
+                val bands = equalizer.bandCount
+                for (band in 0 until minOf(bands, amps.size)) equalizer.setAmp(band, amps[band])
+                equalizer.setPreAmp(if ((amps.maxOrNull() ?: 0f) > 6f) -4f else 0f)
+                nativePlayer.setEqualizer(equalizer)
+            }
+        }
     }
     fun selectAudioTrack(info: VideoTrackInfo) {
         selectedAudio = info.trackIndex

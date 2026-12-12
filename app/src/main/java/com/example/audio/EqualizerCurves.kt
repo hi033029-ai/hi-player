@@ -12,6 +12,20 @@ object EqualizerCurves {
         "Rock" to listOf(4f, 3f, 2f, 0f, -2f, -1f, 1f, 3f, 4f, 3f),
         "Electronic" to listOf(5f, 4f, 2f, 0f, -1f, 1f, 2f, 1f, 3f, 4f),
         "Acoustic" to listOf(2f, 1f, 0f, 1f, 2f, 2f, 1f, 2f, 2f, 1f),
+        // Added in 1.0.197
+        "Pop" to listOf(-1f, 0f, 2f, 4f, 4f, 2f, 0f, -1f, -1f, -1f),
+        "Hip-Hop" to listOf(6f, 5f, 3f, 1f, -1f, -1f, 1f, 1f, 2f, 3f),
+        "R&B" to listOf(4f, 5f, 3f, 0f, -2f, -1f, 1f, 2f, 2f, 3f),
+        "Jazz" to listOf(3f, 2f, 1f, 2f, -1f, -1f, 0f, 1f, 2f, 3f),
+        "Classical" to listOf(4f, 3f, 2f, 1f, -1f, -1f, 0f, 2f, 3f, 4f),
+        "Dance" to listOf(5f, 4f, 2f, 0f, 0f, 1f, 2f, 3f, 4f, 4f),
+        "Treble Boost" to listOf(0f, 0f, 0f, 0f, 0f, 1f, 3f, 5f, 6f, 6f),
+        "Loud" to listOf(4f, 3f, 1f, 0f, -1f, 0f, 1f, 2f, 3f, 3f),
+        "Night" to listOf(-4f, -3f, -2f, 0f, 1f, 2f, 2f, 1f, -1f, -2f),
+        "Headphones" to listOf(3f, 2f, 1f, 0f, -1f, 0f, 1f, 2f, 3f, 2f),
+        "Small Speakers" to listOf(-4f, -2f, 0f, 2f, 3f, 3f, 3f, 2f, 1f, 0f),
+        "Podcast" to listOf(-4f, -3f, -1f, 1f, 3f, 4f, 3f, 1f, -1f, -3f),
+        "Movie" to listOf(5f, 4f, 2f, 0f, -1f, 1f, 2f, 2f, 3f, 3f),
     )
     fun gain(preset: String, frequencyHz: Int): Float {
         val values = presets[preset] ?: presets.getValue("Flat")

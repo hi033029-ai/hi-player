@@ -598,6 +598,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun setEqualizerEnabled(enabled: Boolean) = audioEqualizer.setEnabled(enabled)
     fun setEqualizerBand(index: Int, gainDb: Float) = audioEqualizer.setBand(index, gainDb)
     fun setEqualizerBass(strength: Int) = audioEqualizer.setBass(strength)
+    fun setEqualizerSurround(strength: Int) = audioEqualizer.setSurround(strength)
     fun resetEqualizer() = audioEqualizer.reset()
 
     private fun startProgressUpdates() {

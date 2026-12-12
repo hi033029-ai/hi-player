@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 fun MusicEqualizerDialog(
     state: AudioEqState, onEnabled: (Boolean) -> Unit, onPreset: (String) -> Unit,
     onBand: (Int, Float) -> Unit, onBass: (Int) -> Unit, onReset: () -> Unit, onDismiss: () -> Unit,
+    onSurround: (Int) -> Unit = {},
 ) {
     val palette = LocalHiPalette.current
     Dialog(onDismissRequest = onDismiss) {
@@ -108,6 +109,17 @@ fun MusicEqualizerDialog(
                             modifier = Modifier.weight(1f).height(28.dp).semantics { contentDescription = "Bass strength" },
                             colors = SliderDefaults.colors(thumbColor = palette.primary, activeTrackColor = palette.primary))
                         Text("${state.bassStrength / 10}%", color = palette.textSecondary, fontSize = 11.sp,
+                            modifier = Modifier.width(38.dp).padding(start = 6.dp))
+                    }
+                }
+                if (state.surroundSupported) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("3D", color = palette.textPrimary, fontSize = 12.sp, modifier = Modifier.width(40.dp))
+                        Slider(value = state.surroundStrength.toFloat(), onValueChange = { onSurround(it.roundToInt()) },
+                            valueRange = 0f..1000f,
+                            modifier = Modifier.weight(1f).height(28.dp).semantics { contentDescription = "3D surround strength" },
+                            colors = SliderDefaults.colors(thumbColor = palette.primary, activeTrackColor = palette.primary))
+                        Text("${state.surroundStrength / 10}%", color = palette.textSecondary, fontSize = 11.sp,
                             modifier = Modifier.width(38.dp).padding(start = 6.dp))
                     }
                 }
