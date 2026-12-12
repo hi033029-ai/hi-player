@@ -57,8 +57,8 @@ android {
     applicationId = "com.hiOne.og"
     minSdk = 24
     targetSdk = 36
-    versionCode = 196
-    versionName = "1.0.195"
+    versionCode = 197
+    versionName = "1.0.196"
     // AGP rejects NDK filters together with APK ABI split filters. Bundle tasks use
     // NDK filters; APK tasks are restricted by the split configuration below.
     if (bundleBuildRequested) ndk { abiFilters.addAll(packagedAbis) }
