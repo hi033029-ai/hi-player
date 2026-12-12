@@ -19,8 +19,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * HiOne Premium: one non-consumable Google Play product that removes ads and turns on
- * early access. Google Play shows the price in the buyer's currency and offers the
+ * HiOne Premium: three Google Play plans that all unlock the same features (no ads, early
+ * access, private folder, Drive backup): a monthly subscription, a 3-month subscription and a
+ * one-time lifetime purchase. Google Play shows the price in the buyer's currency and offers the
  * payment methods it supports there (cards, Google Pay, carrier billing, PayPal and others).
  *
  * The price is set in Play Console, never in code. Premium is granted only from a purchase
@@ -29,8 +30,27 @@ import kotlinx.coroutines.flow.asStateFlow
  * Play reports on the next refresh, so a refunded purchase loses Premium.
  */
 object PremiumStore {
-    /** Create this one-time product in Play Console (Monetize > Products > In-app products). */
+    /** Lifetime plan. Create this one-time product in Play Console (Monetize > Products > In-app products). */
     const val PRODUCT_ID = "hione_premium"
+    /** Create these two in Play Console (Monetize > Products > Subscriptions), each with one auto-renewing base plan. */
+    const val MONTHLY_PRODUCT_ID = "hione_premium_monthly"
+    const val QUARTERLY_PRODUCT_ID = "hione_premium_quarterly"
+
+    /**
+     * The plans on the Premium screen. [listPrice] is the price set for the plan in Play Console,
+     * shown only while Google Play's own price can't be loaded; buyers always see and pay Google
+     * Play's price in their own currency.
+     */
+    enum class Plan(val productId: String, val subscription: Boolean, val title: String, val listPrice: String, val listMicros: Long, val months: Int) {
+        MONTHLY(MONTHLY_PRODUCT_ID, true, "Monthly", "US$10.00", 10_000_000L, 1),
+        QUARTERLY(QUARTERLY_PRODUCT_ID, true, "Every 3 months", "US$15.00", 15_000_000L, 3),
+        LIFETIME(PRODUCT_ID, false, "Lifetime", "US$20.00", 20_000_000L, 0),
+    }
+
+    /** A plan's price as Google Play reports it. */
+    data class PlanPrice(val formatted: String, val micros: Long)
+
+    private val premiumProductIds = Plan.entries.map { it.productId }.toSet()
 
     sealed interface State {
         /** Connecting to Google Play or loading the price. */
@@ -51,7 +71,10 @@ object PremiumStore {
 
     private var client: BillingClient? = null
     private var appContext: Context? = null
-    private var productDetails: ProductDetails? = null
+    private val planDetails = java.util.concurrent.ConcurrentHashMap<Plan, ProductDetails>()
+    private val _prices = MutableStateFlow<Map<Plan, PlanPrice>>(emptyMap())
+    /** Google Play's price for each plan that is set up and published. */
+    val prices: StateFlow<Map<Plan, PlanPrice>> = _prices.asStateFlow()
     private val _purchaseInProgress = MutableStateFlow(false)
     /** True while Google Play's purchase sheet is open, so the button can't be tapped twice. */
     val purchaseInProgress: StateFlow<Boolean> = _purchaseInProgress.asStateFlow()
@@ -105,17 +128,20 @@ object PremiumStore {
         })
     }
 
-    /** Opens Google Play's own purchase sheet. Returns false when it could not be opened. */
-    fun buy(activity: Activity): Boolean {
+    /** Opens Google Play's own purchase sheet for [plan]. Returns false when it could not be opened. */
+    fun buy(activity: Activity, plan: Plan = Plan.LIFETIME): Boolean {
         val billing = client ?: return false
-        val details = productDetails ?: return false
+        val details = planDetails[plan] ?: return false
         if (_purchaseInProgress.value || _isPremium.value) return false
+        val productParams = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
+        if (plan.subscription) {
+            val offer = baseOffer(details) ?: return false
+            productParams.setOfferToken(offer.offerToken)
+        }
         _purchaseInProgress.value = true
         _message.value = null
         val params = BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList(
-                listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).build())
-            )
+            .setProductDetailsParamsList(listOf(productParams.build()))
             .build()
         val result = billing.launchBillingFlow(activity, params)
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
@@ -170,41 +196,75 @@ object PremiumStore {
             .build()
     }
 
-    private fun loadProduct(billing: BillingClient) {
-        val params = QueryProductDetailsParams.newBuilder()
-            .setProductList(
-                listOf(
-                    QueryProductDetailsParams.Product.newBuilder()
-                        .setProductId(PRODUCT_ID)
-                        .setProductType(BillingClient.ProductType.INAPP)
-                        .build()
-                )
-            )
-            .build()
-        billing.queryProductDetailsAsync(params) { result, queryResult ->
-            val details = queryResult.productDetailsList.firstOrNull { it.productId == PRODUCT_ID }
-            productDetails = details
-            if (_isPremium.value || _state.value is State.Pending) return@queryProductDetailsAsync
-            val price = details?.oneTimePurchaseOfferDetails?.formattedPrice
-            _state.value = when {
-                result.responseCode != BillingClient.BillingResponseCode.OK -> State.Unavailable
-                price == null -> State.NotSetUp
-                else -> State.ForSale(price)
-            }
-        }
+    /** The auto-renewing base plan of a subscription (the offer with no offer id), or its first offer. */
+    private fun baseOffer(details: ProductDetails): ProductDetails.SubscriptionOfferDetails? {
+        val offers = details.subscriptionOfferDetails.orEmpty()
+        return offers.firstOrNull { it.offerId == null } ?: offers.firstOrNull()
     }
 
+    private fun priceOf(plan: Plan, details: ProductDetails): PlanPrice? =
+        if (plan.subscription) {
+            baseOffer(details)?.pricingPhases?.pricingPhaseList?.lastOrNull()?.let { PlanPrice(it.formattedPrice, it.priceAmountMicros) }
+        } else {
+            details.oneTimePurchaseOfferDetails?.let { PlanPrice(it.formattedPrice, it.priceAmountMicros) }
+        }
+
+    /** The cheapest plan's price, for the one-line "Get Premium" button text. */
+    private fun lowestPrice(): String? = _prices.value.values.minByOrNull { it.micros }?.formatted
+
+    private fun loadProduct(billing: BillingClient) {
+        val remaining = java.util.concurrent.atomic.AtomicInteger(2)
+        val failed = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun query(type: String, plans: List<Plan>) {
+            val params = QueryProductDetailsParams.newBuilder()
+                .setProductList(plans.map {
+                    QueryProductDetailsParams.Product.newBuilder().setProductId(it.productId).setProductType(type).build()
+                })
+                .build()
+            billing.queryProductDetailsAsync(params) { result, queryResult ->
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    for (plan in plans) {
+                        val details = queryResult.productDetailsList.firstOrNull { it.productId == plan.productId }
+                        if (details != null && priceOf(plan, details) != null) planDetails[plan] = details else planDetails.remove(plan)
+                    }
+                } else {
+                    failed.set(true)
+                }
+                if (remaining.decrementAndGet() > 0) return@queryProductDetailsAsync
+                _prices.value = planDetails.mapNotNull { (plan, details) -> priceOf(plan, details)?.let { plan to it } }.toMap()
+                if (_isPremium.value || _state.value is State.Pending) return@queryProductDetailsAsync
+                val price = lowestPrice()
+                _state.value = when {
+                    price != null -> State.ForSale(price)
+                    failed.get() -> State.Unavailable
+                    else -> State.NotSetUp
+                }
+            }
+        }
+        query(BillingClient.ProductType.SUBS, Plan.entries.filter { it.subscription })
+        query(BillingClient.ProductType.INAPP, Plan.entries.filter { !it.subscription })
+    }
+
+    /** Asks Google Play for both one-time and subscription purchases, then decides Premium from both together. */
     private fun restorePurchases(billing: BillingClient) {
-        val params = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
-        billing.queryPurchasesAsync(params) { result, purchases ->
-            if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                handlePurchases(purchases, fromPurchaseFlow = false)
+        val inApp = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
+        billing.queryPurchasesAsync(inApp) { inAppResult, inAppPurchases ->
+            if (inAppResult.responseCode != BillingClient.BillingResponseCode.OK) return@queryPurchasesAsync
+            val subs = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
+            billing.queryPurchasesAsync(subs) { subsResult, subsPurchases ->
+                // If subscriptions can't be read, only a lifetime purchase may turn Premium on;
+                // never turn it off on a partial answer.
+                if (subsResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    handlePurchases(inAppPurchases + subsPurchases, fromPurchaseFlow = false)
+                } else if (inAppPurchases.any { p -> PRODUCT_ID in p.products && p.purchaseState == Purchase.PurchaseState.PURCHASED }) {
+                    handlePurchases(inAppPurchases, fromPurchaseFlow = false)
+                }
             }
         }
     }
 
     private fun handlePurchases(purchases: List<Purchase>, fromPurchaseFlow: Boolean) {
-        val premium = purchases.filter { PRODUCT_ID in it.products }
+        val premium = purchases.filter { p -> p.products.any { it in premiumProductIds } }
         val owned = premium.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
         val pending = premium.any { it.purchaseState == Purchase.PurchaseState.PENDING }
         when {
@@ -221,7 +281,7 @@ object PremiumStore {
             !fromPurchaseFlow -> {
                 // Play reports no Premium purchase (never bought, or refunded).
                 setOwned(false)
-                val price = productDetails?.oneTimePurchaseOfferDetails?.formattedPrice
+                val price = lowestPrice()
                 if (_state.value is State.Owned || _state.value is State.Pending) {
                     _state.value = if (price != null) State.ForSale(price) else State.NotSetUp
                 }

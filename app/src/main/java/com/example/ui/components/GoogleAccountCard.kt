@@ -276,21 +276,8 @@ private fun PremiumAccountRow(onClick: () -> Unit) {
     }
 }
 
-/** Premium features and price. Paying goes through Google Play, which offers card, Google Pay and other methods. */
+/** Premium plans and features, full screen. Paying goes through Google Play's own sheet. */
 @Composable
 private fun PremiumWindow(onDismiss: () -> Unit) {
-    val palette = LocalHiPalette.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = palette.background,
-        title = {
-            Text("HiOne Premium", style = androidx.compose.ui.text.TextStyle(brush = premiumGradient), fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                com.example.ui.screens.PremiumEarlyAccessPanel(showHeading = false)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-    )
+    com.example.ui.screens.PremiumPlansScreen(onDismiss = onDismiss)
 }
