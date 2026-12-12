@@ -611,7 +611,10 @@ internal data class HiBrowserTabCard(
     val favicon: ImageBitmap? = null,
 )
 
-/** Full-screen tab switcher: normal/private switch, page previews, new tab and close all. */
+/**
+ * Full-screen tab switcher: search, normal/private switch and a menu on top; a two-column
+ * grid of page previews with the open tab highlighted; close all, new tab and back to the page below.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HiBrowserTabSwitcher(
@@ -627,39 +630,80 @@ internal fun HiBrowserTabSwitcher(
     val palette = LocalHiPalette.current
     var privateMode by remember { mutableStateOf(startPrivate) }
     var confirmCloseAll by remember { mutableStateOf(false) }
-    val shown = tabs.filter { it.privateTab == privateMode }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+    val modeTabs = tabs.filter { it.privateTab == privateMode }
+    val needle = query.trim()
+    val shown = if (needle.isEmpty()) modeTabs else modeTabs.filter {
+        it.title.contains(needle, ignoreCase = true) || it.url.contains(needle, ignoreCase = true)
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back to page", tint = palette.textPrimary)
-                }
-                Spacer(Modifier.weight(1f))
-                Row(modifier = Modifier.clip(RoundedCornerShape(24.dp)).hiContainerBorder(RoundedCornerShape(24.dp)).background(palette.surface).padding(4.dp)) {
-                    val normalCount = tabs.count { !it.privateTab }
-                    HiSegment(
-                        selected = !privateMode,
-                        label = if (normalCount == 1) "Tabs, 1 open" else "Tabs, $normalCount open",
-                        onClick = { privateMode = false },
-                    ) { color ->
-                        HiTabCountBox(normalCount, color)
+                if (searching) {
+                    IconButton(onClick = { searching = false; query = "" }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Close search", tint = palette.textPrimary)
                     }
-                    val privateCount = tabs.count { it.privateTab }
-                    HiSegment(
-                        selected = privateMode,
-                        label = if (privateCount == 1) "Private tabs, 1 open" else "Private tabs, $privateCount open",
-                        onClick = { privateMode = true },
-                    ) { color ->
-                        Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = color)
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("Search tabs", color = palette.textSecondary) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.textSecondary) },
+                        shape = RoundedCornerShape(24.dp),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = palette.textPrimary, unfocusedTextColor = palette.textPrimary,
+                            focusedContainerColor = palette.surface, unfocusedContainerColor = palette.surface,
+                            focusedBorderColor = palette.primary, unfocusedBorderColor = palette.surfaceBorder,
+                            cursorColor = palette.primary,
+                        ),
+                        modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("browser_tab_search"),
+                    )
+                } else {
+                    IconButton(onClick = { searching = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Search, contentDescription = "Search tabs", tint = palette.textPrimary, modifier = Modifier.size(26.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Row(modifier = Modifier.clip(RoundedCornerShape(28.dp)).hiContainerBorder(RoundedCornerShape(28.dp)).background(palette.surface).padding(6.dp)) {
+                        val normalCount = tabs.count { !it.privateTab }
+                        HiSegment(
+                            selected = !privateMode,
+                            label = if (normalCount == 1) "Tabs, 1 open" else "Tabs, $normalCount open",
+                            onClick = { privateMode = false },
+                        ) { color ->
+                            HiTabCountBox(normalCount, color)
+                        }
+                        val privateCount = tabs.count { it.privateTab }
+                        HiSegment(
+                            selected = privateMode,
+                            label = if (privateCount == 1) "Private tabs, 1 open" else "Private tabs, $privateCount open",
+                            onClick = { privateMode = true },
+                        ) { color ->
+                            Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = color)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More tab options", tint = palette.textPrimary)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("New tab") }, onClick = { menuOpen = false; onNewTab(false) })
+                            DropdownMenuItem(text = { Text("New private tab") }, onClick = { menuOpen = false; onNewTab(true) })
+                            DropdownMenuItem(
+                                text = { Text(if (privateMode) "Close all private tabs" else "Close all tabs") },
+                                enabled = modeTabs.isNotEmpty(),
+                                onClick = { menuOpen = false; confirmCloseAll = true },
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.width(48.dp))
             }
-            if (shown.isEmpty()) {
+            if (modeTabs.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()).padding(32.dp),
@@ -697,13 +741,17 @@ internal fun HiBrowserTabSwitcher(
                     }
                 }
                 }
+            } else if (shown.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Text("No tabs match \"$needle\"", color = palette.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+                }
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 152.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(shown, key = { it.id }) { tab ->
                         val swipe = rememberSwipeToDismissBoxState()
@@ -729,21 +777,23 @@ internal fun HiBrowserTabSwitcher(
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().background(palette.surface).padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { confirmCloseAll = true }, enabled = shown.isNotEmpty()) {
-                    Icon(Icons.Default.ClearAll, contentDescription = null,
-                        tint = if (shown.isEmpty()) palette.textTertiary else palette.textPrimary, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Close all", color = if (shown.isEmpty()) palette.textTertiary else palette.textPrimary)
+                IconButton(onClick = { confirmCloseAll = true }, enabled = modeTabs.isNotEmpty(), modifier = Modifier.size(56.dp)) {
+                    Icon(
+                        Icons.Default.ClearAll,
+                        contentDescription = if (privateMode) "Close all private tabs" else "Close all tabs",
+                        tint = if (modeTabs.isEmpty()) palette.textTertiary else palette.textPrimary,
+                        modifier = Modifier.size(28.dp),
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
-                        .height(48.dp)
-                        .width(72.dp)
-                        .clip(RoundedCornerShape(16.dp)).hiContainerBorder(RoundedCornerShape(16.dp))
+                        .height(64.dp)
+                        .width(96.dp)
+                        .clip(RoundedCornerShape(20.dp)).hiContainerBorder(RoundedCornerShape(20.dp))
                         .background(palette.primary)
                         .clickable(role = androidx.compose.ui.semantics.Role.Button) { onNewTab(privateMode) },
                     contentAlignment = Alignment.Center,
@@ -752,16 +802,24 @@ internal fun HiBrowserTabSwitcher(
                         Icons.Default.Add,
                         contentDescription = if (privateMode) "New private tab" else "New tab",
                         tint = com.example.ui.theme.contrastContentColor(palette.primary, palette.surface),
+                        modifier = Modifier.size(34.dp),
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Done") }
+                Box(
+                    modifier = Modifier.size(56.dp).clip(CircleShape)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Back to page", onClick = onDismiss)
+                        .clearAndSetSemantics { contentDescription = "Back to page" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    HiTabCountBox(modeTabs.size, palette.textPrimary)
+                }
             }
         }
     }
     // Composed after the switcher so it opens above it.
     if (confirmCloseAll) {
-        val count = shown.size
+        val count = modeTabs.size
         AlertDialog(
             onDismissRequest = { confirmCloseAll = false },
             title = { Text(if (privateMode) "Close all private tabs?" else "Close all tabs?") },
@@ -783,47 +841,58 @@ private fun HiBrowserTabCardView(
 ) {
     val palette = LocalHiPalette.current
     val host = hiHost(tab.url)
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(24.dp)
     val favicon = tab.favicon
     val thumbnail = tab.thumbnail
+    // The open tab takes the theme colour: a filled title strip and a thick frame round the preview.
+    val headerColor = if (active) palette.primary else Color.Transparent
+    val headerContent = if (active) com.example.ui.theme.contrastContentColor(palette.primary, palette.surface) else palette.textPrimary
+    val headerIcon = if (active) headerContent else palette.textSecondary
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("browser_tab_${tab.id}")
-            .height(220.dp)
+            .height(240.dp)
             .clip(shape)
-            .background(palette.surface)
-            .border(if (active) 2.dp else 1.dp, if (active) palette.primary else palette.surfaceBorder, shape)
+            .background(if (active) palette.primary else palette.surface)
+            .border(if (active) 0.dp else 1.dp, if (active) Color.Transparent else palette.surfaceBorder, shape)
             .clickable(onClick = onSelect),
     ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).background(headerColor).padding(start = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             when {
-                favicon != null -> Image(favicon, contentDescription = null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).hiContainerBorder(RoundedCornerShape(4.dp)))
-                tab.privateTab -> Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                favicon != null -> Image(favicon, contentDescription = null, modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).hiContainerBorder(RoundedCornerShape(6.dp)))
+                tab.privateTab -> Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = headerIcon, modifier = Modifier.size(22.dp))
                 tab.url.isBlank() -> Image(
                     painter = rememberHiPlayerLogoPainter(),
                     contentDescription = null,
                     colorFilter = com.example.ui.components.HiOneLogoTint(),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(22.dp),
                 )
-                else -> Icon(Icons.Default.Language, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                else -> Icon(Icons.Default.Language, contentDescription = null, tint = headerIcon, modifier = Modifier.size(22.dp))
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             Text(
                 if (tab.url.isBlank()) "Start page" else tab.title.ifBlank { host },
-                color = palette.textPrimary,
-                fontSize = 13.sp,
+                color = headerContent,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Close tab", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Close, contentDescription = "Close tab", tint = headerIcon, modifier = Modifier.size(22.dp))
             }
         }
         Box(
-            modifier = Modifier.fillMaxWidth().weight(1f).background(palette.surfaceElevated),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .then(if (active) Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp).clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp, topStart = 4.dp, topEnd = 4.dp)) else Modifier)
+                .background(palette.surfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
             if (thumbnail != null && tab.url.isNotBlank()) {
