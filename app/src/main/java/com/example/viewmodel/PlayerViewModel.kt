@@ -351,8 +351,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playAdjacentVideo(step: Int) {
         val current = _currentVideo.value ?: return
-        val next = com.example.player.PlaybackQueue.adjacent(current, playbackQueue, step) { it.uri.toString() }
-            ?: return
+        val next = com.example.player.PlaybackQueue.adjacentOtherFile(current, playbackQueue, step,
+            key = { it.uri.toString() },
+            sameFile = { a, b -> a.path.isNotBlank() && a.path == b.path },
+        ) ?: return
         playVideo(next, startPositionOverride = 0L, asAudio = engine.isBackgroundPlayActive.value, continueQueue = true)
     }
 

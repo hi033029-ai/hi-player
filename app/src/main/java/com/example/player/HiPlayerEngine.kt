@@ -1308,6 +1308,15 @@ class HiPlayerEngine(
         if (needsProbe) {
             _isBuffering.value = true
             _playerError.value = null
+            // Next/Previous: while the new file is probed, the old one must not stay
+            // on screen with the clock reset to 0:00 (it looked like a restart).
+            if (!_usesVlc.value) exoPlayer?.let { old ->
+                val oldUri = old.currentMediaItem?.localConfiguration?.uri
+                if (oldUri != null && oldUri != uri) {
+                    _presentedPlayer.value = null
+                    old.stop()
+                }
+            }
             fun continueWith(result: LocalVideoProbe.Result) {
                 if (routeToken != routingRevision) return
                 routingTimeout?.let(mainHandler::removeCallbacks)
