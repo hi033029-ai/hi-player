@@ -47,7 +47,7 @@ class VlcPlaybackEngine(
         val playing: Boolean, val buffering: Boolean, val positionMs: Long,
         val durationMs: Long, val bufferedPositionMs: Long, val seekable: Boolean,
     )
-    private data class Request(val uri: Uri, val startMs: Long)
+    private data class Request(val uri: Uri, val startMs: Long, val subtitle: Uri? = null)
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -146,12 +146,38 @@ class VlcPlaybackEngine(
             return
         }
         if (request?.uri != uri) { selectedAudio = null; selectedSubtitle = null }
-        request = Request(uri, startPositionMs.coerceAtLeast(0))
+        // Reopening the same film keeps a subtitle file the user added to it.
+        request = Request(uri, startPositionMs.coerceAtLeast(0), request?.takeIf { it.uri == uri }?.subtitle)
         lastGoodMs = startPositionMs.coerceAtLeast(0)
         wantsPlayback = autoPlay
         cached = State(false, true, lastGoodMs, 0, 0, false)
         onUpdate(cached)
         rebind()
+    }
+
+    /**
+     * Shows a subtitle file (a file:// Uri) on the film that is open, without
+     * reopening it: LibVLC draws it itself and shifts it with its own subtitle delay.
+     */
+    fun addSubtitle(uri: Uri) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        if (released) return
+        val current = request ?: return
+        request = current.copy(subtitle = uri)
+        // The user picked this file: an earlier track choice must not switch it off on resume.
+        selectedSubtitle = null
+        val token = revision.get()
+        worker.post {
+            if (released || token != revision.get() || loadedRevision != token) return@post
+            player?.let { addSubtitleOnWorker(it, uri) }
+        }
+    }
+
+    private fun addSubtitleOnWorker(nativePlayer: MediaPlayer, uri: Uri) {
+        // true selects it at once.
+        try { nativePlayer.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, uri, true) }
+        catch (error: LinkageError) { Log.w("HiPlayerLibVLC", "Subtitle file not added", error) }
+        catch (error: RuntimeException) { Log.w("HiPlayerLibVLC", "Subtitle file not added", error) }
     }
 
     fun attachSurface(surfaceView: SurfaceView, bufferWidth: Int, bufferHeight: Int) {
@@ -293,6 +319,7 @@ class VlcPlaybackEngine(
                 }
             }
             nativePlayer.play() // also initializes a paused item's first frame
+            next.subtitle?.let { addSubtitleOnWorker(nativePlayer, it) }
 
         } catch (error: LinkageError) { fail(token, error) }
           catch (error: Exception) { fail(token, error) }

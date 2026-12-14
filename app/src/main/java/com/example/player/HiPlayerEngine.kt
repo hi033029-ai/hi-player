@@ -489,7 +489,8 @@ class HiPlayerEngine(
     fun setSubtitleOffset(ms: Long) {
         _subtitleOffsetMs.value = ms
         if (_usesVlc.value) vlcPlayback?.setDelays(_audioDelayMs.value, ms)
-        if (lastExternalSubtitleRawText != null) {
+        // LibVLC shifts a loaded subtitle file with the delay above: nothing to reload.
+        if (lastExternalSubtitleRawText != null && !_usesVlc.value) {
             reapplyExternalSubtitleWithOffset()
         }
     }
@@ -541,6 +542,24 @@ class HiPlayerEngine(
         val mime = lastExternalSubtitleMimeType ?: MimeTypes.TEXT_VTT
         val videoUri = timelineUri ?: return
         val filmRevision = timelineRevision
+        if (_usesVlc.value && vlcActiveUri == videoUri) {
+            // LibVLC shows the file on the open film and shifts it with its own subtitle
+            // delay. Reloading moved the film to Media3, which restarted the picture
+            // pipeline, HDR and the gesture surface.
+            coroutineScope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    java.io.File.createTempFile("hiplayer_sub", subtitleExtensionFor(mime), context.cacheDir).apply { writeText(raw) }
+                }
+                val vlc = vlcPlayback
+                if (timelineUri != videoUri || timelineRevision != filmRevision || !_usesVlc.value ||
+                    vlcActiveUri != videoUri || vlc == null) { file.delete(); return@launch }
+                // Kept for this film if it later moves to Media3 (for example for a picture mode).
+                activeExternalSubtitleUri = Uri.fromFile(file)
+                activeExternalSubtitleMime = mime
+                vlc.addSubtitle(Uri.fromFile(file))
+            }
+            return
+        }
         val position = _currentPositionMs.value
         val offset = _subtitleOffsetMs.value
         coroutineScope.launch {
@@ -551,7 +570,9 @@ class HiPlayerEngine(
             }
             if (timelineUri != videoUri || timelineRevision != filmRevision || _subtitleOffsetMs.value != offset) { file.delete(); return@launch }
             vlcExoFallbackUri = videoUri
-            prepareMedia(videoUri, position, desiredAutoPlay, Uri.fromFile(file), mime, activeMimeType)
+            // The same film: keep its picture pipeline and HDR state.
+            prepareMedia(videoUri, position, desiredAutoPlay, Uri.fromFile(file), mime, activeMimeType,
+                resetDecoderRetry = false)
         }
     }
 
