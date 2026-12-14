@@ -287,6 +287,8 @@ class HiPlayerEngine(
     val currentPositionMs = _currentPositionMs.asStateFlow()
 
     private var timelineUri: Uri? = null
+    // Changes when another film is opened or the player is left; subtitle work for the old one stops.
+    private var timelineRevision = 0L
     private val _durationMs = MutableStateFlow(0L)
     val durationMs = _durationMs.asStateFlow()
 
@@ -504,8 +506,11 @@ class HiPlayerEngine(
      */
     fun loadExternalSubtitleFile(uri: Uri) {
         externalSubtitleReadJob?.cancel()
-        val videoUri = if (_usesVlc.value) vlcActiveUri else exoPlayer?.currentMediaItem?.localConfiguration?.uri
-        val loadRevision = routingRevision
+        // The film being opened, not the player's item: during Next/Previous the old,
+        // stopped file is still the player's item while the new one is checked, and
+        // binding the subtitle to it reopened the old film from 0:00.
+        val videoUri = timelineUri ?: return
+        val filmRevision = timelineRevision
         externalSubtitleReadJob = coroutineScope.launch {
             val text = withContext(Dispatchers.IO) {
                 runCatching {
@@ -520,8 +525,7 @@ class HiPlayerEngine(
                     }
                 }.getOrNull()
             }
-            val current = if (_usesVlc.value) vlcActiveUri else exoPlayer?.currentMediaItem?.localConfiguration?.uri
-            if (current != videoUri || routingRevision != loadRevision) return@launch
+            if (timelineUri != videoUri || timelineRevision != filmRevision) return@launch
             if (text == null) { _playerError.value = "Could not read subtitle file."; return@launch }
             lastExternalSubtitleRawText = text
             lastExternalSubtitleMimeType = guessSubtitleMimeType(uri.toString())
@@ -535,19 +539,17 @@ class HiPlayerEngine(
     private fun reapplyExternalSubtitleWithOffset() {
         val raw = lastExternalSubtitleRawText ?: return
         val mime = lastExternalSubtitleMimeType ?: MimeTypes.TEXT_VTT
-        val videoUri = if (_usesVlc.value) vlcActiveUri else exoPlayer?.currentMediaItem?.localConfiguration?.uri
-        videoUri ?: return
+        val videoUri = timelineUri ?: return
+        val filmRevision = timelineRevision
         val position = _currentPositionMs.value
         val offset = _subtitleOffsetMs.value
-        val loadRevision = routingRevision
         coroutineScope.launch {
             val file = withContext(Dispatchers.IO) {
                 java.io.File.createTempFile("hiplayer_sub", subtitleExtensionFor(mime), context.cacheDir).apply {
                     writeText(if (offset == 0L) raw else shiftSubtitleTimestamps(raw, offset, mime))
                 }
             }
-            val current = if (_usesVlc.value) vlcActiveUri else exoPlayer?.currentMediaItem?.localConfiguration?.uri
-            if (current != videoUri || routingRevision != loadRevision || _subtitleOffsetMs.value != offset) { file.delete(); return@launch }
+            if (timelineUri != videoUri || timelineRevision != filmRevision || _subtitleOffsetMs.value != offset) { file.delete(); return@launch }
             vlcExoFallbackUri = videoUri
             prepareMedia(videoUri, position, desiredAutoPlay, Uri.fromFile(file), mime, activeMimeType)
         }
@@ -1288,6 +1290,10 @@ class HiPlayerEngine(
         playbackEnded = false
         if (uri != timelineUri) {
             timelineUri = uri
+            timelineRevision++
+            // Another film: the last one's subtitle file must not follow it.
+            lastExternalSubtitleRawText = null
+            lastExternalSubtitleMimeType = null
             _currentPositionMs.value = startPositionMs.coerceAtLeast(0L)
             _durationMs.value = 0L
             _bufferedPositionMs.value = 0L
@@ -1688,6 +1694,7 @@ class HiPlayerEngine(
         pendingVideoPreparation = null
         surfaceWaitTimeout?.let(mainHandler::removeCallbacks)
         routingRevision++
+        timelineRevision++
         externalSubtitleReadJob?.cancel()
         routingTimeout?.let(mainHandler::removeCallbacks)
         routingTimeout = null
