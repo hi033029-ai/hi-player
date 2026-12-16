@@ -351,6 +351,12 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private var lastDolbyVisionRpu: DolbyVisionRpu? = null
     /** Reports a failure found while drawing, like [start]'s onFailed. */
     private var drawFailed: (() -> Unit)? = null
+    /**
+     * Shows the last frame again while no new frames come (paused, or a download waiting for
+     * data). An HDR picture that stops changing was treated as idle by the phone, which dimmed it
+     * and brought it back over and over; a steady stream of the same frame keeps it as in play.
+     */
+    private val keepAlive = Runnable { if (outputPq) draw(updateFrame = false) }
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
         put(floatArrayOf(-1f, -1f, 0f, 0f, 1f, -1f, 1f, 0f, -1f, 1f, 0f, 1f, 1f, 1f, 1f, 1f)); position(0)
     }
@@ -479,6 +485,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     }
 
     private fun disconnect() {
+        gl.removeCallbacks(keepAlive)
         firstFrame = null
         drawFailed = null
         inputSurface?.release(); inputSurface = null
@@ -587,6 +594,11 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         applyHdrMetadata(current)
         if (EGL14.eglSwapBuffers(display, window)) {
             firstFrame?.let { firstFrame = null; it() }
+        }
+        if (outputPq) {
+            // A decoder frame waits a little longer first, so playback itself never needs it.
+            gl.removeCallbacks(keepAlive)
+            gl.postDelayed(keepAlive, if (updateFrame) KEEP_ALIVE_START_MS else KEEP_ALIVE_EVERY_MS)
         }
     }
 
@@ -947,6 +959,10 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         const val PROBE_HITS = 3
         /** Frames without Dolby Vision colour data before the phone's own handling takes over. */
         const val DOLBY_VISION_MAX_MISSES = 90
+        /** No decoder frame for this long: start showing the last one again. */
+        const val KEEP_ALIVE_START_MS = 150L
+        /** Then about 24 times a second, like a film playing. */
+        const val KEEP_ALIVE_EVERY_MS = 41L
         const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
         const val EGL_GL_COLORSPACE_KHR = 0x309D
         const val EGL_GL_COLORSPACE_BT2020_PQ_EXT = 0x3340
