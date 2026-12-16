@@ -901,8 +901,11 @@ fun PlayerScreen(
                         // Release a held copy at once: the direct surface takes over.
                         pipelineFirstFrames++
                         playerViewModel.engine.onPicturePipelineFailed()
-                        android.widget.Toast.makeText(context, "Picture modes aren't available on this phone",
-                            android.widget.Toast.LENGTH_SHORT).show()
+                        // A Dolby Vision file goes back to the phone's own handling instead.
+                        if (!color.dolbyVision) {
+                            android.widget.Toast.makeText(context, "Picture modes aren't available on this phone",
+                                android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     },
                     modifier = Modifier.fillMaxSize(),
                 )

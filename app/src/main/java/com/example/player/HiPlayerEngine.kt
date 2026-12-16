@@ -427,6 +427,22 @@ class HiPlayerEngine(
 
     /** The app's GL pipeline couldn't start on this phone: keep the direct picture. */
     fun onPicturePipelineFailed() {
+        if (_videoColor.value?.dolbyVision == true) {
+            // HiOne's own Dolby Vision conversion couldn't run here: hand the file back to the
+            // phone's own handling, as before, from the same position.
+            DolbyVisionSoftware.disable()
+            _pictureGrade.value = null
+            val uri = timelineUri ?: return
+            val position = _currentPositionMs.value
+            val subtitle = activeExternalSubtitleUri
+            val subtitleMime = activeExternalSubtitleMime
+            mainHandler.post {
+                if (timelineUri != uri) return@post
+                prepareMedia(uri, position, desiredAutoPlay, subtitle, subtitleMime, activeMimeType,
+                    resetDecoderRetry = false)
+            }
+            return
+        }
         picturePipelineFailed = true
         _pictureGrade.value = null
     }
@@ -454,22 +470,31 @@ class HiPlayerEngine(
         // Never replace native HDR with a software-graded SDR surface. If this device cannot
         // produce a real PQ EGL output, keep the decoder's direct HDR path rather than making
         // the picture look flat/dim and forcing the display to switch out of HDR mode.
-        if (preset != null && _isHdrContent.value && !HdrOutputSupport.canGradeHdr(context)) {
+        // Dolby Vision profile 5 on a phone without a Dolby Vision decoder: HiOne's pipeline does
+        // the colour conversion itself, so it always runs, with picture modes and boost too.
+        val softwareDolbyVision = _videoColor.value?.dolbyVision == true
+        if (preset != null && _isHdrContent.value && !softwareDolbyVision && !HdrOutputSupport.canGradeHdr(context)) {
             _pictureGrade.value = null
             return
         }
         // HDR already plays at the screen's HDR brightness on the direct path. Unless the
         // pipeline can keep it HDR, a boost would turn it into darker SDR: skip it.
-        val boostable = softwareGain > 1f && (!_isHdrContent.value || HdrOutputSupport.canGradeHdr(context))
+        val boostable = softwareGain > 1f &&
+            (!_isHdrContent.value || softwareDolbyVision || HdrOutputSupport.canGradeHdr(context))
         // On a screen without HDR, HiOne converts HDR10/HLG to SDR itself instead of the phone.
-        val softwareToneMap = _isHdrContent.value && _videoColor.value?.isHdr == true &&
-            HdrOutputSupport.screenWithoutHdr(context)
+        val softwareToneMap = softwareDolbyVision || (_isHdrContent.value && _videoColor.value?.isHdr == true &&
+            HdrOutputSupport.screenWithoutHdr(context))
         val grade = when {
             picturePipelineFailed -> null
             preset != null -> PictureGrade(preset, if (boostable) softwareGain else 1f)
             boostable -> PictureGrade(ColorPresets.NEUTRAL, softwareGain)
             softwareToneMap -> PictureGrade(ColorPresets.NEUTRAL, 1f)
             else -> null
+        }
+        if (softwareDolbyVision && grade == null) {
+            // The picture pipeline already failed on this phone: the conversion can't run.
+            onPicturePipelineFailed()
+            return
         }
         val switched = (_pictureGrade.value == null) != (grade == null)
         _pictureGrade.value = grade
@@ -2233,7 +2258,9 @@ class HiPlayerEngine(
             if (spec != _videoColor.value) {
                 _videoColor.value = spec
                 // The HDR colors are now known: a screen without HDR switches to HiOne's conversion.
-                if (HdrOutputSupport.screenWithoutHdr(context)) applyVideoGrade(allowRebuild = false)
+                if (HdrOutputSupport.screenWithoutHdr(context) || spec?.dolbyVision == true) {
+                    applyVideoGrade(allowRebuild = false)
+                }
             }
         }
         val geometry = outputFormat?.takeIf { it.width > 0 } ?: selectedFormat

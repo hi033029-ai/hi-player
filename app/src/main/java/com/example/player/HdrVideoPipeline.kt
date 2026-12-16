@@ -19,6 +19,8 @@ import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -51,6 +53,11 @@ data class VideoColorSpec(
     val peakNits: Float,
     /** The source's HDR10 static metadata, passed on with the picture. Null when it has none. */
     val mastering: HdrMastering? = null,
+    /**
+     * Dolby Vision profile 5 decoded as plain HEVC on a phone without a Dolby Vision decoder:
+     * HiOne turns each frame's IPT colours into PQ BT.2020 itself (see DolbyVisionSoftware).
+     */
+    val dolbyVision: Boolean = false,
 ) {
     val isHdr: Boolean get() = transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG
 
@@ -60,8 +67,13 @@ data class VideoColorSpec(
          * Vision without an HDR10/HLG base layer needs the phone's own Dolby
          * Vision processing, so it stays on the direct path.
          */
+        @OptIn(UnstableApi::class)
         fun from(format: Format?): VideoColorSpec? {
             if (format == null) return null
+            if (DolbyVisionSoftware.decodesAsHevc(format)) {
+                return VideoColorSpec(C.COLOR_TRANSFER_ST2084, bt2020 = true, fullRange = true,
+                    peakNits = 1000f, mastering = null, dolbyVision = true)
+            }
             val color = format.colorInfo
             val transfer = color?.colorTransfer ?: Format.NO_VALUE
             if (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG) {
@@ -164,10 +176,13 @@ object HdrOutputSupport {
      * file can reach the pipeline as real PQ, and without frame labels it would otherwise be
      * read as an SDR version (washed-out or tinted colours).
      */
+    @OptIn(UnstableApi::class)
     fun newStream() {
         hdrFramesConverted = false
         convertedFlow.value = false
         streamGeneration++
+        // Dolby Vision colour data belongs to its own video.
+        DolbyVisionSoftware.clear()
     }
 
     /**
@@ -312,6 +327,7 @@ internal class StreamLabels {
  * Draws decoded frames with the current [PictureGrade] onto an output Surface.
  * Public methods are called on the main thread; GL work runs on its own thread.
  */
+@OptIn(UnstableApi::class)
 class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private data class Settings(val grade: PictureGrade, val color: VideoColorSpec, val videoWidth: Int, val videoHeight: Int)
 
@@ -351,6 +367,12 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private val probePixels: ByteBuffer = ByteBuffer.allocateDirect(PROBE_W * PROBE_H * 4).order(ByteOrder.nativeOrder())
     private val texMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     private val programs = HashMap<Boolean, Program>()
+    private var dolbyVisionProgram: Program? = null
+    /** Frames in a row that arrived without Dolby Vision colour data. */
+    private var dolbyVisionMisses = 0
+    private var lastDolbyVisionRpu: DolbyVisionRpu? = null
+    /** Reports a failure found while drawing, like [start]'s onFailed. */
+    private var drawFailed: (() -> Unit)? = null
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
         put(floatArrayOf(-1f, -1f, 0f, 0f, 1f, -1f, 1f, 0f, -1f, 1f, 0f, 1f, 1f, 1f, 1f, 1f)); position(0)
     }
@@ -380,6 +402,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
                 val decoderSurface = connect(output, wantHdr)
                 val hdr = outputPq
                 firstFrame = { main.post { if (token == generation && !quit) onFirstFrame() } }
+                drawFailed = { main.post { if (token == generation && !quit) onFailed() } }
                 main.post { if (token == generation && !quit) onInput(decoderSurface, hdr) }
             } catch (error: RuntimeException) {
                 Log.w(TAG, "Picture pipeline unavailable: " + error.javaClass.simpleName)
@@ -449,9 +472,16 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         // Compile before the decoder is attached: the first frame then draws at once instead of
         // after a shader build, which showed as a dark flash when the picture pipeline started.
         // An HDR source also gets the program for its decoder's SDR versions (see draw()).
+        dolbyVisionMisses = 0
+        lastDolbyVisionRpu = null
         settings?.let {
-            programFor(it.color.isHdr)
-            if (it.color.isHdr) programFor(false)
+            if (it.color.dolbyVision) {
+                // The conversion needs raw Y'CbCr sampling; without it the phone's handling takes over.
+                check(dolbyVisionProgramFor() != null) { "dolby vision" }
+            } else {
+                programFor(it.color.isHdr)
+                if (it.color.isHdr) programFor(false)
+            }
         }
 
         val ids = IntArray(1)
@@ -472,6 +502,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
 
     private fun disconnect() {
         firstFrame = null
+        drawFailed = null
         inputSurface?.release(); inputSurface = null
         input?.setOnFrameAvailableListener(null)
         input?.release(); input = null
@@ -479,12 +510,14 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         if (display != EGL14.EGL_NO_DISPLAY && context != EGL14.EGL_NO_CONTEXT && window != EGL14.EGL_NO_SURFACE) {
             EGL14.eglMakeCurrent(display, window, window, context)
             programs.values.forEach { GLES20.glDeleteProgram(it.id) }
+            dolbyVisionProgram?.let { GLES20.glDeleteProgram(it.id) }
             probeProgram?.let { GLES20.glDeleteProgram(it.id) }
             if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
             if (probeFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(probeFbo), 0)
             if (probeTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(probeTexture), 0)
         }
         programs.clear()
+        dolbyVisionProgram = null
         probeProgram = null
         texture = 0
         probeFbo = 0
@@ -517,8 +550,27 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
                 return
             }
         }
-        val current = settings ?: return
+        val stored = settings ?: return
         if (!hasFrame) return
+        val dolbyVision = stored.color.dolbyVision
+        var rpu: DolbyVisionRpu? = null
+        if (dolbyVision) {
+            // A redraw of a paused picture keeps the colour data of the frame on screen.
+            rpu = if (updateFrame) DolbyVisionSoftware.forFrame(surfaceTexture.timestamp) else lastDolbyVisionRpu
+            if (updateFrame) dolbyVisionMisses = if (rpu == null) dolbyVisionMisses + 1 else 0
+            if (rpu != null) lastDolbyVisionRpu = rpu
+            val program = dolbyVisionProgramFor()
+            if (program == null || dolbyVisionMisses > DOLBY_VISION_MAX_MISSES) {
+                Log.w(TAG, "Dolby Vision conversion unavailable")
+                drawFailed?.let { drawFailed = null; it() }
+                return
+            }
+            // No colour data yet: keep the previous picture rather than show the raw colours.
+            if (rpu == null) return
+        }
+        val current = if (rpu != null && rpu.peakNits > 0f) {
+            stored.copy(color = stored.color.copy(peakNits = rpu.peakNits))
+        } else stored
         if (seenGeneration != HdrOutputSupport.streamGeneration) {
             // Another video in the same picture surface: decide its frames afresh.
             seenGeneration = HdrOutputSupport.streamGeneration
@@ -526,16 +578,16 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             frameCount = 0
             probeHits = 0
         }
-        if (updateFrame && current.color.isHdr && labels.note(frameDataSpace)) {
+        if (updateFrame && !dolbyVision && current.color.isHdr && labels.note(frameDataSpace)) {
             Log.i(TAG, "HDR frames reach the pipeline labelled SDR on this phone")
             HdrOutputSupport.noteHdrFramesConverted()
         }
-        if (updateFrame && !convertedInput(current.color)) probe(current.color)
+        if (updateFrame && !dolbyVision && !convertedInput(current.color)) probe(current.color)
         val converted = convertedInput(current.color)
         // A decoder's SDR versions are 8-bit frames, which the driver's own conversion reads
         // right. The raw Y'CbCr program assumes 10-bit levels: on them it left a purple-grey
         // haze over dark scenes.
-        val program = programFor(current.color.isHdr && !converted) ?: return
+        val program = (if (dolbyVision) dolbyVisionProgramFor() else programFor(current.color.isHdr && !converted)) ?: return
         val size = IntArray(2)
         EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, size, 0)
         EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, size, 1)
@@ -544,6 +596,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
         program.uniforms(current, converted)
+        rpu?.let(program::dolbyVisionUniforms)
         quad.position(0)
         GLES20.glVertexAttribPointer(program.position, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(program.position)
@@ -613,7 +666,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
      * does, probe() looks for pixels a PQ picture with this source's info can't have.
      */
     private fun convertedInput(color: VideoColorSpec): Boolean {
-        if (!color.isHdr) return false
+        if (!color.isHdr || color.dolbyVision) return false
         if (labels.sdr(frameDataSpace)) return true
         return color.transfer == C.COLOR_TRANSFER_ST2084 && HdrOutputSupport.hdrFramesConverted
     }
@@ -749,11 +802,32 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         return null
     }
 
+    /** Dolby Vision profile 5: raw Y'CbCr sampling with the frame's own colour conversion. */
+    private fun dolbyVisionProgramFor(): Program? {
+        dolbyVisionProgram?.let { return it }
+        if (!yuvTarget) return null
+        val id = link(VERTEX_300, FRAGMENT_300_DV + FRAGMENT_BODY + MAIN_300)
+        if (id == 0) return null
+        return Program(id, yuv = false).also { dolbyVisionProgram = it }
+    }
+
     private inner class Program(val id: Int, val yuv: Boolean) {
         val position = GLES20.glGetAttribLocation(id, "aPosition")
         val texCoord = GLES20.glGetAttribLocation(id, "aTexCoord")
         private val loc = HashMap<String, Int>()
         private fun at(name: String) = loc.getOrPut(name) { GLES20.glGetUniformLocation(id, name) }
+
+        fun dolbyVisionUniforms(rpu: DolbyVisionRpu) {
+            GLES20.glUniform1f(at("uDvScale"), rpu.inputScale)
+            GLES20.glUniform3fv(at("uDvLo"), 1, rpu.pivotLow, 0)
+            GLES20.glUniform3fv(at("uDvHi"), 1, rpu.pivotHigh, 0)
+            GLES20.glUniform4fv(at("uDvPivots"), 6, rpu.pivots, 0)
+            GLES20.glUniform4fv(at("uDvCoeffs"), 24, rpu.coefficients, 0)
+            GLES20.glUniform4fv(at("uDvMmr"), DolbyVisionRpu.MMR_SLOTS, rpu.mmr, 0)
+            GLES20.glUniformMatrix3fv(at("uDvNonlinear"), 1, false, rpu.yccToRgb, 0)
+            GLES20.glUniform3fv(at("uDvOffset"), 1, rpu.yccOffset, 0)
+            GLES20.glUniformMatrix3fv(at("uDvLms2Rgb"), 1, false, rpu.lmsToRgb, 0)
+        }
 
         /** [converted]: an HDR source whose frames arrived as SDR versions (see convertedInput). */
         fun uniforms(s: Settings, converted: Boolean) {
@@ -891,6 +965,8 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         const val PROBE_EVERY = 12
         const val PROBE_MIN_AREAS = 4
         const val PROBE_HITS = 3
+        /** Frames without Dolby Vision colour data before the phone's own handling takes over. */
+        const val DOLBY_VISION_MAX_MISSES = 90
         const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
         const val EGL_GL_COLORSPACE_KHR = 0x309D
         const val EGL_GL_COLORSPACE_BT2020_PQ_EXT = 0x3340
@@ -963,6 +1039,63 @@ vec3 source(vec2 uv) {
     vec3 yuv = texture(uTex, uv).xyz;
     vec3 offset = vec3(yuv.x - mix(0.0625, 0.0, uFullRange), yuv.y - 0.5, yuv.z - 0.5);
     return clamp(uYuvToRgb * offset, 0.0, 1.0);
+}
+"""
+        // Dolby Vision profile 5 (as libplacebo and FFmpeg decode it): reshape the base layer with
+        // the frame's curves, then IPT -> L'M'S' -> LMS -> BT.2020 RGB, returned PQ encoded.
+        const val FRAGMENT_300_DV = """#version 300 es
+#extension GL_EXT_YUV_target : require
+precision highp float;
+uniform __samplerExternal2DY2YEXT uTex;
+uniform float uDvScale;
+uniform vec3 uDvLo;
+uniform vec3 uDvHi;
+uniform vec4 uDvPivots[6];
+uniform vec4 uDvCoeffs[24];
+uniform vec4 uDvMmr[48];
+uniform mat3 uDvNonlinear;
+uniform vec3 uDvOffset;
+uniform mat3 uDvLms2Rgb;
+in vec2 vTex;
+out vec4 outColor;
+float dvEotf(float e) {
+    float p = pow(clamp(e, 0.0, 1.0), 1.0 / 78.84375);
+    return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
+}
+float dvOetf(float l) {
+    float y = pow(clamp(l, 0.0, 1.0), 0.1593017578125);
+    return pow((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y), 78.84375);
+}
+float dvReshape(int c, vec3 sig) {
+    float s = sig[c];
+    int piece = 0;
+    for (int i = 0; i < 7; i++) {
+        if (s >= uDvPivots[c * 2 + i / 4][i % 4]) piece = i + 1;
+    }
+    vec4 co = uDvCoeffs[c * 8 + piece];
+    float r;
+    if (co.w < 0.5) {
+        r = (co.z * s + co.y) * s + co.x;
+    } else {
+        int idx = int(co.y + 0.5);
+        vec4 sigX = vec4(sig.xxy * sig.yzz, sig.x * sig.y * sig.z);
+        r = co.x + dot(uDvMmr[idx].xyz, sig) + dot(uDvMmr[idx + 1], sigX);
+        if (co.w > 1.5) {
+            vec3 sig2 = sig * sig;
+            vec4 sigX2 = sigX * sigX;
+            r += dot(uDvMmr[idx + 2].xyz, sig2) + dot(uDvMmr[idx + 3], sigX2);
+            if (co.w > 2.5) r += dot(uDvMmr[idx + 4].xyz, sig2 * sig) + dot(uDvMmr[idx + 5], sigX2 * sigX);
+        }
+    }
+    return clamp(r, 0.0, 1.0);
+}
+vec3 source(vec2 uv) {
+    vec3 sig = clamp(texture(uTex, uv).xyz * uDvScale, uDvLo, uDvHi);
+    vec3 v = vec3(dvReshape(0, sig), dvReshape(1, sig), dvReshape(2, sig));
+    vec3 lms = uDvNonlinear * (v - uDvOffset);
+    lms = vec3(dvEotf(lms.x), dvEotf(lms.y), dvEotf(lms.z));
+    vec3 rgb = uDvLms2Rgb * lms;
+    return vec3(dvOetf(rgb.r), dvOetf(rgb.g), dvOetf(rgb.b));
 }
 """
         // Shared by every variant. Grading happens on (nits / 203)^(1/2.2) so a preset
