@@ -338,6 +338,13 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     private var frameCount = 0
     private var probeHits = 0
     private var seenGeneration = -1
+    /**
+     * The first frames of an HDR picture wait (under the cover) while it is decided whether the
+     * decoder hands them over as SDR versions, so the first frame shown already has the right
+     * conversion. Before, SDR versions showed as a very dark picture until the check settled.
+     */
+    private var decisionFrames = 0
+    private var decisionStartNanos = 0L
     private var probeFbo = 0
     private var probeTexture = 0
     private var probeUnavailable = false
@@ -445,6 +452,8 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         labels.reset()
         frameCount = 0
         probeHits = 0
+        decisionFrames = 0
+        decisionStartNanos = 0L
         seenGeneration = HdrOutputSupport.streamGeneration
         probeUnavailable = false
         // Compile before the decoder is attached: the first frame then draws at once instead of
@@ -557,12 +566,23 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             labels.reset()
             frameCount = 0
             probeHits = 0
+            decisionFrames = 0
+            decisionStartNanos = 0L
         }
         if (updateFrame && !dolbyVision && current.color.isHdr && labels.note(frameDataSpace)) {
             Log.i(TAG, "HDR frames reach the pipeline labelled SDR on this phone")
             HdrOutputSupport.noteHdrFramesConverted()
         }
-        if (updateFrame && !dolbyVision && !convertedInput(current.color)) probe(current.color)
+        // While the first frames decide, check every frame instead of every PROBE_EVERY.
+        val deciding = updateFrame && !dolbyVision && current.color.transfer == C.COLOR_TRANSFER_ST2084 &&
+            decisionFrames < DECIDE_FRAMES && !convertedInput(current.color)
+        if (updateFrame && !dolbyVision && !convertedInput(current.color)) probe(current.color, everyFrame = deciding)
+        if (deciding && !convertedInput(current.color) && !probeUnavailable) {
+            if (decisionStartNanos == 0L) decisionStartNanos = System.nanoTime()
+            val waitedMs = (System.nanoTime() - decisionStartNanos) / 1_000_000L
+            if (++decisionFrames < DECIDE_FRAMES && waitedMs < DECIDE_TIMEOUT_MS) return
+            decisionFrames = DECIDE_FRAMES
+        }
         val converted = convertedInput(current.color)
         // A decoder's SDR versions are 8-bit frames, which the driver's own conversion reads
         // right. The raw Y'CbCr program assumes 10-bit levels: on them it left a purple-grey
@@ -657,9 +677,9 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
      * reduced to PROBE_W x PROBE_H brightest values; PROBE_HITS probes with bright areas above
      * PQ(3 x B) (or above 0.97 without the info) mean the frames are SDR.
      */
-    private fun probe(color: VideoColorSpec) {
+    private fun probe(color: VideoColorSpec, everyFrame: Boolean = false) {
         if (color.transfer != C.COLOR_TRANSFER_ST2084 || probeUnavailable) return
-        if (++frameCount % PROBE_EVERY != 0) return
+        if (++frameCount % PROBE_EVERY != 0 && !everyFrame) return
         val threshold = probeThreshold(color)
         val program = probeProgramFor() ?: run { probeUnavailable = true; return }
         if (!ensureProbeTarget()) return
@@ -945,6 +965,9 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         const val PROBE_EVERY = 12
         const val PROBE_MIN_AREAS = 4
         const val PROBE_HITS = 3
+        /** First frames of an HDR picture held at most this long while it is decided (see draw()). */
+        const val DECIDE_FRAMES = 15
+        const val DECIDE_TIMEOUT_MS = 700L
         /** Frames without Dolby Vision colour data before the phone's own handling takes over. */
         const val DOLBY_VISION_MAX_MISSES = 90
         const val EGL_CONTEXT_CLIENT_VERSION = 0x3098

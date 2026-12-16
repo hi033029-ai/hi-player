@@ -257,6 +257,11 @@ fun PlayerScreen(
     val pipelineWantsHdr = remember(activity, videoColor?.isHdr, hdrFramesConverted) {
         videoColor?.isHdr == true && !hdrFramesConverted && com.example.player.HdrOutputSupport.canOutputHdr(activity)
     }
+    // The picture surface's output (HDR or SDR) is chosen once for each video and kept. When
+    // the decoder turned out to send SDR versions partway through, recreating the surface and
+    // leaving the HDR window flashed the picture; HiOne converts those frames on the same
+    // surface instead.
+    val surfaceWantsHdr = remember(currentVideo?.uri, activePlayer, gradedPipeline, videoColor?.isHdr) { pipelineWantsHdr }
     var pipelineOutputHdr by remember(currentVideo?.uri) { mutableStateOf(false) }
     var pipelineOutputKnown by remember(currentVideo?.uri) { mutableStateOf(false) }
     LaunchedEffect(currentVideo?.uri, pictureGrade != null, videoColor == null, colorMetadataKnown, usingVlc) {
@@ -268,9 +273,9 @@ fun PlayerScreen(
     }
 
     // A new pipeline surface reports its output again.
-    LaunchedEffect(gradedPipeline, pipelineWantsHdr, activePlayer) { pipelineOutputKnown = false }
+    LaunchedEffect(gradedPipeline, surfaceWantsHdr, activePlayer) { pipelineOutputKnown = false }
     LaunchedEffect(hdrColorModeManager, usingVlc, isHdrContent, colorMetadataKnown, wideColorGamutEnabled,
-        gradedPipeline, pipelineOutputHdr, pipelineOutputKnown, pipelineWantsHdr) {
+        gradedPipeline, pipelineOutputHdr, pipelineOutputKnown, surfaceWantsHdr) {
         hdrColorModeManager?.update(
             // The pipeline's SDR output must not sit in an HDR window: the screen
             // would dim it. Its PQ output keeps the HDR window like direct output.
@@ -278,7 +283,7 @@ fun PlayerScreen(
             // delivers PQ or fails back to direct HDR. Waiting for the report
             // dropped the screen out of HDR for a few frames (flicker, darker).
             hdr = !usingVlc && isHdrContent && (!gradedPipeline ||
-                (if (pipelineOutputKnown) pipelineOutputHdr else pipelineWantsHdr)),
+                (if (pipelineOutputKnown) pipelineOutputHdr else surfaceWantsHdr)),
             wideGamut = !usingVlc && colorMetadataKnown && wideColorGamutEnabled,
         )
     }
@@ -902,14 +907,14 @@ fun PlayerScreen(
             }
         } else if (gradedPipeline && grade != null && color != null && displaySize != null) {
             // Only the decoder's output surface changes here; playback keeps running.
-            key(activePlayer, pipelineWantsHdr) {
+            key(activePlayer, surfaceWantsHdr) {
                 com.example.ui.GradedVideoSurface(
                     player = activePlayer,
                     grade = grade,
                     color = color,
                     videoSize = IntSize(sourceWidth, sourceHeight),
                     displaySize = displaySize,
-                    wantHdr = pipelineWantsHdr,
+                    wantHdr = surfaceWantsHdr,
                     onOutputHdr = { pipelineOutputHdr = it; pipelineOutputKnown = true },
                     onAttached = { playerViewModel.engine.refreshPausedFrame() },
                     onFirstFrame = { pipelineFirstFrames++ },
