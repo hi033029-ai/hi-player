@@ -785,6 +785,11 @@ internal object BrowserDownloads {
         val file = playbackPart(context, entry)
         return VideoItem(id = entry.id, uri = Uri.fromFile(file), title = entry.fileName, mimeType = entry.mimeType ?: "video/*",
             sizeBytes = file.length(), path = file.absolutePath, folderName = "Download", dateAdded = entry.id / 1000,
+            // A download in progress shows in the Download folder it is being saved to, not
+            // in a second folder named Download for HiOne's own working copy.
+            libraryFolderPath = if (entry.destinationTreeUri == null) {
+                File(Environment.getExternalStorageDirectory(), entry.saveLocation.ifBlank { Environment.DIRECTORY_DOWNLOADS }).absolutePath
+            } else null,
             isPartialDownload = true, downloadedBytes = file.length(), downloadTotalBytes = entry.totalBytes,
             downloadSpeedBytesPerSecond = entry.speedBytesPerSecond, width = 0, height = 0, isNewVideo = true, codec = entry.status.name.lowercase())
     }

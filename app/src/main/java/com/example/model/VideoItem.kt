@@ -71,9 +71,14 @@ data class VideoItem(
     val downloadTotalBytes: Long = 0L,
     /** Measured from real file-size changes, never simulated. */
     val downloadSpeedBytesPerSecond: Long = 0L,
-    val isNewVideo: Boolean = false
+    val isNewVideo: Boolean = false,
+    /**
+     * The folder a video belongs to in the library when its file sits elsewhere while it
+     * downloads (HiOne's own downloads grow in app storage and are saved to Download).
+     */
+    val libraryFolderPath: String? = null,
 ) {
-    internal val folderKey get() = videoFolderKey(path, folderName)
+    internal val folderKey get() = libraryFolderPath?.let { "dir:$it" } ?: videoFolderKey(path, folderName)
 
     val resolutionBadge: VideoResolutionBadge
         get() {
