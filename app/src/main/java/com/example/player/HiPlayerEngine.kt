@@ -137,6 +137,8 @@ class HiPlayerEngine(
     private var vlcPlayback: VlcPlaybackEngine? = null
     private var vlcActiveUri: Uri? = null
     private var vlcExoFallbackUri: Uri? = null
+    /** A file the phone's hardware decoder refused in Media3; it opens in LibVLC instead. */
+    private var softwareVlcUri: Uri? = null
     private var vlcInitializationFailed = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var routingRevision = 0L
@@ -825,6 +827,24 @@ class HiPlayerEngine(
                 return
             }
             if (isUnsupportedVideoRendererFailure(details)) {
+                // The hardware decoder refused this file. Before showing an error, try it
+                // once in LibVLC, which can decode the same video in software.
+                val failedUri = exoPlayer?.currentMediaItem?.localConfiguration?.uri
+                if (failedUri != null && failedUri == timelineUri && softwareVlcUri != failedUri &&
+                    (failedUri.scheme == "file" || failedUri.scheme == "content") &&
+                    activeExternalSubtitleUri == null && !vlcInitializationFailed
+                ) {
+                    softwareVlcUri = failedUri
+                    val retryPosition = _currentPositionMs.value
+                    val failedRevision = routingRevision
+                    val mime = activeMimeType
+                    mainHandler.post {
+                        if (routingRevision != failedRevision || timelineUri != failedUri || _usesVlc.value) return@post
+                        prepareMedia(failedUri, retryPosition, desiredAutoPlay, mediaMimeType = mime,
+                            resetDecoderRetry = false)
+                    }
+                    return
+                }
                 _playerError.value = unsupportedVideoRendererMessage(details)
                 return
             }
@@ -1362,7 +1382,7 @@ class HiPlayerEngine(
             return
         }
         if (uri != vlcActiveUri && uri != exoPlayer?.currentMediaItem?.localConfiguration?.uri) vlcExoFallbackUri = null
-        if (externalSubtitleUri == null && shouldUseVlc(uri, mediaMimeType) &&
+        if (externalSubtitleUri == null && (shouldUseVlc(uri, mediaMimeType) || softwareVlcUri == uri) &&
             vlcExoFallbackUri != uri && !vlcInitializationFailed
         ) {
             // Native initialization can throw UnsatisfiedLinkError on a device
@@ -1907,20 +1927,22 @@ class HiPlayerEngine(
             details.contains("video/av01") -> "AV1"
             details.contains("video/hevc") || details.contains("video/h265") -> "HEVC"
             details.contains("video/vp9") -> "VP9"
-            else -> "this video format"
+            details.contains("video/avc") || details.contains("video/h264") -> "H.264"
+            else -> null
         }
         val resolution = when {
-            details.contains("[7680, 4320") || details.contains("7680,4320") -> "8K"
-            details.contains("[3840, 2160") || details.contains("3840,2160") -> "4K"
-            else -> "high-resolution"
+            details.contains("[7680, 4320") || details.contains("7680,4320") ||
+                details.contains("[4320, 7680") || details.contains("4320,7680") -> "8K"
+            details.contains("[3840, 2160") || details.contains("3840,2160") ||
+                details.contains("[2160, 3840") || details.contains("2160,3840") -> "4K"
+            else -> null
         }
-        return if (codec == "AV1") {
-            "Hardware AV1 decoding is unavailable and the automatic software fallback " +
-                "could not play this $resolution profile. Try a lower-resolution or SDR copy."
-        } else {
-            "This device cannot decode $resolution $codec video at this profile. " +
-                "Try a lower-resolution copy or a device with $codec hardware decoding."
+        if (codec == "AV1") {
+            return "Hardware AV1 decoding is unavailable and the automatic software fallback " +
+                "could not play this ${resolution ?: "video's"} profile. Try a lower-resolution or SDR copy."
         }
+        val what = listOfNotNull(resolution, codec).joinToString(" ").ifEmpty { "this" }
+        return "This device cannot decode $what video. Try a lower-resolution copy of the file."
     }
 
     private fun recoverWithPlayableAudioTrack(details: String): Boolean {
