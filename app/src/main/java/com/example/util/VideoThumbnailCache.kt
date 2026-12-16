@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -17,6 +18,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
 
 /**
  * Memory-bounded thumbnail cache and background extractor for video lists.
@@ -42,6 +45,53 @@ object VideoThumbnailCache {
 
     fun get(key: String): Bitmap? = memoryCache.get(key)
 
+    /** The cache key of a video's thumbnail; a growing download gets a new one every 64 MB. */
+    fun keyFor(video: com.example.model.VideoItem): String {
+        val p = video.path
+        val revision = if (video.isPartialDownload) video.sizeBytes / (64L * 1024 * 1024) else video.sizeBytes
+        return (if (!p.isNullOrEmpty()) p else video.uri.toString().ifEmpty { video.id.toString() }) + ":$revision"
+    }
+
+    // Thumbnails are also kept on disk: before, every app start took each frame from the
+    // video file again, one 4K file after another, so the library filled in slowly.
+    private fun diskDir(context: Context) = File(context.applicationContext.cacheDir, "video_thumbs")
+
+    private fun diskFile(context: Context, key: String): File {
+        val digest = MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
+        return File(diskDir(context), digest.joinToString("") { "%02x".format(it) } + ".jpg")
+    }
+
+    private fun readDisk(context: Context, key: String): Bitmap? = runCatching {
+        val file = diskFile(context, key)
+        if (!file.isFile) null else BitmapFactory.decodeFile(file.absolutePath)
+    }.getOrNull()
+
+    private fun writeDisk(context: Context, key: String, bitmap: Bitmap) {
+        runCatching {
+            val dir = diskDir(context)
+            if (!dir.isDirectory) dir.mkdirs()
+            val target = diskFile(context, key)
+            val temp = File(dir, target.name + ".tmp")
+            temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            if (!temp.renameTo(target)) temp.delete()
+        }
+    }
+
+    /**
+     * Makes the library's thumbnails ahead of time, one at a time in the background, so they
+     * are ready on disk before the list is scrolled to them. Downloads in progress are skipped:
+     * their picture changes as they grow.
+     */
+    suspend fun prefetch(context: Context, videos: List<com.example.model.VideoItem>) {
+        for (video in videos) {
+            currentCoroutineContext().ensureActive()
+            if (video.isPartialDownload || !video.thumbnailUrl.isNullOrEmpty()) continue
+            val key = keyFor(video)
+            if (get(key) != null || withContext(Dispatchers.IO) { diskFile(context, key).isFile }) continue
+            loadOrExtract(context, key, video.uri, video.path, keepInMemory = false)
+        }
+    }
+
     fun put(key: String, bitmap: Bitmap) {
         if (key.isNotBlank() && !bitmap.isRecycled) memoryCache.put(key, bitmap)
     }
@@ -52,7 +102,8 @@ object VideoThumbnailCache {
         uri: Uri,
         filePath: String,
         targetWidth: Int = TARGET_WIDTH,
-        targetHeight: Int = TARGET_HEIGHT
+        targetHeight: Int = TARGET_HEIGHT,
+        keepInMemory: Boolean = true,
     ): Bitmap? = withContext(Dispatchers.IO) {
         if (key.isBlank()) return@withContext null
         // Remote thumbnails must use Coil/artwork URLs, not a network retriever
@@ -60,6 +111,11 @@ object VideoThumbnailCache {
         if (uri.scheme !in setOf("content", "file") && !filePath.startsWith('/')) return@withContext null
         registerTrim(context)
         get(key)?.let { return@withContext it }
+        // A saved thumbnail loads in a few milliseconds and never waits behind an extraction.
+        readDisk(context, key)?.let { saved ->
+            if (keepInMemory) put(key, saved)
+            return@withContext saved
+        }
 
         extractorMutex.withLock {
             currentCoroutineContext().ensureActive()
@@ -71,7 +127,10 @@ object VideoThumbnailCache {
             val resolved = bitmap ?: if (filePath.startsWith('/')) extractFromPath(filePath, targetWidth, targetHeight) else null
             currentCoroutineContext().ensureActive()
             if (resolved == null) failures.put(key, SystemClock.elapsedRealtime())
-            resolved?.let { put(key, it) }
+            resolved?.let {
+                if (keepInMemory) put(key, it)
+                writeDisk(context, key, it)
+            }
             resolved
         }
     }

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -410,6 +411,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }.distinctUntilChanged().collect { refreshVideos(silent = true); delay(1_500L) }
         }
         startDownloadsObserver()
+        // Make every video's thumbnail ahead of time, so the library shows them at once.
+        viewModelScope.launch(Dispatchers.IO) {
+            // Only finished videos count: a download's size changes every few seconds and
+            // would restart the work each time.
+            _allVideos.map { list -> list.filter { !it.isPartialDownload } }
+                .distinctUntilChanged { old, new -> old.map(com.example.util.VideoThumbnailCache::keyFor) == new.map(com.example.util.VideoThumbnailCache::keyFor) }
+                .collectLatest { videos ->
+                if (videos.isEmpty()) return@collectLatest
+                delay(2_000L)
+                com.example.util.VideoThumbnailCache.prefetch(application, videos)
+            }
+        }
         periodicRefreshJob = viewModelScope.launch {
             var idleTicks = 0
             while (isActive) {
