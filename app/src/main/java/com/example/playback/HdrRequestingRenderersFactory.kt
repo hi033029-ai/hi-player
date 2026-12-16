@@ -8,7 +8,6 @@ import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.FormatHolder
@@ -17,7 +16,6 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
-import com.example.player.DolbyVisionSoftware
 
 /**
  * DefaultRenderersFactory whose platform video renderer asks the decoder to keep an HDR
@@ -76,26 +74,7 @@ private class HdrRequestingVideoRenderer(
     private var heldWidth = Format.NO_VALUE
     private var heldGeneration = -1
 
-    // Dolby Vision profile 5 on a phone without a Dolby Vision decoder: the phone's HEVC decoder
-    // decodes it and DolbyVisionSoftware reads each frame's colour data (its RPU) on the way in.
-    private var dolbyVisionAsHevc = false
-
-    override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int =
-        if (DolbyVisionSoftware.decodesAsHevc(format)) {
-            super.supportsFormat(mediaCodecSelector, DolbyVisionSoftware.hevcFormat(format))
-        } else {
-            super.supportsFormat(mediaCodecSelector, format)
-        }
-
     override fun onInputFormatChanged(formatHolder: FormatHolder): DecoderReuseEvaluation? {
-        val original = formatHolder.format
-        if (DolbyVisionSoftware.decodesAsHevc(original) && original != null) {
-            if (!dolbyVisionAsHevc) DolbyVisionSoftware.clear()
-            dolbyVisionAsHevc = true
-            formatHolder.format = DolbyVisionSoftware.hevcFormat(original)
-            return super.onInputFormatChanged(formatHolder)
-        }
-        dolbyVisionAsHevc = false
         val format = formatHolder.format
         if (format != null) {
             val generation = com.example.player.HdrOutputSupport.streamGeneration
@@ -116,23 +95,6 @@ private class HdrRequestingVideoRenderer(
             }
         }
         return super.onInputFormatChanged(formatHolder)
-    }
-
-    override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
-        super.onQueueInputBuffer(buffer)
-        if (dolbyVisionAsHevc && !buffer.isEndOfStream) {
-            runCatching { DolbyVisionSoftware.onSample(buffer.data, buffer.timeUs) }
-        }
-    }
-
-    override fun renderOutputBufferV21(
-        codec: MediaCodecAdapter,
-        index: Int,
-        presentationTimeUs: Long,
-        releaseTimeNs: Long,
-    ) {
-        if (dolbyVisionAsHevc) DolbyVisionSoftware.onRender(presentationTimeUs + outputStreamOffsetUs, releaseTimeNs)
-        super.renderOutputBufferV21(codec, index, presentationTimeUs, releaseTimeNs)
     }
 
     override fun getMediaFormat(
