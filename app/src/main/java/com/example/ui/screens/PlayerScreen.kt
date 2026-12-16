@@ -232,7 +232,7 @@ fun PlayerScreen(
         video.isPartialDownload || playerViewModel.engine.isActivelyGrowingDownload(video.uri)
     } == true
     val useNativeHdrSurface = shouldUseNativeHdrOutput(hdrColorPreset, hdrEnhanceActive)
-    val hdrGradeSupported = !isHdrContent || com.example.player.HdrOutputSupport.canOutputHdr(activity)
+    val hdrGradeSupported = !isHdrContent || com.example.player.HdrOutputSupport.canGradeHdr(activity)
     val applyColorPresetToVideo = shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive) && hdrGradeSupported
     val wideColorGamutEnabled by playerViewModel.wideColorGamutEnabled.collectAsState()
     val screenOrientation by playerViewModel.screenOrientation.collectAsState()
@@ -322,7 +322,7 @@ fun PlayerScreen(
     fun changePicture(willGrade: Boolean, apply: () -> Unit) {
         // Coalesce slider moves while the old frame is being copied.
         val engine = playerViewModel.engine
-        if (willGrade && isHdrContent && !com.example.player.HdrOutputSupport.canOutputHdr(activity)) {
+        if (willGrade && isHdrContent && !com.example.player.HdrOutputSupport.canGradeHdr(activity)) {
             android.widget.Toast.makeText(
                 context,
                 "Keeping original HDR: this device cannot apply picture modes without losing HDR output.",
@@ -917,8 +917,11 @@ fun PlayerScreen(
                         // Release a held copy at once: the direct surface takes over.
                         pipelineFirstFrames++
                         playerViewModel.engine.onPicturePipelineFailed()
-                        android.widget.Toast.makeText(context, "Picture modes aren't available on this phone",
-                            android.widget.Toast.LENGTH_SHORT).show()
+                        // A Dolby Vision file goes back to the phone's own handling instead.
+                        if (!color.dolbyVision) {
+                            android.widget.Toast.makeText(context, "Picture modes aren't available on this phone",
+                                android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
