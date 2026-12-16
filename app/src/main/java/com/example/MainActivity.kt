@@ -391,6 +391,8 @@ class MainActivity : FragmentActivity() {
                     pendingExternalVideoUri.value = null
                     libraryViewModel.addExternalVideo(uri) { video ->
                         libraryViewModel.markVideoOpened(video)
+                        // Next/Previous go through the rest of its folder when the library has it.
+                        playerViewModel.setPlaybackQueue(libraryViewModel.folderQueueFor(video))
                         playerViewModel.playVideo(video)
                         currentScreen = AppScreen.Player
                     }
@@ -757,11 +759,9 @@ class MainActivity : FragmentActivity() {
                                                     fileManagerViewModel = fileManagerViewModel,
                                                     includeHeader = false,
                                                     onOpenVideo = { file ->
-                                                        val isPartial = PendingDownloadFormat.isPending(file.name)
-                                                        if (isPartial) {
-                                                            DownloadingFilesRegistry.markDownloading(file.path, file.sizeBytes)
-                                                        }
-                                                        val title = PendingDownloadFormat.originalName(file.name)
+                                                        fun fileVideo(item: com.example.model.FileItem): VideoItem {
+                                                            val isPartial = PendingDownloadFormat.isPending(item.name)
+                                                        val title = PendingDownloadFormat.originalName(item.name)
                                                         val extension = title.substringAfterLast('.', "mp4").lowercase()
                                                         val mimeType = when (extension) {
                                                             "mkv" -> "video/x-matroska"
@@ -771,20 +771,33 @@ class MainActivity : FragmentActivity() {
                                                             "ts" -> "video/mp2t"
                                                             else -> "video/mp4"
                                                         }
-                                                        val video = VideoItem(
-                                                                id = file.path.hashCode().toLong(),
-                                                                uri = Uri.fromFile(file.file),
+                                                        return VideoItem(
+                                                                id = item.path.hashCode().toLong(),
+                                                                uri = Uri.fromFile(item.file),
                                                                 title = title,
                                                                 durationMs = 0L,
-                                                                sizeBytes = file.sizeBytes,
+                                                                sizeBytes = item.sizeBytes,
                                                                 width = if (isPartial) 0 else 1920,
                                                                 height = if (isPartial) 0 else 1080,
                                                                 mimeType = mimeType,
                                                                 codec = if (isPartial) "Downloading" else "HEVC/H.264",
-                                                                path = file.path,
-                                                                folderName = file.file.parentFile?.name ?: "Files",
+                                                                path = item.path,
+                                                                folderName = item.file.parentFile?.name ?: "Files",
                                                                 isPartialDownload = isPartial
                                                             )
+                                                        }
+                                                        val isPartial = PendingDownloadFormat.isPending(file.name)
+                                                        if (isPartial) {
+                                                            DownloadingFilesRegistry.markDownloading(file.path, file.sizeBytes)
+                                                        }
+                                                        val video = fileVideo(file)
+                                                        // Next/Previous go through the other videos in this folder, in the order shown.
+                                                        val parent = file.file.parentFile
+                                                        val siblings = fileManagerViewModel.folderFiles.value
+                                                            .filter { it.isVideo && it.file.parentFile == parent && (!it.isPendingDownload || it.path == file.path) }
+                                                        if (siblings.any { it.path == file.path }) {
+                                                            playerViewModel.setPlaybackQueue(siblings.map { if (it.path == file.path) video else fileVideo(it) })
+                                                        }
                                                         libraryViewModel.markVideoOpened(video)
                                                         playerViewModel.playVideo(video)
                                                         currentScreen = AppScreen.Player

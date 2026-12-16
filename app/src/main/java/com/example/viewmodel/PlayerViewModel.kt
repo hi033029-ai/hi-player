@@ -354,7 +354,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val next = com.example.player.PlaybackQueue.adjacentOtherFile(current, playbackQueue, step,
             key = { it.uri.toString() },
             sameFile = { a, b -> a.path.isNotBlank() && a.path == b.path },
-        ) ?: return
+        ) ?: run {
+            // Say why nothing happened instead of leaving the button looking broken.
+            val message = when {
+                playbackQueue.size <= 1 -> "No other videos to play from here"
+                step > 0 -> "This is the last video in the list"
+                else -> "This is the first video in the list"
+            }
+            android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         playVideo(next, startPositionOverride = 0L, asAudio = engine.isBackgroundPlayActive.value, continueQueue = true)
     }
 

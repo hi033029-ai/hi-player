@@ -663,6 +663,28 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * The videos of the folder [video] is in, for Next/Previous, when the library has that file.
+     * A video another app opened is matched by its link, or by its name and size; it keeps its
+     * own link in the list. Without a match, only [video] itself.
+     */
+    fun folderQueueFor(video: VideoItem): List<VideoItem> {
+        val library = allVideos.value.filter { it.path.startsWith("/") }
+        val match = library.firstOrNull { it.uri == video.uri }
+            ?: library.firstOrNull { it.path == video.path }
+            ?: video.title.takeIf { it.isNotBlank() && video.sizeBytes > 0 }?.let { name ->
+                library.filter { it.sizeBytes == video.sizeBytes && it.path.substringAfterLast('/') == name }
+                    .singleOrNull()
+            }
+            ?: return listOf(video)
+        val folder = match.path.substringBeforeLast('/')
+        return library.filter { it.path.substringBeforeLast('/') == folder && !it.isPartialDownload }
+            .distinctBy { it.path }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.path.substringAfterLast('/') })
+            .map { if (it.path == match.path) video else it }
+            .ifEmpty { listOf(video) }
+    }
+
     fun createPlaylist(name: String) {
         viewModelScope.launch {
             if (name.isNotBlank()) {
