@@ -472,8 +472,11 @@ fun PlayerScreen(
         player.addListener(listener)
         // The listener can be registered after Media3 has already rendered the
         // first frame when the screen is restored. Do not leave the video hidden
-        // in that case.
+        // in that case. Only a player that already holds this video counts: when a
+        // video is opened, the player still holds the previous one (its picture size
+        // and position), which lifted the cover before the new video had a picture.
         if (!firstFrameRendered && player.videoSize.width > 0 &&
+            currentVideo?.uri?.let { playerViewModel.engine.isPreparedFor(it) } == true &&
             (player.playbackState == Player.STATE_READY || player.currentPosition > 0)
         ) {
             firstFrameRendered = true
@@ -508,7 +511,18 @@ fun PlayerScreen(
                 }
             }
         } else {
+            // A video resumed from Continue Watching starts mid-file: the decoder works
+            // forward from the last keyframe before the saved point, which on a 4K file
+            // takes longer than a start from 0. Lifting the cover at a fixed 850 ms showed
+            // that start-up (surface and HDR changes) as flicker. Keep the cover until the
+            // first picture, or until the player is ready, at most 5 seconds.
             delay(850)
+            val waitUntil = android.os.SystemClock.uptimeMillis() + 4_150L
+            while (!firstFrameRendered && player.playbackState != Player.STATE_READY &&
+                android.os.SystemClock.uptimeMillis() < waitUntil) {
+                delay(50)
+            }
+            if (!firstFrameRendered && player.playbackState == Player.STATE_READY) delay(150)
             if (!firstFrameRendered) firstFrameRendered = true
         }
     }
@@ -541,8 +555,10 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(showStartOverPrompt) {
-        if (showStartOverPrompt) {
+    // The Start over button appears with the picture, not over the black start-up,
+    // and stays its full 5 seconds from then.
+    LaunchedEffect(showStartOverPrompt, firstFrameRendered) {
+        if (showStartOverPrompt && firstFrameRendered) {
             delay(5_000)
             playerViewModel.dismissStartOverPrompt()
         }
@@ -1402,7 +1418,7 @@ fun PlayerScreen(
             )
         }
 
-        if (showStartOverPrompt && !isScreenLocked) {
+        if (showStartOverPrompt && firstFrameRendered && !isScreenLocked) {
             Button(
                 onClick = { playerViewModel.playCurrentVideoFromStart() },
                 modifier = Modifier
