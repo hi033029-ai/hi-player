@@ -186,6 +186,28 @@ object HdrOutputSupport {
         }.getOrDefault(false)
     }
 
+    /**
+     * True only when this phone's screen is known to have no HDR at all. Android then shows HDR
+     * video as SDR anyway, so HiOne converts it itself (tone mapping on its own pipeline) instead
+     * of leaving it to the phone, which can look washed out. Unknown counts as an HDR screen.
+     */
+    fun screenWithoutHdr(context: android.content.Context?): Boolean {
+        if (context == null) return false
+        return runCatching {
+            val displays = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            val display = displays?.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return false
+            @Suppress("DEPRECATION")
+            val types = display.hdrCapabilities?.supportedHdrTypes
+            val modeTypes = if (Build.VERSION.SDK_INT >= 34) display.mode.supportedHdrTypes else null
+            !(Build.VERSION.SDK_INT >= 26 && display.isHdr) && types != null && types.isEmpty() && (modeTypes == null || modeTypes.isEmpty())
+        }.getOrDefault(false)
+    }
+
+    /** HDR video may use HiOne's picture pipeline: as real HDR, or converted to SDR on a screen without HDR. */
+    fun canGradeHdr(context: android.content.Context?): Boolean = canOutputHdr(context) || screenWithoutHdr(context)
+
+    fun canGradeHdr(activity: Activity?): Boolean = canGradeHdr(activity?.applicationContext)
+
     private fun probe(): Caps = try {
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         val version = IntArray(2)

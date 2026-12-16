@@ -232,7 +232,7 @@ fun PlayerScreen(
         video.isPartialDownload || playerViewModel.engine.isActivelyGrowingDownload(video.uri)
     } == true
     val useNativeHdrSurface = shouldUseNativeHdrOutput(hdrColorPreset, hdrEnhanceActive)
-    val hdrGradeSupported = !isHdrContent || com.example.player.HdrOutputSupport.canOutputHdr(activity)
+    val hdrGradeSupported = !isHdrContent || com.example.player.HdrOutputSupport.canGradeHdr(activity)
     val applyColorPresetToVideo = shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive) && hdrGradeSupported
     val wideColorGamutEnabled by playerViewModel.wideColorGamutEnabled.collectAsState()
     val screenOrientation by playerViewModel.screenOrientation.collectAsState()
@@ -322,7 +322,7 @@ fun PlayerScreen(
     fun changePicture(willGrade: Boolean, apply: () -> Unit) {
         // Coalesce slider moves while the old frame is being copied.
         val engine = playerViewModel.engine
-        if (willGrade && isHdrContent && !com.example.player.HdrOutputSupport.canOutputHdr(activity)) {
+        if (willGrade && isHdrContent && !com.example.player.HdrOutputSupport.canGradeHdr(activity)) {
             android.widget.Toast.makeText(
                 context,
                 "Keeping original HDR: this device cannot apply picture modes without losing HDR output.",

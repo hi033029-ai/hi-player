@@ -412,7 +412,7 @@ class HiPlayerEngine(
         softwareGain = gain.coerceIn(1f, 2f)
         val current = _pictureGrade.value
         if (commit) applyVideoGrade()
-        else if (current != null && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))) {
+        else if (current != null && (!_isHdrContent.value || HdrOutputSupport.canGradeHdr(context))) {
             _pictureGrade.value = current.copy(boost = softwareGain)
         }
     }
@@ -454,17 +454,21 @@ class HiPlayerEngine(
         // Never replace native HDR with a software-graded SDR surface. If this device cannot
         // produce a real PQ EGL output, keep the decoder's direct HDR path rather than making
         // the picture look flat/dim and forcing the display to switch out of HDR mode.
-        if (preset != null && _isHdrContent.value && !HdrOutputSupport.canOutputHdr(context)) {
+        if (preset != null && _isHdrContent.value && !HdrOutputSupport.canGradeHdr(context)) {
             _pictureGrade.value = null
             return
         }
         // HDR already plays at the screen's HDR brightness on the direct path. Unless the
         // pipeline can keep it HDR, a boost would turn it into darker SDR: skip it.
-        val boostable = softwareGain > 1f && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))
+        val boostable = softwareGain > 1f && (!_isHdrContent.value || HdrOutputSupport.canGradeHdr(context))
+        // On a screen without HDR, HiOne converts HDR10/HLG to SDR itself instead of the phone.
+        val softwareToneMap = _isHdrContent.value && _videoColor.value?.isHdr == true &&
+            HdrOutputSupport.screenWithoutHdr(context)
         val grade = when {
             picturePipelineFailed -> null
             preset != null -> PictureGrade(preset, if (boostable) softwareGain else 1f)
             boostable -> PictureGrade(ColorPresets.NEUTRAL, softwareGain)
+            softwareToneMap -> PictureGrade(ColorPresets.NEUTRAL, 1f)
             else -> null
         }
         val switched = (_pictureGrade.value == null) != (grade == null)
@@ -2226,7 +2230,11 @@ class HiPlayerEngine(
         // keep the colors already known for this item instead of dropping to SDR.
         if (format != null && (hasKnownVideoColorMetadata(format) || (format.width > 0 && !metadataSeenBefore))) {
             val spec = VideoColorSpec.from(format)
-            if (spec != _videoColor.value) _videoColor.value = spec
+            if (spec != _videoColor.value) {
+                _videoColor.value = spec
+                // The HDR colors are now known: a screen without HDR switches to HiOne's conversion.
+                if (HdrOutputSupport.screenWithoutHdr(context)) applyVideoGrade(allowRebuild = false)
+            }
         }
         val geometry = outputFormat?.takeIf { it.width > 0 } ?: selectedFormat
         if (geometry != null && geometry.width > 0) {
