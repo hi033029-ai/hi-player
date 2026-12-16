@@ -232,7 +232,7 @@ fun PlayerScreen(
         video.isPartialDownload || playerViewModel.engine.isActivelyGrowingDownload(video.uri)
     } == true
     val useNativeHdrSurface = shouldUseNativeHdrOutput(hdrColorPreset, hdrEnhanceActive)
-    val hdrGradeSupported = !isHdrContent || com.example.player.HdrOutputSupport.canOutputHdr(activity)
+    val hdrGradeSupported = !isHdrContent || com.example.player.HdrOutputSupport.canGradeHdr(activity)
     val applyColorPresetToVideo = shouldApplyColorPreset(hdrColorPreset, hdrEnhanceActive) && hdrGradeSupported
     val wideColorGamutEnabled by playerViewModel.wideColorGamutEnabled.collectAsState()
     val screenOrientation by playerViewModel.screenOrientation.collectAsState()
@@ -322,7 +322,7 @@ fun PlayerScreen(
     fun changePicture(willGrade: Boolean, apply: () -> Unit) {
         // Coalesce slider moves while the old frame is being copied.
         val engine = playerViewModel.engine
-        if (willGrade && isHdrContent && !com.example.player.HdrOutputSupport.canOutputHdr(activity)) {
+        if (willGrade && isHdrContent && !com.example.player.HdrOutputSupport.canGradeHdr(activity)) {
             android.widget.Toast.makeText(
                 context,
                 "Keeping original HDR: this device cannot apply picture modes without losing HDR output.",
@@ -902,7 +902,12 @@ fun PlayerScreen(
             }
         } else if (gradedPipeline && grade != null && color != null && displaySize != null) {
             // Only the decoder's output surface changes here; playback keeps running.
-            key(activePlayer, pipelineWantsHdr) {
+            // Keyed by video, not by pipelineWantsHdr: when the converted-frames detection
+            // settles mid-stream, recreating the GL surface flashed the picture (1.0.200).
+            // The surface format is fixed for the video; converted frames draw correctly
+            // on the PQ surface (SDR white at HDR reference white), and the window colour
+            // mode follows the surface's reported output instead.
+            key(activePlayer, currentVideo?.uri) {
                 com.example.ui.GradedVideoSurface(
                     player = activePlayer,
                     grade = grade,
@@ -917,8 +922,11 @@ fun PlayerScreen(
                         // Release a held copy at once: the direct surface takes over.
                         pipelineFirstFrames++
                         playerViewModel.engine.onPicturePipelineFailed()
-                        android.widget.Toast.makeText(context, "Picture modes aren't available on this phone",
-                            android.widget.Toast.LENGTH_SHORT).show()
+                        // A Dolby Vision file goes back to the phone's own handling instead.
+                        if (!color.dolbyVision) {
+                            android.widget.Toast.makeText(context, "Picture modes aren't available on this phone",
+                                android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
