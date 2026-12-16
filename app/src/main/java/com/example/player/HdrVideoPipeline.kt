@@ -145,9 +145,6 @@ object HdrOutputSupport {
 
     @Volatile private var cached: Caps? = null
 
-    /** Cached [screenWithoutHdr] answer for this session; a screen's HDR support doesn't change. */
-    @Volatile private var screenWithoutHdrCache: Boolean? = null
-
     fun caps(): Caps = cached ?: probe().also { cached = it }
 
     /**
@@ -203,42 +200,6 @@ object HdrOutputSupport {
             displays?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
         }.getOrDefault(false)
     }
-
-    /**
-     * True only when this phone's screen is known to have no HDR at all. Android then shows HDR
-     * video as SDR anyway, so HiOne converts it itself (tone mapping on its own pipeline) instead
-     * of leaving it to the phone, which can look washed out. Unknown counts as an HDR screen.
-     */
-    fun screenWithoutHdr(context: android.content.Context?): Boolean {
-        if (context == null) return false
-        screenWithoutHdrCache?.let { return it }
-        // Null means unknown: counts as an HDR screen and isn't cached, a later call may know.
-        val result: Boolean? = runCatching {
-            val displays = context.getSystemService(android.hardware.display.DisplayManager::class.java)
-            val display = displays?.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return@runCatching null
-            if (Build.VERSION.SDK_INT >= 26 && display.isHdr) return@runCatching false
-            @Suppress("DEPRECATION")
-            val types = display.hdrCapabilities?.supportedHdrTypes ?: return@runCatching null
-            if (types.isNotEmpty()) return@runCatching false
-            // The current mode alone can report no HDR types on an HDR screen (for example a
-            // high-refresh or video frame-rate mode). Reading it per mode let the answer change
-            // during playback, which switched HiOne's own conversion on and off: the 1.0.200
-            // flicker. Only a screen with no HDR in any mode counts as without HDR.
-            if (Build.VERSION.SDK_INT >= 34) {
-                val anyModeHdr = display.supportedModes.any { it.supportedHdrTypes.isNotEmpty() }
-                if (anyModeHdr) return@runCatching false
-            }
-            true
-        }.getOrNull()
-        // Cache only a definite answer so it can never flip mid-playback.
-        if (result != null) screenWithoutHdrCache = result
-        return result == true
-    }
-
-    /** HDR video may use HiOne's picture pipeline: as real HDR, or converted to SDR on a screen without HDR. */
-    fun canGradeHdr(context: android.content.Context?): Boolean = canOutputHdr(context) || screenWithoutHdr(context)
-
-    fun canGradeHdr(activity: Activity?): Boolean = canGradeHdr(activity?.applicationContext)
 
     private fun probe(): Caps = try {
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
@@ -388,8 +349,6 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
     /** Frames in a row that arrived without Dolby Vision colour data. */
     private var dolbyVisionMisses = 0
     private var lastDolbyVisionRpu: DolbyVisionRpu? = null
-    /** Smoothed Dolby Vision peak, so per-frame peak changes don't pump the tone mapping. */
-    private var smoothedPeakNits = 0f
     /** Reports a failure found while drawing, like [start]'s onFailed. */
     private var drawFailed: (() -> Unit)? = null
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
@@ -493,7 +452,6 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         // An HDR source also gets the program for its decoder's SDR versions (see draw()).
         dolbyVisionMisses = 0
         lastDolbyVisionRpu = null
-        smoothedPeakNits = 0f
         settings?.let {
             if (it.color.dolbyVision) {
                 // The conversion needs raw Y'CbCr sampling; without it the phone's handling takes over.
@@ -591,11 +549,7 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
             if (rpu == null) rpu = lastDolbyVisionRpu ?: return
         }
         val current = if (rpu != null && rpu.peakNits > 0f) {
-            // Ease the peak towards each frame's value: applied raw, it could make the tone
-            // mapping pump brighter and darker from frame to frame.
-            smoothedPeakNits = if (smoothedPeakNits <= 0f) rpu.peakNits
-                else smoothedPeakNits + (rpu.peakNits - smoothedPeakNits) * PEAK_SMOOTHING
-            stored.copy(color = stored.color.copy(peakNits = smoothedPeakNits))
+            stored.copy(color = stored.color.copy(peakNits = rpu.peakNits))
         } else stored
         if (seenGeneration != HdrOutputSupport.streamGeneration) {
             // Another video in the same picture surface: decide its frames afresh.
@@ -993,8 +947,6 @@ class HdrVideoRenderer(private val caps: HdrOutputSupport.Caps) {
         const val PROBE_HITS = 3
         /** Frames without Dolby Vision colour data before the phone's own handling takes over. */
         const val DOLBY_VISION_MAX_MISSES = 90
-        /** How fast the Dolby Vision peak eases towards each frame's value. */
-        const val PEAK_SMOOTHING = 0.08f
         const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
         const val EGL_GL_COLORSPACE_KHR = 0x309D
         const val EGL_GL_COLORSPACE_BT2020_PQ_EXT = 0x3340

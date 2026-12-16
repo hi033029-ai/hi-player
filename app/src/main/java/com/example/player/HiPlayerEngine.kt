@@ -412,7 +412,7 @@ class HiPlayerEngine(
         softwareGain = gain.coerceIn(1f, 2f)
         val current = _pictureGrade.value
         if (commit) applyVideoGrade()
-        else if (current != null && (!_isHdrContent.value || HdrOutputSupport.canGradeHdr(context))) {
+        else if (current != null && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))) {
             _pictureGrade.value = current.copy(boost = softwareGain)
         }
     }
@@ -473,22 +473,19 @@ class HiPlayerEngine(
         // Dolby Vision profile 5 on a phone without a Dolby Vision decoder: HiOne's pipeline does
         // the colour conversion itself, so it always runs, with picture modes and boost too.
         val softwareDolbyVision = _videoColor.value?.dolbyVision == true
-        if (preset != null && _isHdrContent.value && !softwareDolbyVision && !HdrOutputSupport.canGradeHdr(context)) {
+        if (preset != null && _isHdrContent.value && !softwareDolbyVision && !HdrOutputSupport.canOutputHdr(context)) {
             _pictureGrade.value = null
             return
         }
         // HDR already plays at the screen's HDR brightness on the direct path. Unless the
         // pipeline can keep it HDR, a boost would turn it into darker SDR: skip it.
         val boostable = softwareGain > 1f &&
-            (!_isHdrContent.value || softwareDolbyVision || HdrOutputSupport.canGradeHdr(context))
-        // On a screen without HDR, HiOne converts HDR10/HLG to SDR itself instead of the phone.
-        val softwareToneMap = softwareDolbyVision || (_isHdrContent.value && _videoColor.value?.isHdr == true &&
-            HdrOutputSupport.screenWithoutHdr(context))
+            (!_isHdrContent.value || softwareDolbyVision || HdrOutputSupport.canOutputHdr(context))
         val grade = when {
             picturePipelineFailed -> null
             preset != null -> PictureGrade(preset, if (boostable) softwareGain else 1f)
             boostable -> PictureGrade(ColorPresets.NEUTRAL, softwareGain)
-            softwareToneMap -> PictureGrade(ColorPresets.NEUTRAL, 1f)
+            softwareDolbyVision -> PictureGrade(ColorPresets.NEUTRAL, 1f)
             else -> null
         }
         if (softwareDolbyVision && grade == null) {
@@ -2257,11 +2254,10 @@ class HiPlayerEngine(
             val spec = VideoColorSpec.from(format)
             if (spec != _videoColor.value) {
                 _videoColor.value = spec
-                // The HDR colors are now known: a screen without HDR switches to HiOne's
-                // conversion. Only switch it on here; once it runs, later metadata updates
-                // must not toggle the grade (and the decoder surface) for the same stream.
-                if (_pictureGrade.value == null &&
-                    (HdrOutputSupport.screenWithoutHdr(context) || spec?.dolbyVision == true)) {
+                // A Dolby Vision profile 5 stream switches to HiOne's conversion once its colors
+                // are known. Only switch it on here; later metadata updates must not toggle the
+                // grade (and the decoder surface) for the same stream.
+                if (_pictureGrade.value == null && spec?.dolbyVision == true) {
                     applyVideoGrade(allowRebuild = false)
                 }
             }

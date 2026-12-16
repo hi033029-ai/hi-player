@@ -69,51 +69,62 @@ object DolbyVisionSoftware {
     private val bySampleTime = object : LinkedHashMap<Long, DolbyVisionRpu>(64, 0.75f, false) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, DolbyVisionRpu>?) = size > 96
     }
-    private val byReleaseTime = object : LinkedHashMap<Long, DolbyVisionRpu>(32, 0.75f, false) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, DolbyVisionRpu>?) = size > 48
-    }
-    @Volatile private var latest: DolbyVisionRpu? = null
+
+    /** A frame handed to the screen: its release time, its own timestamp, its colour data. */
+    private class Rendered(val releaseTimeNs: Long, val frameTimeNs: Long, val rpu: DolbyVisionRpu)
+
+    /** Rendered frames in the order the screen gets them. */
+    private val rendered = ArrayDeque<Rendered>()
     private val parser = DolbyVisionRpuParser()
 
     fun clear() {
         synchronized(this) {
             bySampleTime.clear()
-            byReleaseTime.clear()
+            rendered.clear()
             parser.reset()
         }
-        latest = null
     }
 
     /** Reads the RPU of one sample on its way to the decoder. [data] is not moved. */
     fun onSample(data: ByteBuffer?, sampleTimeUs: Long) {
         if (data == null) return
         val payload = findRpuPayload(data) ?: return
-        val rpu = synchronized(this) { parser.parse(payload) } ?: return
-        synchronized(this) { bySampleTime[sampleTimeUs] = rpu }
-        latest = rpu
+        synchronized(this) {
+            val rpu = parser.parse(payload) ?: return
+            bySampleTime[sampleTimeUs] = rpu
+        }
     }
 
     /** The decoder hands the frame of [sampleTimeUs] to the screen with this timestamp. */
     fun onRender(sampleTimeUs: Long, releaseTimeNs: Long) {
         synchronized(this) {
             val rpu = bySampleTime.remove(sampleTimeUs) ?: return
-            byReleaseTime[releaseTimeNs] = rpu
+            rendered.addLast(Rendered(releaseTimeNs, sampleTimeUs * 1000L, rpu))
+            while (rendered.size > 48) rendered.removeFirst()
         }
     }
 
-    /** The RPU of the frame the picture pipeline just received (SurfaceTexture timestamp). */
+    /**
+     * The RPU of the frame the picture pipeline just received (SurfaceTexture timestamp), or
+     * null when it can't be told which frame this is. It never guesses with a frame decoded
+     * ahead: at a scene cut that drew the frame with the next scene's colours, a bright or dark
+     * flash. The pipeline then keeps the colour data of the frame before.
+     */
     fun forFrame(timestampNs: Long): DolbyVisionRpu? {
         synchronized(this) {
-            byReleaseTime.remove(timestampNs)?.let { return it }
-            // Some phones adjust the timestamp slightly: take the closest frame within 8 ms.
-            var best: Long? = null
-            for (key in byReleaseTime.keys) {
-                val distance = Math.abs(key - timestampNs)
-                if (distance <= 8_000_000L && (best == null || distance < Math.abs(best - timestampNs))) best = key
+            // The screen gets the release time; some phones keep the frame's own time instead,
+            // and some shift either slightly: take the closest within 8 ms.
+            var bestIndex = -1
+            var bestDistance = Long.MAX_VALUE
+            rendered.forEachIndexed { index, frame ->
+                val distance = minOf(Math.abs(frame.releaseTimeNs - timestampNs), Math.abs(frame.frameTimeNs - timestampNs))
+                if (distance <= 8_000_000L && distance < bestDistance) { bestIndex = index; bestDistance = distance }
             }
-            if (best != null) return byReleaseTime.remove(best)
+            if (bestIndex < 0) return null
+            // Frames before it were skipped on the way to the screen: drop them too.
+            repeat(bestIndex) { rendered.removeFirst() }
+            return rendered.removeFirst().rpu
         }
-        return latest
     }
 
     /**
