@@ -412,7 +412,7 @@ class HiPlayerEngine(
         softwareGain = gain.coerceIn(1f, 2f)
         val current = _pictureGrade.value
         if (commit) applyVideoGrade()
-        else if (current != null && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))) {
+        else if (current != null && !_isHdrContent.value) {
             _pictureGrade.value = current.copy(boost = softwareGain)
         }
     }
@@ -458,9 +458,10 @@ class HiPlayerEngine(
             _pictureGrade.value = null
             return
         }
-        // HDR already plays at the screen's HDR brightness on the direct path. Unless the
-        // pipeline can keep it HDR, a boost would turn it into darker SDR: skip it.
-        val boostable = softwareGain > 1f && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))
+        // HDR already plays at the screen's full HDR brightness on the direct path. A boost
+        // above 100% moved it onto HiOne's own drawing, where the phone's HDR handling made
+        // the picture darker, not brighter. HDR keeps the direct path; boost is for SDR.
+        val boostable = softwareGain > 1f && !_isHdrContent.value
         val grade = when {
             picturePipelineFailed -> null
             preset != null -> PictureGrade(preset, if (boostable) softwareGain else 1f)
