@@ -378,16 +378,19 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     val folders = allVideos.map { videos ->
         val groups = videos.groupBy { it.folderKey }
-        val nameCounts = groups.values.groupingBy { it.first().folderName }.eachCount()
+        fun displayName(key: String, group: List<VideoItem>) =
+            if (key == com.example.model.DOWNLOAD_FOLDER_KEY) "Download" else group.first().folderName
+        val nameCounts = groups.entries.groupingBy { (key, group) -> displayName(key, group) }.eachCount()
         groups.map { (key, group) ->
             val first = group.first()
+            val name = displayName(key, group)
             VideoFolder(
-                name = first.folderName,
+                name = name,
                 videoCount = group.size,
                 sampleVideo = first,
                 hasNewVideo = group.any { it.isNewVideo },
                 key = key,
-                location = if (nameCounts[first.folderName] == 1) null
+                location = if (nameCounts[name] == 1) null
                     else if (key.startsWith("dir:")) key.removePrefix("dir:") else "Imported media",
             )
         }.sortedWith(compareBy({ it.name.lowercase() }, { it.key }))
