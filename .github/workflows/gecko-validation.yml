@@ -108,6 +108,9 @@ jobs:
         with:
           name: gecko-matching-media3-decoders
           path: build/gecko-decoders
+      # Gradle runs this too but hides its error message.
+      - name: Validate generated Gecko sources
+        run: python3 tools/prepare_gecko_overlay.py
       - name: Compile browser, native registration, auth, downloads and player tests
         run: >-
           gradle --no-daemon :app:testDebugUnitTest --max-workers=2
