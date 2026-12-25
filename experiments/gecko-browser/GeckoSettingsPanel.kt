@@ -77,6 +77,7 @@ internal fun GeckoSettingsPanel(
     val current = coordinator.activeSnapshot
     val site = Uri.parse(current.url).host?.takeIf { it.isNotBlank() }
     var opensStartPage by remember { mutableStateOf(store.openStartPage) }
+    var predictions by remember { mutableStateOf(store.searchPredictions) }
     var defaultBrowser by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { defaultBrowser = context.isDefaultBrowser() }
     val requestDefaultBrowser = rememberDefaultBrowserRequest()
@@ -86,6 +87,7 @@ internal fun GeckoSettingsPanel(
         settings = services.settings,
         searchEngines = searchEngines, searchEngine = searchEngine, onSearchEngine = onSearchEngine,
         opensStartPage = opensStartPage, onOpensStartPage = { store.openStartPage = it; opensStartPage = it },
+        searchPredictions = predictions, onSearchPredictions = { store.searchPredictions = it; predictions = it },
         defaultBrowser = defaultBrowser, onDefaultBrowser = requestDefaultBrowser,
         extensions = when {
             !GeckoAddons.loaded -> "Loading…"
@@ -124,6 +126,8 @@ internal fun GeckoSettingsPage(
     onSearchEngine: (Int) -> Unit,
     opensStartPage: Boolean,
     onOpensStartPage: (Boolean) -> Unit,
+    searchPredictions: Boolean,
+    onSearchPredictions: (Boolean) -> Unit,
     defaultBrowser: Boolean,
     onDefaultBrowser: () -> Unit,
     extensions: String,
@@ -168,6 +172,9 @@ internal fun GeckoSettingsPage(
 
                 SettingsHeading("Privacy and security")
                 SettingsRow(Icons.Default.Delete, "Clear browsing data", "History, cookies and cache", onClick = onClearData)
+                SettingsSwitch(Icons.Default.Search, "Search suggestions",
+                    "Sends what you type in the address bar to $searchEngine. Never in private tabs.",
+                    searchPredictions, change = onSearchPredictions)
                 SettingsSwitch(Icons.Default.Shield, "Block ads and trackers", "Stops common ads and trackers on websites",
                     settings.adBlock, change = settings::changeAdBlock)
                 SettingsSwitch(Icons.Default.Block, "Block pop-ups", "Asks before a website opens a new window",

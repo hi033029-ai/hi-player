@@ -75,6 +75,11 @@ internal class HiBrowserStore(context: Context) {
         get() = prefs.getBoolean("auto_play_in_player", true)
         set(value) { prefs.edit().putBoolean("auto_play_in_player", value).apply() }
 
+    /** Asks the chosen search engine for predictions while typing. Never used in private tabs. */
+    var searchPredictions: Boolean
+        get() = prefs.getBoolean("search_predictions", true)
+        set(value) { prefs.edit().putBoolean("search_predictions", value).apply() }
+
     /** Opens the browser on the start page instead of the page that was open last. */
     var openStartPage: Boolean
         get() = prefs.getBoolean("open_start_page", false)

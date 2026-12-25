@@ -759,9 +759,9 @@ internal fun GeckoExtensionsToolbarButton() {
     var open by remember { mutableStateOf(false) }
     val count = GeckoAddons.extensions.count { it.metaData.enabled }
     val hiddenTabs = if (GeckoAddons.shownId == null) GeckoAddons.pages.size else 0
-    IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
+    IconButton(onClick = { open = true }) {
         Box {
-            Icon(Icons.Default.Extension, tint = if (hiddenTabs > 0) palette.primary else palette.textSecondary, modifier = Modifier.size(20.dp),
+            Icon(Icons.Default.Extension, tint = if (hiddenTabs > 0) palette.primary else palette.textPrimary, modifier = Modifier.size(24.dp),
                 contentDescription = when {
                     hiddenTabs > 0 -> "Extensions, $hiddenTabs open in the background"
                     count == 0 -> "Extensions"

@@ -66,6 +66,9 @@ class GeckoAddressNavigationTest {
         compose.onNodeWithTag("browser_address_input").assertIsNotFocused()
         compose.runOnIdle { assertEquals("Back while editing must not leave page",0,backs); assertEquals(0,exits) }
         compose.onNodeWithTag("browser_address_input").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        // Only the address bar stays while typing; Back brings the buttons back.
+        compose.onNodeWithContentDescription("Open tabs, 1 tab").assertDoesNotExist()
+        compose.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithContentDescription("Open tabs, 1 tab").performClick()
         compose.onNodeWithText("Done").performClick()
         compose.onNodeWithContentDescription("Browser home").assertIsDisplayed()

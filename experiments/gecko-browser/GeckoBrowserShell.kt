@@ -13,8 +13,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -31,21 +35,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.BrowserPageSkeleton
 import com.example.ui.screens.BrowserFindBar
-import com.example.ui.screens.BrowserHistoryPolicy
-import com.example.ui.screens.BrowserHistorySuggestions
+import com.example.ui.screens.BrowserPredictions
+import com.example.ui.screens.BrowserQuickAnswer
+import com.example.ui.screens.BrowserSuggestion
+import com.example.ui.screens.BrowserSuggestions
+import com.example.ui.screens.BrowserSuggestionsPanel
 import com.example.ui.screens.HiBrowserHome
 import com.example.ui.screens.HiBrowserTabCard
 import com.example.ui.screens.HiBrowserTabSwitcher
 import com.example.ui.screens.HiBrowserToolbar
 import com.example.ui.screens.HiBrowserEntry
 import com.example.ui.screens.HiBrowserStore
+import com.example.ui.screens.HiMenuAction
 import com.example.ui.theme.LocalHiPalette
 import org.mozilla.geckoview.GeckoView
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +84,10 @@ internal fun GeckoBrowserShell(
     historyRevision: Int = 0,
     bookmarks: List<Pair<String, String>>? = null,
     secureRouting: GeckoSecureRouting? = null,
+    /** The results page for some words, even when they look like an address. */
+    searchUrl: ((String) -> String)? = null,
+    /** Predicted searches for (search engine, typed words). Absent: only what is on this phone is suggested. */
+    predict: (suspend (String, String) -> List<String>)? = null,
     pageContent: @Composable (GeckoTabController<GeckoView>) -> Unit = { GeckoBrowserSurface(it, Modifier.fillMaxSize()) },
 ) {
     // Observe tab structure and current snapshots independently.
@@ -157,6 +171,52 @@ internal fun GeckoBrowserShell(
         if (onNavigate != null) onNavigate(url) else coordinator.load(url)
     }
 
+    fun search(text: String) = navigate(searchUrl?.invoke(text) ?: text)
+
+    // What the address bar suggests while it is being typed in. Private tabs suggest nothing.
+    val suggesting = focused && !activeTab.privateTab
+    val pageAddress = secureUrl ?: snapshot.url
+    val typed = if (address == pageAddress) "" else address.trim()
+    var addressFills by remember { mutableIntStateOf(0) }
+    var predictions by remember(activeId) { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(suggesting, typed, selectedProvider) {
+        if (!suggesting || predict == null || !store.searchPredictions || !BrowserPredictions.mayAsk(typed, activeTab.privateTab)) {
+            predictions = emptyList()
+            return@LaunchedEffect
+        }
+        // Wait for a short pause in typing. The last predictions stay up until new ones arrive.
+        kotlinx.coroutines.delay(150)
+        predictions = predict(selectedProvider, typed)
+    }
+    val suggestions: List<BrowserSuggestion> = if (!suggesting) emptyList() else remember(typed, history, displayedBookmarks, predictions, revision) {
+        BrowserSuggestions.build(
+            typed,
+            tabs = coordinator.tabs.filter { !it.privateTab && it.id != activeId }.mapNotNull { tab ->
+                coordinator.snapshots[tab.id]?.let { BrowserSuggestions.OpenTab(tab.id, it.title, it.url) }
+            },
+            bookmarks = displayedBookmarks.map { HiBrowserEntry(it.first, it.second) },
+            history = history, predictions = predictions,
+        )
+    }
+    val haptics = LocalHapticFeedback.current
+    fun swipeTab(direction: Int) {
+        val group = coordinator.tabs.filter { it.privateTab == activeTab.privateTab }
+        val next = group.getOrNull(group.indexOfFirst { it.id == activeId } + direction) ?: return
+        capturePage()
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        coordinator.select(next.id)
+    }
+    val full = if (coordinator.tabs.size < GeckoTabRegistry.MAX_TABS) null
+        else "${GeckoTabRegistry.MAX_TABS} tabs are open. Close one first."
+    val reopenHere = home && !activeTab.privateTab
+    val tabActions = listOf(
+        HiMenuAction("New tab", Icons.Default.Add, enabled = full == null, disabledReason = full) { capturePage(); coordinator.open(false) },
+        HiMenuAction("New private tab", Icons.Default.VisibilityOff, enabled = full == null, disabledReason = full) { capturePage(); coordinator.open(true) },
+        HiMenuAction("Reopen closed tab", Icons.Default.History, enabled = coordinator.canReopenTab && (reopenHere || full == null),
+            disabledReason = if (!coordinator.canReopenTab) "No tab was closed yet" else full) { coordinator.reopenTab(reopenHere) },
+        HiMenuAction("Close this tab", Icons.Default.Close) { secureRouting?.leaveTab(activeId); coordinator.closeTab(activeId) },
+    )
+
     // Extensions open websites (Mozilla's add-on site, links from their menus) in a
     // regular tab: the current one when it is an empty home page, else a new tab.
     val latestNavigate by androidx.compose.runtime.rememberUpdatedState(onNavigate)
@@ -232,6 +292,13 @@ internal fun GeckoBrowserShell(
                 )
             }
         }
+        if (suggesting && !snapshot.fullscreen) BrowserSuggestionsPanel(
+            suggestions = suggestions, typed = typed, provider = selectedProvider,
+            onOpen = ::navigate, onSearch = ::search,
+            onTab = { focusManager.clearFocus(force = true); focused = false; coordinator.select(it) },
+            onFill = { address = it; addressFills++ },
+            modifier = Modifier.fillMaxSize().padding(bottom = with(density) { barHeightPx.toDp() }),
+        )
         if (!snapshot.fullscreen) Column(Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
@@ -242,17 +309,12 @@ internal fun GeckoBrowserShell(
                 onQueryChange = find::changeQuery, onPrevious = { find.next(true) },
                 onNext = { find.next(false) }, onClose = find::dismiss,
             )
-            if (focused && !activeTab.privateTab) {
-                BrowserHistorySuggestions(
-                    entries = remember(history, address) { BrowserHistoryPolicy.suggestions(history, address) },
-                    onOpen = { focusManager.clearFocus(); navigate(it) },
-                )
-            }
             androidx.compose.runtime.key(activeId) { HiBrowserToolbar(
                 address = address,
                 onAddressChange = { address = it },
                 onFocusChange = { focused = it },
-                onSubmit = ::navigate,
+                // A sum such as 2.5*4 has a dot but isn't a website.
+                onSubmit = { if (BrowserQuickAnswer.solve(it) != null) search(it) else navigate(it) },
                 isPrivate = activeTab.privateTab,
                 isSecure = secureUrl == null && !home && snapshot.secure,
                 isLoading = secureUrl == null && snapshot.loading,
@@ -268,6 +330,7 @@ internal fun GeckoBrowserShell(
                 onMenu = { focusManager.clearFocus(force = true); onMenu() },
                 onDownloads = onDownloads,
                 extensionsButton = { GeckoExtensionsToolbarButton() },
+                onSwipeTab = ::swipeTab, tabActions = tabActions, addressFills = addressFills,
             ) }
         }
     }

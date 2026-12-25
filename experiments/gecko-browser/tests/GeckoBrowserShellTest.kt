@@ -3,8 +3,10 @@ package com.example.browser.gecko
 import android.content.Context
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -12,11 +14,17 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.screens.HiBrowserEntry
 import com.example.ui.screens.HiBrowserStore
 import com.example.ui.theme.HiPlayerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -63,7 +71,10 @@ class GeckoBrowserShellTest {
         compose.onNodeWithContentDescription("Open tabs, 1 tab").assertIsDisplayed()
         val addressBounds = compose.onNodeWithTag("browser_address_capsule").fetchSemanticsNode().boundsInRoot
         val tabsBounds = compose.onNodeWithTag("browser_tabs_capsule").fetchSemanticsNode().boundsInRoot
-        assertTrue("Address and tab controls must have a visible gap", addressBounds.right < tabsBounds.left)
+        assertTrue("The buttons sit under the address bar", addressBounds.bottom <= tabsBounds.top)
+        val density = context.resources.displayMetrics.density
+        val inputWidth = compose.onNodeWithTag("browser_address_input").fetchSemanticsNode().boundsInRoot.width / density
+        assertTrue("The address needs room to read and type, was ${inputWidth}dp", inputWidth >= 200)
         compose.onNodeWithContentDescription("Reload").performClick()
         compose.onNodeWithContentDescription("Browser home").performClick()
         compose.onNodeWithText("Example").assertIsDisplayed()
@@ -172,6 +183,85 @@ class GeckoBrowserShellTest {
         compose.onNodeWithText("Visited websites").assertDoesNotExist()
         compose.runOnIdle { coordinator.close(); store.clearHistory() }
     }
+    @Test fun typingShowsPredictionsAndSendsNothingFromPrivateTabs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
+        var loaded = ""
+        val asked = mutableListOf<String>()
+        val coordinator = fakeCoordinator(store) { loaded = it }
+        compose.setContent { HiPlayerTheme {
+            GeckoBrowserShell(coordinator, store, listOf("Google"), "Google", {}, { it }, {}, {},
+                searchUrl = { "https://search.example/?q=$it" },
+                predict = { engine, words -> asked += "$engine:$words"; listOf("node.js", "node.js download") },
+                pageContent = { Text("Gecko page") })
+        } }
+        fun type(text: String) = compose.onNodeWithTag("browser_address_input")
+            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }.performTextReplacement(text)
+        type("node")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("node.js download").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Search with Google").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Add node.js download to the search").performClick()
+        compose.onNodeWithTag("browser_address_input").assertTextEquals("node.js download ")
+        compose.onNodeWithText("node.js").performClick()
+        compose.runOnIdle {
+            assertEquals("A predicted search is never opened as an address", "https://search.example/?q=node.js", loaded)
+            assertTrue(asked.first() == "Google:node")
+            asked.clear()
+            coordinator.open(true)
+        }
+        type("secret words")
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Search with Google").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(asked.isEmpty()); store.searchPredictions = false; coordinator.open(false) }
+        type("other words")
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Search with Google").assertIsDisplayed()
+        compose.runOnIdle { assertTrue("Turned off in settings", asked.isEmpty()); coordinator.close() }
+    }
+    @Test fun slidingTheAddressBarChangesTabAndAClosedTabComesBack() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
+        val coordinator = fakeCoordinator(store) {}
+        compose.setContent { HiPlayerTheme {
+            GeckoBrowserShell(coordinator, store, listOf("Google"), "Google", {}, { it }, {}, {}, pageContent = { Text("Gecko page") })
+        } }
+        compose.runOnIdle { coordinator.load("https://one.example"); coordinator.open(false); coordinator.load("https://two.example") }
+        val second = coordinator.activeId
+        compose.onNodeWithTag("browser_address_capsule").performTouchInput { swipeRight() }
+        compose.runOnIdle { assertEquals("https://one.example", coordinator.activeSnapshot.url) }
+        compose.onNodeWithTag("browser_address_capsule").performTouchInput { swipeLeft() }
+        compose.runOnIdle { assertEquals(second, coordinator.activeId) }
+        compose.onNodeWithContentDescription("Open tabs, 2 tabs").performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        compose.onNodeWithText("Close this tab").performClick()
+        compose.runOnIdle { assertEquals(1, coordinator.tabs.size) }
+        compose.onNodeWithContentDescription("Open tabs, 1 tab").performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        compose.onNodeWithText("Reopen closed tab").performClick()
+        compose.runOnIdle {
+            assertEquals("https://two.example", coordinator.activeSnapshot.url)
+            assertFalse(coordinator.canReopenTab)
+            coordinator.open(true); coordinator.load("https://private.example"); coordinator.closeTab(coordinator.activeId)
+            assertFalse("Private tabs can't be brought back", coordinator.canReopenTab)
+            coordinator.close()
+        }
+    }
+    private fun fakeCoordinator(store: HiBrowserStore, onLoad: (String) -> Unit) =
+        GeckoBrowserCoordinator<GeckoView>(GeckoHiBrowserTabStore(store)) { tab, changed ->
+            object : GeckoManagedSession<GeckoView> {
+                override fun attach(view: GeckoView) = Unit
+                override fun detach() = Unit
+                override fun load(url: String) { onLoad(url); changed(GeckoTabSnapshot(tab.id, tab.privateTab, url)) }
+                override fun reload() = Unit
+                override fun stop() = Unit
+                override fun back() = Unit
+                override fun forward() = Unit
+                override fun exitFullScreen() = Unit
+                override fun purgeHistory() = Unit
+                override fun setDesktop(enabled: Boolean) = Unit
+                override fun close() = Unit
+            }
+        }
     @Test fun historySuggestionsRefreshWhileAddressIsFocused() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = HiBrowserStore(context)

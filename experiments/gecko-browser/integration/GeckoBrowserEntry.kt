@@ -300,6 +300,7 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
                 providerNames = BrowserSearchProvider.entries.map { it.displayName }, selectedProvider = provider.displayName,
                 onProviderSelect = ::chooseSearchEngine,
                 normalizeAddress = { normalizeBrowserInput(it, provider) },
+                searchUrl = { provider.searchUrl(it) },
                 onVoiceSearch = {
                     try { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
                     catch (_: Exception) { voiceUnavailable = true }
@@ -381,7 +382,7 @@ private fun GeckoBrowserStarting(arguments: GeckoBrowserArguments, store: HiBrow
                 shortcuts = remember(store) { store.shortcuts().map { it.title to it.url } },
                 bookmarks = remember(store) { store.bookmarks().map { it.title to it.url } },
                 onVisit = onVisit, onAddShortcut = { _, _ -> }, onRemoveShortcut = {},
-                bottomInset = 72.dp,
+                bottomInset = 116.dp,
                 extensions = { GeckoExtensionsHomeSection() },
                 frequentSites = remember(store) { store.frequentSites() },
             ) else {

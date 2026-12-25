@@ -57,7 +57,7 @@ internal fun GeckoBrowserChrome(
     services: GeckoBrowserServices? = null,
     modifier: Modifier = Modifier,
     onVideoBack: (() -> Boolean)? = null,
-    pageContent: @Composable (GeckoTabController<GeckoView>) -> Unit = { GeckoBrowserSurface(it) }, account: GeckoAccountHooks? = null,
+    pageContent: @Composable (GeckoTabController<GeckoView>) -> Unit = { GeckoBrowserSurface(it) }, account: GeckoAccountHooks? = null, searchUrl: ((String) -> String)? = null,
 ) = GeckoPrivateTheme(coordinator.tabs.firstOrNull { it.id == coordinator.activeId }?.privateTab == true) {
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
@@ -101,6 +101,7 @@ internal fun GeckoBrowserChrome(
         historyRevision = libraryRevision,
         bookmarks = bookmarkEntries.map { it.title to it.url },
         secureRouting = services?.secureRouting, pageContent = pageContent,
+        searchUrl = searchUrl, predict = com.example.ui.screens.BrowserPredictions::fetch,
     )
     if (services != null) {
         LaunchedEffect(coordinator.revision) { services.secureRouting.prune(coordinator.tabs.map { it.id }.toSet()) }

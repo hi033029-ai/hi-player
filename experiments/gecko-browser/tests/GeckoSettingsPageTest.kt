@@ -28,6 +28,7 @@ class GeckoSettingsPageTest {
     private val settings = GeckoBrowserSettings(false, 100, true, { _, _, _ -> appearanceChanges++ }, { _, _ -> }, { popup = it })
     private var engine by mutableStateOf("Google")
     private var startPage by mutableStateOf(false)
+    private var predictions by mutableStateOf(true)
     private var clearing = false
     private var reloads = 0
     private var dismissed = false
@@ -37,6 +38,7 @@ class GeckoSettingsPageTest {
             settings = settings,
             searchEngines = listOf("Google", "Bing"), searchEngine = engine, onSearchEngine = { engine = listOf("Google", "Bing")[it] },
             opensStartPage = startPage, onOpensStartPage = { startPage = it },
+            searchPredictions = predictions, onSearchPredictions = { predictions = it },
             defaultBrowser = false, onDefaultBrowser = {}, extensions = "Add Firefox extensions", onExtensions = {},
             onAccount = {}, onClearData = { clearing = true },
             openSite = site, privateSite = false, desktopSite = false, onDesktopSite = {},
@@ -51,8 +53,9 @@ class GeckoSettingsPageTest {
             "Update ad filters", "About HiBrowser")) compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Desktop site").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Block pop-ups").performScrollTo().performClick()
+        compose.onNodeWithText("Search suggestions").performScrollTo().performClick()
         compose.onNodeWithText("Clear browsing data").performScrollTo().performClick()
-        compose.runOnIdle { assertFalse(popup); assertTrue(clearing); assertEquals(0, appearanceChanges); assertEquals(0, reloads) }
+        compose.runOnIdle { assertFalse(popup); assertFalse(predictions); assertTrue(clearing); assertEquals(0, appearanceChanges); assertEquals(0, reloads) }
         compose.onNodeWithContentDescription("Back").performClick()
         compose.runOnIdle { assertTrue(dismissed) }
     }

@@ -59,6 +59,8 @@ internal class GeckoBrowserCoordinator<View : Any>(
     val snapshots = mutableStateMapOf<Int, GeckoTabSnapshot>()
     private val desktop = mutableMapOf<Int, Boolean>()
     private val lastRecordedUrl = mutableMapOf<Int, String>()
+    /** Pages of recently closed tabs, for "Reopen closed tab". Kept in memory only. */
+    private val closedPages = ArrayDeque<String>()
     private val pendingPopups = mutableSetOf<Int>()
     private val popupForward = mutableMapOf<Int, Int>()
     private val popupIds = mutableSetOf<Int>()
@@ -189,7 +191,14 @@ internal class GeckoBrowserCoordinator<View : Any>(
     }
     fun closeTab(id: Int): Boolean {
         check(!closed)
+        val closing = snapshots[id]
         if (!controller.closeTab(id)) return false
+        // Private tabs, and windows a page opened that were never looked at, can't be brought back.
+        val address = if (closing == null || closing.privateTab || id in pendingPopups) "" else GeckoTabPersistence.safeUrl(closing.url)
+        if (address.isNotEmpty()) {
+            closedPages.addLast(address)
+            if (closedPages.size > 10) closedPages.removeFirst()
+        }
         snapshots.remove(id)
         desktop.remove(id)
         lastRecordedUrl.remove(id)
@@ -201,6 +210,17 @@ internal class GeckoBrowserCoordinator<View : Any>(
         generations.remove(id)
         revision++
         persist()
+        return true
+    }
+    val canReopenTab: Boolean get() = closedPages.isNotEmpty()
+    /** Brings back the page of the tab closed last. [here] uses the open tab, when it is an empty start page. */
+    fun reopenTab(here: Boolean): Boolean {
+        check(!closed)
+        val address = closedPages.lastOrNull() ?: return false
+        if (!here && !open(false)) return false
+        closedPages.removeLast()
+        load(address)
+        revision++
         return true
     }
     /** Home starts a fresh session so the previous page is not retained as hidden history. */
@@ -227,11 +247,13 @@ internal class GeckoBrowserCoordinator<View : Any>(
         // an entry the user just cleared. The next new navigation can be recorded.
         suppressHistoryUntilNextLoad.addAll(controller.tabs.map { it.id })
         lastRecordedUrl.clear()
+        closedPages.clear()
         store.clearHistory(completion)
     }
     fun removeHistory(url: String, completion: (Boolean) -> Unit) {
         check(!closed)
         snapshots.values.filter { it.url == url }.forEach { suppressHistoryUntilNextLoad.add(it.id); lastRecordedUrl.remove(it.id) }
+        closedPages.removeAll { it == url }
         store.removeHistory(url, completion)
     }
     fun load(url: String) {
@@ -301,6 +323,7 @@ internal class GeckoBrowserCoordinator<View : Any>(
         snapshots.clear()
         desktop.clear()
         lastRecordedUrl.clear()
+        closedPages.clear()
         pendingPopups.clear()
         popupForward.clear()
         popupIds.clear()

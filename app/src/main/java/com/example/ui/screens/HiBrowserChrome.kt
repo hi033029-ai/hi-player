@@ -4,15 +4,22 @@ import com.example.ui.theme.hiContainerBorder
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.horizontalScroll
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,8 +91,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,9 +103,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -122,6 +136,7 @@ import com.example.ui.components.HiPlayerLogoBadge
 import com.example.ui.components.rememberHiPlayerLogoPainter
 import androidx.compose.ui.graphics.FilterQuality
 import coil.compose.AsyncImage
+import kotlin.math.abs
 
 /** True while the on-screen keyboard is showing. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -155,8 +170,9 @@ private fun HiTabCountBox(count: Int, color: Color) {
 }
 
 /**
- * Hi Browser's bottom chrome: a dedicated address/search pill and a separate tab/menu pill.
- * The keyboard's Go/Search/Enter key opens what was typed.
+ * Hi Browser's bottom chrome. The address bar has a line of its own, so there is always room to
+ * read and type, with the buttons under it (beside it on a wide screen). While typing, the address
+ * bar is all that stays. The keyboard's Go/Search/Enter key opens what was typed.
  */
 @Composable
 internal fun HiBrowserToolbar(
@@ -179,8 +195,14 @@ internal fun HiBrowserToolbar(
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
     onDownloads: (() -> Unit)? = null,
-    /** Browser engines with add-ons put their extensions button in the address bar. */
+    /** Browser engines with add-ons put their extensions button beside the others. */
     extensionsButton: (@Composable () -> Unit)? = null,
+    /** Sliding a finger along the address bar: 1 for the next tab, -1 for the one before. */
+    onSwipeTab: ((Int) -> Unit)? = null,
+    /** Shown when the tabs button is held. */
+    tabActions: List<HiMenuAction> = emptyList(),
+    /** Goes up when [address] was replaced by a suggestion instead of the keyboard. */
+    addressFills: Int = 0,
 ) {
     val palette = LocalHiPalette.current
     val focusManager = LocalFocusManager.current
@@ -204,6 +226,9 @@ internal fun HiBrowserToolbar(
     LaunchedEffect(address, focused) {
         if (!focused) field = TextFieldValue(hiBrowserDisplayAddress(address))
     }
+    LaunchedEffect(addressFills) {
+        if (focused && addressFills > 0) field = TextFieldValue(address, TextRange(address.length))
+    }
 
     fun submit() {
         val text = field.text
@@ -211,22 +236,32 @@ internal fun HiBrowserToolbar(
         if (text.isNotBlank()) onSubmit(text)
     }
 
-    val barHeight = if (focused || onDownloads == null) 56.dp else 48.dp
-    Column(modifier.fillMaxWidth().background(palette.background)) {
+    var swipe by remember { mutableFloatStateOf(0f) }
+    val slide by animateFloatAsState(swipe, if (swipe == 0f) spring() else snap(), label = "address-bar-slide")
+    BoxWithConstraints(modifier.fillMaxWidth().background(palette.background)) {
+    val wide = maxWidth >= 600.dp
+    val buttons: @Composable (Modifier) -> Unit = { place ->
+        HiToolbarButtons(place, tabCount, tabActions, onHome, onDownloads, extensionsButton, onShowTabs, onMenu)
+    }
+    Column(Modifier.fillMaxWidth()) {
     if (focused && pageLink.isNotBlank() && field.text == pageLink) {
         HiBrowserPageLinkCard(pageLink, Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
     }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = if (wide || focused) 6.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(26.dp)
         Row(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .height(barHeight)
+                .hiTabSwipe(enabled = !focused && onSwipeTab != null, onMove = { swipe = it }) { direction ->
+                    swipe = 0f
+                    if (direction != 0) onSwipeTab?.invoke(direction)
+                }
+                .graphicsLayer { translationX = slide * 0.4f }
+                .height(52.dp)
                 .clip(shape)
                 .background(palette.surface)
                 .border(1.dp, if (focused) palette.primary else palette.surfaceBorder, shape)
@@ -234,20 +269,10 @@ internal fun HiBrowserToolbar(
                 .testTag("browser_address_capsule"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!focused) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onHome),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Home, contentDescription = "Browser home", tint = palette.primary, modifier = Modifier.size(22.dp))
-                }
-            } else {
-                Spacer(Modifier.width(8.dp))
-            }
             Box {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .clickable(
                             onClickLabel = "Change search engine",
@@ -267,7 +292,7 @@ internal fun HiBrowserToolbar(
                             Icon(Icons.Default.VisibilityOff, contentDescription = "Private tab", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                         }
                     } else {
-                        HiProviderIcon(selectedProvider, 30.dp)
+                        HiProviderIcon(selectedProvider, 28.dp)
                     }
                 }
                 DropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }, title = "Search engine") {
@@ -297,51 +322,49 @@ internal fun HiBrowserToolbar(
                     }
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(6.dp))
             if (!focused && isSecure && address.isNotBlank()) {
                 Icon(Icons.Default.Lock, contentDescription = "Secure", tint = palette.textTertiary, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(6.dp))
             }
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (field.text.isEmpty()) {
-                    Text(
-                        if (isPrivate) "Search privately or type URL" else "Search or type URL",
-                        color = palette.textTertiary,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = field,
-                    onValueChange = { value ->
-                        field = value
-                        if (focused) onAddressChange(value.text)
+            BasicTextField(
+                value = field,
+                onValueChange = { value ->
+                    field = value
+                    if (focused) onAddressChange(value.text)
+                },
+                singleLine = true,
+                textStyle = TextStyle(color = palette.textPrimary, fontSize = 16.sp),
+                cursorBrush = SolidColor(palette.primary),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(
+                    onGo = { submit() },
+                    onSearch = { submit() },
+                    onDone = { submit() },
+                    onSend = { submit() },
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("browser_address_input")
+                    .onFocusChanged {
+                        if (it.isFocused && !focused) {
+                            field = TextFieldValue(address, selection = TextRange(0, address.length))
+                            pageLink = address
+                        }
+                        focused = it.isFocused
+                        onFocusChange(it.isFocused)
                     },
-                    singleLine = true,
-                    textStyle = TextStyle(color = palette.textPrimary, fontSize = 15.sp),
-                    cursorBrush = SolidColor(palette.primary),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(
-                        onGo = { submit() },
-                        onSearch = { submit() },
-                        onDone = { submit() },
-                        onSend = { submit() },
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("browser_address_input")
-                        .onFocusChanged {
-                            if (it.isFocused && !focused) {
-                                field = TextFieldValue(address, selection = TextRange(0, address.length))
-                                pageLink = address
-                            }
-                            focused = it.isFocused
-                            onFocusChange(it.isFocused)
-                        },
-                )
-            }
-            if (!focused) extensionsButton?.invoke()
+                // The whole height of the bar opens the keyboard, not just the line of text.
+                decorationBox = { text ->
+                    Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.CenterStart) {
+                        if (field.text.isEmpty()) Text(
+                            if (isPrivate) "Search privately or type web address" else "Search or type web address",
+                            color = palette.textTertiary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        text()
+                    }
+                },
+            )
             when {
                 focused && field.text.isNotEmpty() -> IconButton(onClick = {
                     field = TextFieldValue("")
@@ -361,30 +384,108 @@ internal fun HiBrowserToolbar(
                 }
             }
         }
-        if (!focused && onDownloads != null) {
-            IconButton(onClick = onDownloads, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Download, contentDescription = "Downloads", tint = palette.primary)
-            }
+        if (wide && !focused) buttons(Modifier.width(280.dp))
+    }
+    if (!wide && !focused) buttons(Modifier.fillMaxWidth().padding(horizontal = 10.dp))
+    }
+    }
+}
+
+/** Home, downloads, extensions, tabs and the menu, evenly spaced. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HiToolbarButtons(
+    modifier: Modifier,
+    tabCount: Int,
+    tabActions: List<HiMenuAction>,
+    onHome: () -> Unit,
+    onDownloads: (() -> Unit)?,
+    extensionsButton: (@Composable () -> Unit)?,
+    onShowTabs: () -> Unit,
+    onMenu: () -> Unit,
+) {
+    val palette = LocalHiPalette.current
+    val haptics = LocalHapticFeedback.current
+    var tabMenu by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier.height(48.dp).testTag("browser_tabs_capsule"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onHome) {
+            Icon(Icons.Default.Home, contentDescription = "Browser home", tint = palette.textPrimary)
         }
-        Row(
-            modifier = Modifier
-                .height(barHeight)
-                .testTag("browser_tabs_capsule"),
-            verticalAlignment = Alignment.CenterVertically,
+        if (onDownloads != null) IconButton(onClick = onDownloads) {
+            Icon(Icons.Default.Download, contentDescription = "Downloads", tint = palette.textPrimary)
+        }
+        extensionsButton?.invoke()
+        Box(
+            modifier = Modifier.size(48.dp)
+                .semantics { contentDescription = "Open tabs, $tabCount ${if (tabCount == 1) "tab" else "tabs"}" }
+                .clip(CircleShape)
+                .combinedClickable(
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onLongClickLabel = if (tabActions.isEmpty()) null else "Tab actions",
+                    onLongClick = if (tabActions.isEmpty()) null else ({
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        tabMenu = true
+                    }),
+                    onClick = onShowTabs,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier.size(48.dp)
-                    .semantics { contentDescription = "Open tabs, $tabCount ${if (tabCount == 1) "tab" else "tabs"}" }
-                    .clip(CircleShape).clickable(onClick = onShowTabs),
-                contentAlignment = Alignment.Center,
-            ) {
-                HiTabCountBox(tabCount, palette.textPrimary)
-            }
-            IconButton(onClick = onMenu) {
-                Icon(Icons.Default.MoreVert, contentDescription = "Browser menu", tint = palette.textPrimary)
-            }
+            HiTabCountBox(tabCount, palette.textPrimary)
+        }
+        IconButton(onClick = onMenu) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Browser menu", tint = palette.textPrimary)
         }
     }
+    DropdownMenu(expanded = tabMenu, onDismissRequest = { tabMenu = false }, title = "Tabs") {
+        tabActions.forEach { action ->
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(action.label, fontSize = 16.sp)
+                        if (!action.enabled && action.disabledReason != null) Text(action.disabledReason, fontSize = 13.sp)
+                    }
+                },
+                leadingIcon = { Icon(action.icon, contentDescription = null) },
+                enabled = action.enabled,
+                onClick = { tabMenu = false; action.onClick() },
+            )
+        }
+    }
+}
+
+/** Follows a sideways slide without getting in the way of taps, or of the upward swipe for the app's tabs. */
+@Composable
+private fun Modifier.hiTabSwipe(enabled: Boolean, onMove: (Float) -> Unit, onEnd: (Int) -> Unit): Modifier {
+    val move by rememberUpdatedState(onMove)
+    val end by rememberUpdatedState(onEnd)
+    if (!enabled) return this
+    return pointerInput(Unit) {
+        val far = 56.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var sliding = false
+            var moved = 0f
+            var lifted = false
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                val offset = change.position - down.position
+                if (!sliding) {
+                    if (abs(offset.y) > viewConfiguration.touchSlop && abs(offset.y) >= abs(offset.x)) break
+                    sliding = abs(offset.x) > viewConfiguration.touchSlop * 1.5f
+                }
+                if (sliding) {
+                    change.consume()
+                    moved = offset.x
+                }
+                if (!change.pressed) { lifted = true; break }
+                if (sliding) move(moved)
+            }
+            if (sliding) end(if (!lifted || abs(moved) < far) 0 else if (moved < 0) 1 else -1)
+        }
     }
 }
 
