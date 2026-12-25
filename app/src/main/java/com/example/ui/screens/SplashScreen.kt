@@ -400,11 +400,11 @@ private fun WelcomeNoteView(
             contentAlignment = Alignment.Center) {
             val logoColor = com.example.ui.theme.LocalHiPalette.current.primary
             Canvas(Modifier.size(96.dp)) {
+                // The stem, the arch and the play symbol of the logo they turn into.
                 val targets = listOf(
-                    0.27f to 0.20f, 0.27f to 0.32f, 0.27f to 0.44f, 0.27f to 0.56f, 0.27f to 0.68f, 0.27f to 0.80f,
-                    0.38f to 0.26f, 0.49f to 0.32f, 0.60f to 0.38f, 0.71f to 0.45f, 0.78f to 0.50f,
-                    0.38f to 0.74f, 0.49f to 0.68f, 0.60f to 0.62f, 0.71f to 0.55f,
-                    0.14f to 0.28f, 0.10f to 0.42f, 0.16f to 0.56f, 0.09f to 0.69f, 0.21f to 0.82f,
+                    0.29f to 0.20f, 0.29f to 0.29f, 0.29f to 0.38f, 0.29f to 0.47f, 0.29f to 0.56f, 0.29f to 0.65f, 0.29f to 0.75f,
+                    0.34f to 0.53f, 0.41f to 0.49f, 0.48f to 0.48f, 0.56f to 0.51f, 0.61f to 0.57f, 0.63f to 0.64f, 0.63f to 0.75f,
+                    0.57f to 0.18f, 0.57f to 0.25f, 0.57f to 0.33f, 0.64f to 0.22f, 0.64f to 0.29f, 0.70f to 0.25f,
                 )
                 targets.forEachIndexed { i, (x, y) ->
                     val sx = ((i * 47 + 13) % 101) / 100f

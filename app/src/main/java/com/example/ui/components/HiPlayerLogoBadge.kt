@@ -20,13 +20,13 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 
 /**
- * The HiOne mark alone (a folder with a play symbol), with no background square. Draw it
+ * The HiOne mark alone ("hi", with a play symbol for the dot), with no background square. Draw it
  * with [HiOneLogoTint] so it takes the current theme's colour.
  */
 @Composable
 fun rememberHiPlayerLogoPainter(): Painter = painterResource(R.drawable.hi_one_logo_glyph)
 
-/** The theme's accent colour for the logo; the page behind it shows through the play cut-out. */
+/** The theme's accent colour for the logo. */
 @Composable
 fun HiOneLogoTint(): ColorFilter = ColorFilter.tint(com.example.ui.theme.LocalHiPalette.current.primary)
 
