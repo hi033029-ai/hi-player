@@ -1,12 +1,9 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -145,7 +142,6 @@ fun AppDropdownMenu(
 }
 
 /** A question or message in a bottom window, with its buttons kept in view under the text. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppAlertDialog(
     onDismissRequest: () -> Unit,
@@ -172,9 +168,9 @@ fun AppAlertDialog(
                 ) {
                     WindowText(textContentColor, MaterialTheme.typography.bodyMedium, text)
                 }
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                WrapRow(
+                    8.dp, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                    alignment = Alignment.End,
                 ) {
                     dismissButton?.invoke()
                     confirmButton()

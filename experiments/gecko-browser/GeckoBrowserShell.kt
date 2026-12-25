@@ -37,9 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.BrowserPageSkeleton
@@ -56,6 +58,7 @@ import com.example.ui.screens.HiBrowserToolbar
 import com.example.ui.screens.HiBrowserEntry
 import com.example.ui.screens.HiBrowserStore
 import com.example.ui.screens.HiMenuAction
+import com.example.ui.screens.hiLeaveAddressBar
 import com.example.ui.theme.LocalHiPalette
 import org.mozilla.geckoview.GeckoView
 import kotlinx.coroutines.Dispatchers
@@ -157,15 +160,19 @@ internal fun GeckoBrowserShell(
     }
 
     // Editing is the topmost local state, before page history or browser exit.
-    BackHandler(enabled = focused && find?.visible != true) {
-        focusManager.clearFocus(force = true)
+    val besideAddress = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    fun stopTyping() {
+        // The address bar isn't on screen while a video fills it.
+        if (snapshot.fullscreen) focusManager.clearFocus(force = true)
+        else hiLeaveAddressBar(inputMode, focusManager, besideAddress)
         focused = false
     }
+    BackHandler(enabled = focused && find?.visible != true) { stopTyping() }
 
     fun navigate(text: String) {
         val url = normalizeAddress(text) ?: return
-        focusManager.clearFocus(force = true)
-        focused = false
+        stopTyping()
         address = url
         secureRouting?.leaveTab(activeId)
         if (onNavigate != null) onNavigate(url) else coordinator.load(url)
@@ -295,7 +302,7 @@ internal fun GeckoBrowserShell(
         if (suggesting && !snapshot.fullscreen) BrowserSuggestionsPanel(
             suggestions = suggestions, typed = typed, provider = selectedProvider,
             onOpen = ::navigate, onSearch = ::search,
-            onTab = { focusManager.clearFocus(force = true); focused = false; coordinator.select(it) },
+            onTab = { stopTyping(); coordinator.select(it) },
             onFill = { address = it; addressFills++ },
             modifier = Modifier.fillMaxSize().padding(bottom = with(density) { barHeightPx.toDp() }),
         )
@@ -330,7 +337,7 @@ internal fun GeckoBrowserShell(
                 onMenu = { focusManager.clearFocus(force = true); onMenu() },
                 onDownloads = onDownloads,
                 extensionsButton = { GeckoExtensionsToolbarButton() },
-                onSwipeTab = ::swipeTab, tabActions = tabActions, addressFills = addressFills,
+                onSwipeTab = ::swipeTab, tabActions = tabActions, addressFills = addressFills, besideAddress = besideAddress,
             ) }
         }
     }

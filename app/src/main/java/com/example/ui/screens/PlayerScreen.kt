@@ -30,7 +30,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -134,7 +133,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 
 @OptIn(UnstableApi::class)
-@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(
     playerViewModel: PlayerViewModel,
@@ -1475,9 +1473,7 @@ fun PlayerScreen(
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
-                        ) {
+                        com.example.ui.theme.WrapRow(12.dp, alignment = Alignment.CenterHorizontally) {
                             Button(
                                 onClick = { currentVideo?.let { playerViewModel.playVideo(it) } },
                                 colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.HiPrimaryCyan, contentColor = Color.Black)

@@ -100,6 +100,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -203,9 +209,13 @@ internal fun HiBrowserToolbar(
     tabActions: List<HiMenuAction> = emptyList(),
     /** Goes up when [address] was replaced by a suggestion instead of the keyboard. */
     addressFills: Int = 0,
+    /** The search engine button, where a keyboard's or remote's focus goes when typing ends. */
+    besideAddress: FocusRequester = remember { FocusRequester() },
 ) {
     val palette = LocalHiPalette.current
     val focusManager = LocalFocusManager.current
+    val inputMode = LocalInputModeManager.current
+    fun stopTyping() = hiLeaveAddressBar(inputMode, focusManager, besideAddress)
     var focused by remember { mutableStateOf(false) }
     // The page's full address when editing started; shown in full for copying until edited.
     var pageLink by remember { mutableStateOf("") }
@@ -219,7 +229,7 @@ internal fun HiBrowserToolbar(
         } else if (imeSeen) {
             // Back closed the keyboard: leave typing mode so Home, tabs and the menu come back.
             imeSeen = false
-            focusManager.clearFocus()
+            stopTyping()
         }
     }
 
@@ -232,7 +242,7 @@ internal fun HiBrowserToolbar(
 
     fun submit() {
         val text = field.text
-        focusManager.clearFocus()
+        stopTyping()
         if (text.isNotBlank()) onSubmit(text)
     }
 
@@ -274,6 +284,7 @@ internal fun HiBrowserToolbar(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
+                        .focusRequester(besideAddress)
                         .clickable(
                             onClickLabel = "Change search engine",
                             role = androidx.compose.ui.semantics.Role.Button,
@@ -389,6 +400,14 @@ internal fun HiBrowserToolbar(
     if (!wide && !focused) buttons(Modifier.fillMaxWidth().padding(horizontal = 10.dp))
     }
     }
+}
+
+/**
+ * Ends typing in the address bar. Without touch, Android gives cleared focus to the first control
+ * it finds, which can be the address bar again; so there the focus moves to [beside] instead.
+ */
+internal fun hiLeaveAddressBar(inputMode: InputModeManager, focusManager: FocusManager, beside: FocusRequester) {
+    if (inputMode.inputMode == InputMode.Keyboard) beside.requestFocus() else focusManager.clearFocus(force = true)
 }
 
 /** Home, downloads, extensions, tabs and the menu, evenly spaced. */

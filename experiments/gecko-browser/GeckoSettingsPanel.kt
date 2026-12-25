@@ -53,6 +53,7 @@ import com.example.ui.theme.AppDialog as Dialog
 import com.example.ui.theme.AppDropdownMenu
 import com.example.ui.theme.HiErrorRed
 import com.example.ui.theme.LocalHiPalette
+import com.example.ui.theme.WrapRow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -264,7 +265,7 @@ private fun SitePopupRule(site: String) {
     var mode by remember(site) { mutableStateOf(rules.getString(site, "default") ?: "default") }
     Column(Modifier.fillMaxWidth().padding(start = ROW_TEXT_START, end = 20.dp, bottom = 8.dp)) {
         Text("Pop-ups on $site", color = palette.textSecondary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WrapRow(8.dp) {
             for ((option, label) in listOf("default" to "Follow switch", "allow" to "Allow", "block" to "Block")) {
                 FilterChip(selected = mode == option, onClick = {
                     mode = option

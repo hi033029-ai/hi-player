@@ -70,7 +70,7 @@ class GeckoAddressNavigationTest {
         compose.onNodeWithContentDescription("Open tabs, 1 tab").assertDoesNotExist()
         compose.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithContentDescription("Open tabs, 1 tab").performClick()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Back to page").performClick()
         compose.onNodeWithContentDescription("Browser home").assertIsDisplayed()
         compose.onNodeWithTag("browser_address_input").assertIsNotFocused()
         compose.runOnIdle { coordinator.close() }
