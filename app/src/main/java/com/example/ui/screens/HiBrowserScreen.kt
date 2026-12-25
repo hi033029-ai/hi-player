@@ -409,7 +409,7 @@ fun HiBrowserScreen(
     onExternalUrlConsumed: () -> Unit = {},
     /** Plays a video found on a web page (direct file, HLS or DASH) in HiOne. */
     onPlayBrowserVideo: ((url: String, mimeType: String?, title: String?) -> Unit)? = null,
-    /** Shows an extracted archive's folder in the file manager. */
+    /** Shows an extracted archive's folder in the phone's Files app. */
     onOpenFolder: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current

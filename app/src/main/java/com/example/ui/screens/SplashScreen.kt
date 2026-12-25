@@ -53,7 +53,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Recycling
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
@@ -337,7 +336,7 @@ private fun WelcomeNoteView(
                 WelcomeFeatureItem(Icons.Default.Headphones, "Music", "Background play, lyrics and equalizer"),
                 WelcomeFeatureItem(Icons.Default.Public, "Browser", "Tabs, downloads and online video"),
                 WelcomeFeatureItem(Icons.Default.Subtitles, "Subtitles", "Load a file or find open captions"),
-                WelcomeFeatureItem(Icons.Default.Recycling, "Recycle Bin", "Bring back removed videos and songs"),
+                WelcomeFeatureItem(Icons.Default.Folder, "Archives", "Unzip ZIP, RAR and 7z downloads"),
                 WelcomeFeatureItem(Icons.Default.TouchApp, "Gestures", "Double-tap to seek, swipe for brightness and volume"),
             )
             BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
@@ -611,7 +610,7 @@ private fun PermissionsSetupView(
                 PermissionCard(
                     icon = Icons.Default.Folder,
                     title = "Full storage access",
-                    description = "Find every video and song, play downloads, open ZIP, RAR and 7z archives, and use the Recycle Bin. " +
+                    description = "Find every video and song, play downloads and open ZIP, RAR and 7z archives. " +
                         "Android opens a settings page: turn on \u201cAllow access to manage all files\u201d, then go back.",
                     accentColor = accentColor
                 )

@@ -151,7 +151,7 @@ fun HomeScreen(
     onVideoSelected: (VideoItem) -> Unit,
     onPlayFromStart: (VideoItem) -> Unit,
     onOpenSettings: () -> Unit,
-    onMoveVideosToRecycleBin: (Collection<VideoItem>) -> Unit = {},
+    onDeleteVideos: (Collection<VideoItem>) -> Unit = {},
     modifier: Modifier = Modifier,
     includeHeader: Boolean = true,
     onSearchRequested: (() -> Unit)? = null,
@@ -223,7 +223,7 @@ fun HomeScreen(
         ) { page ->
             VideoLibraryPage(
                 libraryViewModel, onVideoSelected, onPlayFromStart, onOpenSettings,
-                onMoveVideosToRecycleBin, Modifier.fillMaxSize(), includeHeader, onSearchRequested,
+                onDeleteVideos, Modifier.fillMaxSize(), includeHeader, onSearchRequested,
                 pageMode = modes[page], isActive = pager.settledPage == page, mediaAccess = mediaAccess,
                 onSelectionChanged = { if (pager.settledPage == page) selectionActive = it },
                 onSelectionToolbarChanged = { if (pager.settledPage == page) selectionToolbar = it },

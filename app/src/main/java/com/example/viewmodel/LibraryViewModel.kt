@@ -172,8 +172,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val _allVideos = MutableStateFlow<List<VideoItem>>(emptyList())
-    val allVideos = combine(_allVideos, com.example.data.RecycleBinVisibility.hiddenPaths) { videos, hidden ->
-        videos.filterNot { com.example.data.RecycleBinVisibility.isHidden(it.path, hidden) }
+    val allVideos = combine(_allVideos, com.example.data.PendingRemovals.hiddenPaths) { videos, hidden ->
+        videos.filterNot { com.example.data.PendingRemovals.isHidden(it.path, hidden) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val _hiddenContinueUris = MutableStateFlow(readHiddenContinueUris())
 
@@ -774,6 +774,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun removeVideoRecords(videos: Collection<VideoItem>) {
         if (videos.isEmpty()) return
+        // Drop them from the list at once; the rescan below confirms it.
+        val gone = videos.mapTo(HashSet()) { it.uri }
+        _allVideos.value = _allVideos.value.filterNot { it.uri in gone }
         viewModelScope.launch(Dispatchers.IO) {
             videos.forEach { video ->
                 videoDao.deleteRecord(video.uri.toString())

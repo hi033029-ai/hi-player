@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-suites=com.example.ui.theme.AppTextScaleTest,com.example.player.PlaybackDeviceSmokeTest,com.example.player.PlaybackGestureDeviceTest,com.example.player.ColorPresetGpuTest,com.example.filemanager.RecycleBinDeviceTest
+suites=com.example.ui.theme.AppTextScaleTest,com.example.player.PlaybackDeviceSmokeTest,com.example.player.PlaybackGestureDeviceTest,com.example.player.ColorPresetGpuTest,com.example.filemanager.MediaDeleteDeviceTest
 api=${1:?Android API level required}
 case "$api" in 24|30|36) ;; *) echo "Unsupported test image: $api" >&2; exit 2 ;; esac
 

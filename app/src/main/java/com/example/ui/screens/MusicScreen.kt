@@ -79,6 +79,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
@@ -138,8 +139,8 @@ fun MusicScreen(
     includeHeader: Boolean = true,
     onSearchRequested: (() -> Unit)? = null,
     libraryViewModel: LibraryViewModel? = null,
-    onMoveAudioToRecycleBin: (AudioItem) -> Unit = {},
-    onMoveAudioBatchToRecycleBin: (Collection<AudioItem>) -> Unit = {},
+    onDeleteAudio: (AudioItem) -> Unit = {},
+    onDeleteAudioBatch: (Collection<AudioItem>) -> Unit = {},
 ) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
@@ -577,25 +578,31 @@ fun MusicScreen(
     }
     pendingDeleteTracks?.let { tracks ->
         AlertDialog(onDismissRequest = { pendingDeleteTracks = null },
-            title = { Text("Move audio to Recycle Bin?") },
-            text = { Text("Move ${tracks.size} selected audio file${if (tracks.size == 1) "" else "s"} to Recycle Bin? You can restore them later in Settings. Folders and other files remain. Folder groups may include locations with the same name. Files that cannot be accessed will be kept.") },
+            title = { Text("Delete permanently?") },
+            text = {
+                Text(
+                    if (tracks.size == 1) "${tracks.first().title} will be deleted from your phone. This can't be undone."
+                    else "${tracks.size} audio files will be deleted from your phone. This can't be undone. Folders and other files remain. " +
+                        "Folder groups may include locations with the same name."
+                )
+            },
             confirmButton = { TextButton(onClick = {
-                onMoveAudioBatchToRecycleBin(tracks)
+                onDeleteAudioBatch(tracks)
                 pendingDeleteTracks = null
                 exitAudioSelection()
-            }) { Text("Move to Recycle Bin") } },
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { pendingDeleteTracks = null }) { Text("Cancel") } })
     }
 
     pendingDeleteTrack?.let { track ->
         AlertDialog(
             onDismissRequest = { pendingDeleteTrack = null },
-            title = { Text("Move audio to Recycle Bin?") },
-            text = { Text("This removes the track from your library. You can restore it later from Recycle Bin in Settings.") },
+            title = { Text("Delete permanently?") },
+            text = { Text("${track.title} will be deleted from your phone. This can't be undone.") },
             confirmButton = { TextButton(onClick = {
-                onMoveAudioToRecycleBin(track)
+                onDeleteAudio(track)
                 pendingDeleteTrack = null
-            }) { Text("Move to Recycle Bin") } },
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { pendingDeleteTrack = null }) { Text("Cancel") } },
         )
     }
@@ -642,7 +649,7 @@ fun AudioTrackCard(
                         Icon(Icons.Default.MoreVert, "Audio options", tint = palette.textSecondary)
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Move to Recycle Bin") }, onClick = {
+                        DropdownMenuItem(text = { Text("Delete") }, onClick = {
                             menuExpanded = false
                             onDelete()
                         })

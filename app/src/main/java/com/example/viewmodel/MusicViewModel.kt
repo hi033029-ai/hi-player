@@ -66,10 +66,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _audioList = MutableStateFlow<List<AudioItem>>(emptyList())
     val audioList = kotlinx.coroutines.flow.combine(
-        _audioList, com.example.data.RecycleBinVisibility.hiddenPaths
+        _audioList, com.example.data.PendingRemovals.hiddenPaths
     ) { tracks, hidden ->
-        tracks.filterNot { com.example.data.RecycleBinVisibility.isHidden(it.path, hidden) }
+        tracks.filterNot { com.example.data.PendingRemovals.isHidden(it.path, hidden) }
     }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+
+    /** Drops deleted tracks from the list at once; the rescan that follows confirms it. */
+    fun removeTracks(tracks: Collection<AudioItem>) {
+        val gone = tracks.mapTo(HashSet()) { trackKey(it) }
+        _audioList.value = _audioList.value.filterNot { trackKey(it) in gone }
+    }
 
     private val _currentTrack = MutableStateFlow<AudioItem?>(null)
     val currentTrack = _currentTrack.asStateFlow()

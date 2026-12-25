@@ -54,6 +54,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -120,7 +121,7 @@ internal fun VideoLibraryPage(
     onOpenVideo: (VideoItem) -> Unit,
     onOpenFromStart: (VideoItem) -> Unit,
     onOpenSettings: () -> Unit,
-    onMoveVideosToRecycleBin: (Collection<VideoItem>) -> Unit = {},
+    onDeleteVideos: (Collection<VideoItem>) -> Unit = {},
     modifier: Modifier = Modifier,
     includeHeader: Boolean = true,
     onSearchRequested: (() -> Unit)? = null,
@@ -935,14 +936,19 @@ internal fun VideoLibraryPage(
         AlertDialog(
             modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { pendingDeleteVideos = null },
-            title = { Text("Move to Recycle Bin?") },
-            text = { Text("This moves ${videosToDelete.size} video file${if (videosToDelete.size == 1) "" else "s"} to Recycle Bin. Folders and other files remain. You can restore the videos later from Recycle Bin in Settings.") },
+            title = { Text("Delete permanently?") },
+            text = {
+                Text(
+                    if (videosToDelete.size == 1) "${videosToDelete.first().title} will be deleted from your phone. This can't be undone."
+                    else "${videosToDelete.size} videos will be deleted from your phone. This can't be undone. Folders and other files remain."
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    onMoveVideosToRecycleBin(videosToDelete)
+                    onDeleteVideos(videosToDelete)
                     exitVideoSelectionMode()
                     pendingDeleteVideos = null
-                }) { Text("Move to Recycle Bin") }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { pendingDeleteVideos = null }) { Text("Cancel") } }
         )

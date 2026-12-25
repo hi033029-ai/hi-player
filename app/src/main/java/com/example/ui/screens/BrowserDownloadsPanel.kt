@@ -46,7 +46,7 @@ internal fun BrowserDownloadsPanel(
     onResumeGecko: ((Long) -> Unit)? = null,
     /** Plays a file extracted from a downloaded archive (a content or file Uri). */
     onPlayFile: ((String) -> Unit)? = null,
-    /** Opens a folder (full path) in HiOne's file manager. */
+    /** Opens a folder (full path) in the phone's Files app. */
     onOpenFolder: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current

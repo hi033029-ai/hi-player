@@ -102,7 +102,7 @@ import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.HiPlayerTheme
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.getCustomPalette
-import com.example.viewmodel.RecycleBinViewModel
+import com.example.viewmodel.MediaDeleteViewModel
 import com.example.viewmodel.DiscoverViewModel
 import com.example.viewmodel.LibraryViewModel
 import com.example.viewmodel.MusicViewModel
@@ -136,7 +136,7 @@ class MainActivity : FragmentActivity() {
     private val libraryViewModel: LibraryViewModel by viewModels()
     private val playerViewModel: PlayerViewModel by viewModels()
     private val musicViewModel: MusicViewModel by viewModels()
-    private val recycleBinViewModel: RecycleBinViewModel by viewModels()
+    private val mediaDeleteViewModel: MediaDeleteViewModel by viewModels()
 
     private val _isInPipMode = mutableStateOf(false)
     // Android VIEW/SEND intents can arrive before Compose is created or while
@@ -176,26 +176,26 @@ class MainActivity : FragmentActivity() {
             ) {
                 val palette = LocalHiPalette.current
                 val libraryRefreshing by libraryViewModel.isLoading.collectAsStateWithLifecycle()
-                val fileMoveProgress by recycleBinViewModel.deleteProgress.collectAsStateWithLifecycle()
-                val trashConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-                    recycleBinViewModel.finishMediaTrashRequest(result.resultCode == android.app.Activity.RESULT_OK)
+                val deleteProgress by mediaDeleteViewModel.progress.collectAsStateWithLifecycle()
+                val deleteConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    mediaDeleteViewModel.finishConsent(result.resultCode == android.app.Activity.RESULT_OK)
                 }
-                LaunchedEffect(recycleBinViewModel) {
-                    recycleBinViewModel.mediaTrashRequests.collect { request ->
+                LaunchedEffect(mediaDeleteViewModel) {
+                    mediaDeleteViewModel.consentRequests.collect { request ->
                         try {
-                            trashConsent.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
+                            deleteConsent.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
                         } catch (_: android.content.ActivityNotFoundException) {
-                            recycleBinViewModel.finishMediaTrashRequest(false)
+                            mediaDeleteViewModel.finishConsent(false)
                         } catch (_: android.content.IntentSender.SendIntentException) {
-                            recycleBinViewModel.finishMediaTrashRequest(false)
+                            mediaDeleteViewModel.finishConsent(false)
                         }
                     }
                 }
-                val fileActionMessage by recycleBinViewModel.deleteResultMessage.collectAsStateWithLifecycle()
-                LaunchedEffect(fileActionMessage) {
-                    fileActionMessage?.let {
+                val deleteMessage by mediaDeleteViewModel.message.collectAsStateWithLifecycle()
+                LaunchedEffect(deleteMessage) {
+                    deleteMessage?.let {
                         android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show()
-                        recycleBinViewModel.dismissDeleteResult()
+                        mediaDeleteViewModel.dismissMessage()
                         libraryViewModel.refreshVideos(silent = true)
                         musicViewModel.loadAudioTracks()
                     }
@@ -483,16 +483,16 @@ class MainActivity : FragmentActivity() {
                                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                                             )
                                         ) {
-                                            fileMoveProgress?.let { progress ->
+                                            deleteProgress?.let { progress ->
                                                 androidx.compose.foundation.layout.Row(
                                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                                 ) {
                                                     androidx.compose.material3.Text(
-                                                        "Moving to Recycle Bin · ${progress.completed} of ${progress.total}",
+                                                        "Deleting · ${progress.done} of ${progress.total}",
                                                         modifier = Modifier.weight(1f), color = palette.textSecondary,
                                                     )
-                                                    androidx.compose.material3.TextButton(onClick = { recycleBinViewModel.cancelDelete() }) {
+                                                    androidx.compose.material3.TextButton(onClick = { mediaDeleteViewModel.cancel() }) {
                                                         androidx.compose.material3.Text("Cancel")
                                                     }
                                                 }
@@ -558,11 +558,8 @@ class MainActivity : FragmentActivity() {
                                                     onOpenSettings = {
                                                         navigateTab(NavTab.SETTINGS)
                                                     },
-                                                    onMoveVideosToRecycleBin = { selectedVideos ->
-                                                        recycleBinViewModel.moveVideosToRecycleBin(selectedVideos) { movedKeys ->
-                                                            val moved = selectedVideos.filter { it.path.ifBlank { it.uri.toString() } in movedKeys }
-                                                            libraryViewModel.removeVideoRecords(moved)
-                                                        }
+                                                    onDeleteVideos = { selectedVideos ->
+                                                        mediaDeleteViewModel.deleteVideos(selectedVideos) { libraryViewModel.removeVideoRecords(it) }
                                                     },
                                                     includeHeader = false
                                                 )
@@ -582,8 +579,12 @@ class MainActivity : FragmentActivity() {
                                                     },
                                                     includeHeader = false,
                                                     libraryViewModel = libraryViewModel,
-                                                    onMoveAudioToRecycleBin = { recycleBinViewModel.moveAudioToRecycleBin(it) },
-                                                    onMoveAudioBatchToRecycleBin = { recycleBinViewModel.moveAudioToRecycleBin(it) }
+                                                    onDeleteAudio = { track ->
+                                                        mediaDeleteViewModel.deleteAudio(listOf(track)) { musicViewModel.removeTracks(it) }
+                                                    },
+                                                    onDeleteAudioBatch = { tracks ->
+                                                        mediaDeleteViewModel.deleteAudio(tracks) { musicViewModel.removeTracks(it) }
+                                                    }
                                                 )
                                             }
                                             NavTab.BROWSER -> {
@@ -687,8 +688,7 @@ class MainActivity : FragmentActivity() {
                                                         playerViewModel.playVideo(video)
                                                         currentScreen = AppScreen.Player
                                                     },
-                                                    includeHeader = false,
-                                                    recycleBinViewModel = recycleBinViewModel,
+                                                    includeHeader = false
                                                 )
                                             }
                                         }
