@@ -967,7 +967,6 @@ internal fun VideoLibraryPage(
     pendingPrivateVideo?.let { videoToHide ->
         val canUsePrivate = com.example.billing.PremiumStore.privateFolderUnlocked()
         AlertDialog(
-            modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { pendingPrivateVideo = null },
             title = { Text(if (canUsePrivate) "Move to private folder?" else "Private folder is Premium") },
             text = {

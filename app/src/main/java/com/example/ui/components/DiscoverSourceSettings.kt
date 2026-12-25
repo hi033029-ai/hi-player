@@ -307,7 +307,6 @@ private fun SourceTextField(
 ) {
     val palette = LocalHiPalette.current
     OutlinedTextField(
-        modifier = Modifier.fillMaxWidth(),
         enabled = enabled,
         value = value,
         onValueChange = onValueChange,
