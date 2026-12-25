@@ -15,6 +15,8 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import com.example.ui.theme.AppModalBottomSheet as ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +33,8 @@ import kotlin.math.roundToInt
 
 /** Presets offered in the video equalizer sheet and its touch-and-hold quick list. */
 val EqualizerPresetNames = listOf("Custom", "Flat", "Bass Boost", "Jazz", "Rock", "Classical", "Vocal",
-    "Dance", "Electronic", "Acoustic", "Podcast", "Movie")
+    "Dance", "Electronic", "Acoustic", "Podcast", "Movie",
+    "Pop", "Hip-Hop", "R&B", "Treble Boost", "Loud", "Night", "Dialogue", "Headphones", "Small Speakers")
 
 /** In-player controls for the existing video equalizer. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,6 +45,13 @@ fun EqualizerBottomSheet(
     onSelectPreset: (String) -> Unit,
     onCustomBandChange: (Int, Float) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
+    bassStrength: Int = 0,
+    surroundStrength: Int = 0,
+    /** False while LibVLC plays the video: Android's 3D effect can't reach its audio. */
+    surroundAvailable: Boolean = true,
+    onBassChange: (Int) -> Unit = {},
+    onSurroundChange: (Int) -> Unit = {},
+    onReset: (() -> Unit)? = null,
 ) {
     val presets = EqualizerPresetNames
     // The engine maps these five logical bands onto the device's actual bands.
@@ -62,6 +72,9 @@ fun EqualizerBottomSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Equalizer", color = palette.textPrimary, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                if (onReset != null) {
+                    TextButton(onClick = onReset) { Text("Reset", color = palette.textSecondary) }
+                }
                 TextButton(onClick = onDismiss) { Text("Done", color = accent) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -92,7 +105,39 @@ fun EqualizerBottomSheet(
             } else {
                 Text("Choose Custom to adjust each band.", color = palette.textSecondary, fontSize = 12.sp)
             }
+            val sliderColors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent,
+                inactiveTrackColor = palette.surfaceBorder)
+            EffectSliderRow("Bass boost", bassStrength, enabled = true, palette.textPrimary, palette.textSecondary,
+                sliderColors, onBassChange)
+            EffectSliderRow("3D surround", surroundStrength, enabled = surroundAvailable, palette.textPrimary,
+                palette.textSecondary, sliderColors, onSurroundChange)
+            if (!surroundAvailable) {
+                Text("3D surround doesn't work on this video's format. The equalizer and bass still do.",
+                    color = palette.textSecondary, fontSize = 12.sp)
+            }
         }
     }
+    }
+}
+
+@Composable
+private fun EffectSliderRow(
+    label: String,
+    strength: Int,
+    enabled: Boolean,
+    textColor: androidx.compose.ui.graphics.Color,
+    secondaryColor: androidx.compose.ui.graphics.Color,
+    colors: androidx.compose.material3.SliderColors,
+    onChange: (Int) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = if (enabled) textColor else secondaryColor, fontSize = 14.sp,
+                modifier = Modifier.weight(1f))
+            Text(if (strength == 0) "Off" else "${(strength / 10f).roundToInt()}%",
+                color = secondaryColor, fontSize = 12.sp)
+        }
+        Slider(value = strength.toFloat(), onValueChange = { onChange(it.roundToInt()) },
+            valueRange = 0f..1000f, enabled = enabled, colors = colors)
     }
 }

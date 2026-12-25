@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -377,16 +378,19 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     val folders = allVideos.map { videos ->
         val groups = videos.groupBy { it.folderKey }
-        val nameCounts = groups.values.groupingBy { it.first().folderName }.eachCount()
+        fun displayName(key: String, group: List<VideoItem>) =
+            if (key == com.example.model.DOWNLOAD_FOLDER_KEY) "Download" else group.first().folderName
+        val nameCounts = groups.entries.groupingBy { (key, group) -> displayName(key, group) }.eachCount()
         groups.map { (key, group) ->
             val first = group.first()
+            val name = displayName(key, group)
             VideoFolder(
-                name = first.folderName,
+                name = name,
                 videoCount = group.size,
                 sampleVideo = first,
                 hasNewVideo = group.any { it.isNewVideo },
                 key = key,
-                location = if (nameCounts[first.folderName] == 1) null
+                location = if (nameCounts[name] == 1) null
                     else if (key.startsWith("dir:")) key.removePrefix("dir:") else "Imported media",
             )
         }.sortedWith(compareBy({ it.name.lowercase() }, { it.key }))
@@ -410,6 +414,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }.distinctUntilChanged().collect { refreshVideos(silent = true); delay(1_500L) }
         }
         startDownloadsObserver()
+        // Make every video's thumbnail ahead of time, so the library shows them at once.
+        viewModelScope.launch(Dispatchers.IO) {
+            // Only finished videos count: a download's size changes every few seconds and
+            // would restart the work each time.
+            _allVideos.map { list -> list.filter { !it.isPartialDownload } }
+                .distinctUntilChanged { old, new -> old.map(com.example.util.VideoThumbnailCache::keyFor) == new.map(com.example.util.VideoThumbnailCache::keyFor) }
+                .collectLatest { videos ->
+                if (videos.isEmpty()) return@collectLatest
+                delay(2_000L)
+                com.example.util.VideoThumbnailCache.prefetch(application, videos)
+            }
+        }
         periodicRefreshJob = viewModelScope.launch {
             var idleTicks = 0
             while (isActive) {
@@ -663,6 +679,28 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * The videos of the folder [video] is in, for Next/Previous, when the library has that file.
+     * A video another app opened is matched by its link, or by its name and size; it keeps its
+     * own link in the list. Without a match, only [video] itself.
+     */
+    fun folderQueueFor(video: VideoItem): List<VideoItem> {
+        val library = allVideos.value.filter { it.path.startsWith("/") }
+        val match = library.firstOrNull { it.uri == video.uri }
+            ?: library.firstOrNull { it.path == video.path }
+            ?: video.title.takeIf { it.isNotBlank() && video.sizeBytes > 0 }?.let { name ->
+                library.filter { it.sizeBytes == video.sizeBytes && it.path.substringAfterLast('/') == name }
+                    .singleOrNull()
+            }
+            ?: return listOf(video)
+        val folder = match.path.substringBeforeLast('/')
+        return library.filter { it.path.substringBeforeLast('/') == folder && !it.isPartialDownload }
+            .distinctBy { it.path }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.path.substringAfterLast('/') })
+            .map { if (it.path == match.path) video else it }
+            .ifEmpty { listOf(video) }
+    }
+
     fun createPlaylist(name: String) {
         viewModelScope.launch {
             if (name.isNotBlank()) {
@@ -704,6 +742,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             preferencesRepo.setThemeMode(mode)
         }
+    }
+
+    fun setColourfulUi(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepo.setColourfulUi(enabled) }
     }
 
     fun setCustomThemeColors(

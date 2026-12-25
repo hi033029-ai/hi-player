@@ -36,10 +36,8 @@ fun VideoThumbnail(
 ) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
-    val cacheKey = remember(video.id, video.uri, video.path, video.sizeBytes) {
-        val p = video.path
-        val revision = if (video.isPartialDownload) video.sizeBytes / (64L * 1024 * 1024) else video.sizeBytes
-        (if (!p.isNullOrEmpty()) p else video.uri.toString().ifEmpty { video.id.toString() }) + ":$revision"
+    val cacheKey = remember(video.id, video.uri, video.path, video.sizeBytes, video.isPartialDownload) {
+        VideoThumbnailCache.keyFor(video)
     }
 
     var extractedBitmap by remember(cacheKey) {

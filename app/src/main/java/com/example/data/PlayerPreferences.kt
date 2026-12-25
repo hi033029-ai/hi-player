@@ -25,13 +25,18 @@ enum class AppThemeMode(val id: String, val displayName: String, val description
     SYSTEM("SYSTEM", "System", "Follow device light or dark appearance"),
     HI_PLAYER_BLUE("HI_PLAYER_BLUE", "Ice Blue", "Background: Ice Blue Gradient | Accent: Deep Blue & Cyan | Text: Dark Slate"),
     BLACK_GOLD("BLACK_GOLD", "Black & Gold Elegance", "Black and navy with amber gold"),
-    SOFT_LAVENDER("SOFT_LAVENDER", "Soft Lavender", "Ink violet with lavender and dusty rose"),
     DEEP_SEA("DEEP_SEA", "Deep Sea", "Deep navy with slate blue"),
     WARM_NEUTRAL("WARM_NEUTRAL", "Warm Neutral Tones", "Cream, blush and warm taupe"),
     BOLD_BERRY("BOLD_BERRY", "Bold Berry", "Burgundy with rose and peach"),
     SAGE_LINEN("SAGE_LINEN", "Sage Linen", "Soft linen with botanical ink"),
     PORCELAIN_BLUE("PORCELAIN_BLUE", "Blue Porcelain", "Pale blue and indigo ink"),
-    ROSE_PAPER("ROSE_PAPER", "Rose Paper", "Warm blush with plum ink"),
+    EMERALD_NIGHT("EMERALD_NIGHT", "Emerald Night", "Deep green with bright mint"),
+    OCEAN_TEAL("OCEAN_TEAL", "Ocean Teal", "Dark sea teal with aqua"),
+    SUNSET_EMBER("SUNSET_EMBER", "Sunset Ember", "Warm charcoal with orange and gold"),
+    CRIMSON_NOIR("CRIMSON_NOIR", "Crimson Noir", "Black with bold red"),
+    MOCHA("MOCHA", "Mocha", "Dark coffee with caramel"),
+    MINT_FRESH("MINT_FRESH", "Mint Fresh", "Light mint with emerald ink"),
+    SKY_CORAL("SKY_CORAL", "Sky Coral", "White and sky blue with coral"),
     CUSTOM("CUSTOM", "Custom", "Your colors and opacity");
 
     companion object {
@@ -44,6 +49,8 @@ enum class AppThemeMode(val id: String, val displayName: String, val description
                 "SKY_BLUE_WHITE", "BLACK_WHITE_MONO", "FOREST_GREEN_WHITE", "PINK_WHITE",
                 "CLASSIC_RED_BLACK", "DEEP_PURPLE_GRADIENT", "GOLD_BLACK", "CRIMSON_NIGHT" -> SYSTEM
                 "HI_PLAYER_BLUE", "LOGO_THEME" -> SYSTEM
+                // Violet themes were removed; anyone using one goes back to System.
+                "SOFT_LAVENDER", "ROSE_PAPER" -> SYSTEM
                 else -> entries.find { it.id == id } ?: SYSTEM
             }
         }
@@ -87,6 +94,8 @@ enum class HwAccelerationMode(val id: String, val displayName: String, val descr
  */
 data class AppPlayerSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    /** Theme style: false is Simple (unchanged look), true is Colourful. */
+    val colourfulUi: Boolean = false,
     val isFirstLaunch: Boolean = true,
     val hwAccelerationMode: HwAccelerationMode = HwAccelerationMode.HW,
     val hardwareDecoding: Boolean = true,
@@ -141,6 +150,7 @@ data class NamedSettingsProfile(val id: String, val name: String, val kind: Stri
 class PlayerPreferencesRepository(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val COLOURFUL_UI = booleanPreferencesKey("colourful_ui")
         val IS_FIRST_LAUNCH = booleanPreferencesKey("is_first_launch")
         val HW_ACCEL_MODE = stringPreferencesKey("hw_accel_mode")
         val HW_DECODING = booleanPreferencesKey("hw_decoding")
@@ -212,6 +222,7 @@ class PlayerPreferencesRepository(private val context: Context) {
             picturePreset = if (presetName == ColorPresets.CUSTOM.name) customPicture
                 else ColorPresets.ALL.firstOrNull { it.name == presetName } ?: ColorPresets.NATURAL_HDR,
             themeMode = AppThemeMode.fromId(themeStr),
+            colourfulUi = prefs[Keys.COLOURFUL_UI] ?: false,
             isFirstLaunch = isFirst,
             hwAccelerationMode = hwMode,
             hardwareDecoding = hwMode != HwAccelerationMode.SW,
@@ -259,6 +270,10 @@ class PlayerPreferencesRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.id }
+    }
+
+    suspend fun setColourfulUi(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.COLOURFUL_UI] = enabled }
     }
 
     // Only this explicit allowlist enters profiles. Account, server, subtitle-service

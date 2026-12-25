@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -29,7 +31,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -119,7 +125,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     includeHeader: Boolean = true,
-    onPlayDriveMedia: (com.example.model.VideoItem) -> Unit = {}
+    onPlayDriveMedia: (com.example.model.VideoItem) -> Unit = {},
+    onPlayPrivateAudio: ((com.example.model.AudioItem) -> Unit)? = null
 ) {
     val settings by libraryViewModel.playerSettings.collectAsState()
     val palette = LocalHiPalette.current
@@ -128,7 +135,14 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showCustomTheme by rememberSaveable { mutableStateOf(settings.themeMode == AppThemeMode.CUSTOM) }
     var pendingPlaybackPermission by remember { mutableStateOf<String?>(null) }
-    var showAccountSources by rememberSaveable { mutableStateOf(true) }
+    val isPremium by com.example.billing.PremiumStore.isPremium.collectAsState()
+    val premiumRequested by com.example.billing.PremiumStore.premiumRequested.collectAsState()
+    var showColourfulPlans by remember { mutableStateOf(false) }
+    val settingsScroll = rememberScrollState()
+    var premiumWindowRequest by remember { mutableStateOf(0) }
+    var showPrivateSection by rememberSaveable { mutableStateOf(false) }
+    var showDriveBackup by rememberSaveable { mutableStateOf(false) }
+    var showPrivateFolder by rememberSaveable { mutableStateOf(false) }
     var showConnections by rememberSaveable { mutableStateOf(false) }
     var showThemes by rememberSaveable { mutableStateOf(false) }
     var showTextSize by rememberSaveable { mutableStateOf(false) }
@@ -137,9 +151,26 @@ fun SettingsScreen(
 
     BackHandler(onBack = onBack)
 
+    // Someone tapped a Premium feature without Premium: scroll up and open the Google card's Premium window.
+    androidx.compose.runtime.LaunchedEffect(premiumRequested) {
+        if (premiumRequested) {
+            premiumWindowRequest++
+            settingsScroll.animateScrollTo(0)
+            com.example.billing.PremiumStore.premiumShown()
+        }
+    }
+
+    if (showPrivateFolder) {
+        PrivateFolderDialog(
+            onDismiss = { showPrivateFolder = false },
+            onPlay = { video -> showPrivateFolder = false; onPlayDriveMedia(video) },
+            onPlayAudio = onPlayPrivateAudio?.let { play -> { track: com.example.model.AudioItem -> showPrivateFolder = false; play(track) } }
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = palette.background,
+        containerColor = com.example.ui.theme.hiScreenContainerColor(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -157,18 +188,43 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(settingsScroll)
                 .padding(horizontal = 0.dp, vertical = 0.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
+            // Always open at the top, so tapping it never folds it away like the sections below.
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                com.example.ui.components.GoogleAccountCard(onPlayDriveMedia = onPlayDriveMedia, includeDriveConnection = false,
+                    premiumWindowRequest = premiumWindowRequest)
+            }
             SettingsCollapsibleSection(
-                title = "Google account",
-                icon = Icons.Default.AccountCircle,
-                subtitle = "Your HiOne profile and sign-in",
-                expanded = showAccountSources,
-                onToggle = { showAccountSources = !showAccountSources }
+                title = "Private folder",
+                icon = Icons.Default.Lock,
+                subtitle = if (com.example.billing.PremiumStore.PRIVATE_FOLDER_OPEN_FOR_TESTING)
+                    "Hide videos behind your PIN or fingerprint (open to everyone for now)"
+                else "Hide videos behind your PIN or fingerprint (Premium)",
+                expanded = showPrivateSection,
+                onToggle = { showPrivateSection = !showPrivateSection }
             ) {
-                com.example.ui.components.GoogleAccountCard(onPlayDriveMedia = onPlayDriveMedia, includeDriveConnection = false)
+                Text(
+                    "Videos you move here leave your gallery and video list, and open only after you unlock with your PIN or fingerprint.",
+                    color = palette.textSecondary,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { showPrivateFolder = true }) { Text("Open private folder") }
+            }
+            // Shown once Premium is bought. Before that, Drive backup is listed in the Premium section.
+            if (isPremium) {
+                SettingsCollapsibleSection(
+                    title = "Backup to Google Drive",
+                    icon = Icons.Default.CloudUpload,
+                    subtitle = "Watch progress, favorites and playlists",
+                    expanded = showDriveBackup,
+                    onToggle = { showDriveBackup = !showDriveBackup }
+                ) {
+                    com.example.ui.components.DriveBackupPanel()
+                }
             }
             SettingsCollapsibleSection(
                 title = "Connections",
@@ -207,6 +263,43 @@ fun SettingsScreen(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                 )
 
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Theme style: Simple keeps every theme as it is; Colourful tints it and adds its own wallpaper.
+                Row(
+                    Modifier.padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.FilterChip(
+                        selected = !settings.colourfulUi,
+                        onClick = { libraryViewModel.setColourfulUi(false) },
+                        label = { Text("Simple") },
+                    )
+                    // Colourful is a Premium feature; test builds unlock it.
+                    val colourfulUnlocked = isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()
+                    androidx.compose.material3.FilterChip(
+                        selected = settings.colourfulUi && colourfulUnlocked,
+                        onClick = {
+                            if (colourfulUnlocked) libraryViewModel.setColourfulUi(true) else showColourfulPlans = true
+                        },
+                        label = { Text("Colourful") },
+                        leadingIcon = if (colourfulUnlocked) null else ({
+                            Icon(Icons.Default.Lock, contentDescription = "Premium", modifier = Modifier.size(16.dp))
+                        }),
+                    )
+                }
+                if (showColourfulPlans) PremiumPlansScreen(onDismiss = { showColourfulPlans = false })
+                Text(
+                    text = if (settings.colourfulUi && (isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()))
+                        "Each theme gets brighter colours and its own background wallpaper."
+                        else if (!(isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()))
+                        "Simple keeps the theme's plain look. Colourful comes with Premium."
+                        else "Simple keeps the theme's plain look.",
+                    fontSize = 12.sp,
+                    color = palette.textSecondary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Horizontal Theme Selector
@@ -547,6 +640,7 @@ private fun PreviousProcessExit() {
                     android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
                     android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Low memory"
                     android.app.ApplicationExitInfo.REASON_ANR -> "App stopped responding"
+                    android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "App closed itself (code ${exit.status})"
                     else -> "Android reason ${exit.reason}"
                 }
                 val line = "Last app exit · $reason · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(exit.timestamp))}"

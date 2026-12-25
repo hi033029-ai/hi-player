@@ -39,9 +39,21 @@ data class VideoTrackInfo(
 )
 
 /** MediaStore names can be shared by several directories on the same device. */
-internal fun videoFolderKey(path: String, folderName: String): String =
-    if (path.startsWith('/')) "dir:" + path.substringBeforeLast('/').ifEmpty { "/" }
-    else "name:$folderName"
+/** Every folder named Download or Downloads, wherever it is, shows as the one Download folder. */
+internal const val DOWNLOAD_FOLDER_KEY = "downloads:"
+
+internal fun isDownloadFolderName(name: String): Boolean =
+    name.equals("Download", ignoreCase = true) || name.equals("Downloads", ignoreCase = true)
+
+internal fun videoFolderKey(path: String, folderName: String): String {
+    val directory = if (path.startsWith('/')) path.substringBeforeLast('/').ifEmpty { "/" } else null
+    val directoryName = directory?.substringAfterLast('/') ?: folderName
+    return when {
+        isDownloadFolderName(directoryName) -> DOWNLOAD_FOLDER_KEY
+        directory != null -> "dir:$directory"
+        else -> "name:$folderName"
+    }
+}
 
 data class VideoItem(
     val id: Long = 0L,
@@ -71,9 +83,16 @@ data class VideoItem(
     val downloadTotalBytes: Long = 0L,
     /** Measured from real file-size changes, never simulated. */
     val downloadSpeedBytesPerSecond: Long = 0L,
-    val isNewVideo: Boolean = false
+    val isNewVideo: Boolean = false,
+    /**
+     * The folder a video belongs to in the library when its file sits elsewhere while it
+     * downloads (HiOne's own downloads grow in app storage and are saved to Download).
+     */
+    val libraryFolderPath: String? = null,
 ) {
-    internal val folderKey get() = videoFolderKey(path, folderName)
+    internal val folderKey get() = libraryFolderPath?.let { folder ->
+        if (isDownloadFolderName(folder.trimEnd('/').substringAfterLast('/'))) DOWNLOAD_FOLDER_KEY else "dir:$folder"
+    } ?: videoFolderKey(path, folderName)
 
     val resolutionBadge: VideoResolutionBadge
         get() {

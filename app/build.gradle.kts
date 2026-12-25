@@ -57,8 +57,10 @@ android {
     applicationId = "com.hiOne.og"
     minSdk = 24
     targetSdk = 36
-    versionCode = 191
-    versionName = "1.0.190"
+    // The shown version restarted at 1.0.1 after 1.0.208. This code must still go up with
+    // every build: Android refuses to install a lower one over the app.
+    versionCode = 210
+    versionName = "1.0.1"
     // AGP rejects NDK filters together with APK ABI split filters. Bundle tasks use
     // NDK filters; APK tasks are restricted by the split configuration below.
     if (bundleBuildRequested) ndk { abiFilters.addAll(packagedAbis) }
@@ -156,6 +158,9 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)
+  // Google Play Billing for the one-time HiOne Premium purchase.
+  implementation(libs.android.billing)
+  implementation(libs.androidx.biometric)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
   implementation("com.google.android.gms:play-services-auth:21.4.0")

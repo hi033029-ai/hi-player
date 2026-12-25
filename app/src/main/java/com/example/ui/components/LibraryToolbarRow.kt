@@ -7,7 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.LocalHiPalette
+import com.example.ui.theme.hiBarBackground
 
 /** One measured row. Only categories scroll; 48dp actions never overlay their viewport. */
 @Composable
@@ -16,7 +16,7 @@ fun LibraryToolbarRow(
     actions: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth().background(LocalHiPalette.current.surface)
+    Row(modifier.fillMaxWidth().background(com.example.ui.theme.hiBarSurfaceColor()).then(Modifier.hiBarBackground())
         .heightIn(min = 48.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),

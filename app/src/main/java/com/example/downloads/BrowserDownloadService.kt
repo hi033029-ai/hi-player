@@ -31,8 +31,22 @@ class BrowserDownloadService : Service() {
     private val wakeLock by lazy {
         (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:browser-downloads").apply { setReferenceCounted(false) }
     }
-    private fun keepCpuAwake() { if (!wakeLock.isHeld) wakeLock.acquire(15 * 60 * 1000L) }
-    private fun releaseCpu() { if (wakeLock.isHeld) wakeLock.release() }
+    // With the screen off, Wi-Fi power saving can drop a download to KB/s. Keep Wi-Fi at
+    // full speed only while downloads run, together with the CPU wake lock.
+    @Suppress("DEPRECATION")
+    private val wifiLock by lazy {
+        (applicationContext.getSystemService(WIFI_SERVICE) as android.net.wifi.WifiManager)
+            .createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "$packageName:browser-downloads")
+            .apply { setReferenceCounted(false) }
+    }
+    private fun keepCpuAwake() {
+        if (!wakeLock.isHeld) wakeLock.acquire(15 * 60 * 1000L)
+        runCatching { if (!wifiLock.isHeld) wifiLock.acquire() }
+    }
+    private fun releaseCpu() {
+        if (wakeLock.isHeld) wakeLock.release()
+        runCatching { if (wifiLock.isHeld) wifiLock.release() }
+    }
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
     override fun onCreate() {

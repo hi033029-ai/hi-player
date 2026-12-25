@@ -203,8 +203,11 @@ fun PlayerScreen(
     val telemetry by playerViewModel.engine.telemetry.collectAsState()
     val equalizerPreset by playerViewModel.engine.equalizerPreset.collectAsState()
     val equalizerBandsDb by playerViewModel.engine.equalizerBandsDb.collectAsState()
+    val bassBoostStrength by playerViewModel.engine.bassBoostStrength.collectAsState()
+    val surroundStrength by playerViewModel.engine.surroundStrength.collectAsState()
     val subtitleOffsetMs by playerViewModel.engine.subtitleOffsetMs.collectAsState()
     val activeSheet by playerViewModel.activeSheet.collectAsState()
+    var savingFrame by remember { mutableStateOf(false) }
     val showStartOverPrompt by playerViewModel.showStartOverPrompt.collectAsState()
     val sleepTimerMinutes by playerViewModel.sleepTimerMinutesLeft.collectAsState()
     val playerError by playerViewModel.engine.playerError.collectAsState()
@@ -296,6 +299,10 @@ fun PlayerScreen(
     var guideHdrBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var guideAspectBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var guideEqualizerBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var showPremiumPlans by remember { mutableStateOf(false) }
+    val premiumOwned by com.example.billing.PremiumStore.isPremium.collectAsState()
+    // The video equalizer is a Premium feature; test builds unlock it.
+    val equalizerUnlocked = premiumOwned || com.example.billing.PremiumStore.premiumExtrasUnlocked()
     var guideRootOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val playerTip = com.example.ui.components.rememberFirstUseTip("video_player_hand_guide_v3")
     val isMuted by playerViewModel.isMuted.collectAsState()
@@ -478,8 +485,11 @@ fun PlayerScreen(
         player.addListener(listener)
         // The listener can be registered after Media3 has already rendered the
         // first frame when the screen is restored. Do not leave the video hidden
-        // in that case.
+        // in that case. Only a player that already holds this video counts: when a
+        // video is opened, the player still holds the previous one (its picture size
+        // and position), which lifted the cover before the new video had a picture.
         if (!firstFrameRendered && player.videoSize.width > 0 &&
+            currentVideo?.uri?.let { playerViewModel.engine.isPreparedFor(it) } == true &&
             (player.playbackState == Player.STATE_READY || player.currentPosition > 0)
         ) {
             firstFrameRendered = true
@@ -514,7 +524,18 @@ fun PlayerScreen(
                 }
             }
         } else {
+            // A video resumed from Continue Watching starts mid-file: the decoder works
+            // forward from the last keyframe before the saved point, which on a 4K file
+            // takes longer than a start from 0. Lifting the cover at a fixed 850 ms showed
+            // that start-up (surface and HDR changes) as flicker. Keep the cover until the
+            // first picture, or until the player is ready, at most 5 seconds.
             delay(850)
+            val waitUntil = android.os.SystemClock.uptimeMillis() + 4_150L
+            while (!firstFrameRendered && player.playbackState != Player.STATE_READY &&
+                android.os.SystemClock.uptimeMillis() < waitUntil) {
+                delay(50)
+            }
+            if (!firstFrameRendered && player.playbackState == Player.STATE_READY) delay(150)
             if (!firstFrameRendered) firstFrameRendered = true
         }
     }
@@ -540,8 +561,10 @@ fun PlayerScreen(
         activity?.requestedOrientation = screenOrientation
     }
 
-    LaunchedEffect(showStartOverPrompt) {
-        if (showStartOverPrompt) {
+    // The Start over button appears with the picture, not over the black start-up,
+    // and stays its full 5 seconds from then.
+    LaunchedEffect(showStartOverPrompt, firstFrameRendered) {
+        if (showStartOverPrompt && firstFrameRendered) {
             delay(5_000)
             playerViewModel.dismissStartOverPrompt()
         }
@@ -549,6 +572,34 @@ fun PlayerScreen(
 
     LaunchedEffect(activeSheet) {
         if (activeSheet != ActiveSheet.NONE) glSurfaceRef?.dismissHud()
+    }
+
+    // TV remote: with the controls hidden, OK plays or pauses, left/right skip
+    // 10 seconds, and up/down bring the controls back for normal focus moves.
+    val tvContext = androidx.compose.ui.platform.LocalContext.current
+    val isTv = remember { com.example.player.TvRemote.isTelevision(tvContext) }
+    val currentControlsVisible by androidx.compose.runtime.rememberUpdatedState(areControlsVisible)
+    val currentScreenLocked by androidx.compose.runtime.rememberUpdatedState(isScreenLocked)
+    androidx.compose.runtime.DisposableEffect(isTv) {
+        if (isTv) {
+            com.example.player.TvRemote.playerKeys = handler@{ event ->
+                if (currentControlsVisible || currentScreenLocked) return@handler false
+                if (event.action == android.view.KeyEvent.ACTION_UP) return@handler true
+                when (event.keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> playerViewModel.seekRelative(-10_000L)
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> playerViewModel.seekRelative(10_000L)
+                    android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (event.repeatCount == 0) areControlsVisible = true
+                    }
+                    else -> if (event.repeatCount == 0) {
+                        playerViewModel.togglePlayPause()
+                        areControlsVisible = true
+                    }
+                }
+                true
+            }
+        }
+        onDispose { com.example.player.TvRemote.playerKeys = null }
     }
 
     LaunchedEffect(isScreenLocked) {
@@ -1213,7 +1264,8 @@ fun PlayerScreen(
             onHdrBounds = { guideHdrBounds = it },
             onAspectBounds = { guideAspectBounds = it },
             onEqualizerBounds = { guideEqualizerBounds = it },
-            onLongPressEqualizer = { showEqualizerPresets = true },
+            // The equalizer is part of Premium, and so are its presets.
+            onLongPressEqualizer = { if (equalizerUnlocked) showEqualizerPresets = true else showPremiumPlans = true },
             onLongPressHdrEnhance = {
                 showHdrPresetMenu = true
                 showHdrCustomizer = false
@@ -1233,7 +1285,9 @@ fun PlayerScreen(
                 }
             },
             onOpenEqualizer = {
-                if (activeSheet == ActiveSheet.EQUALIZER) {
+                if (!equalizerUnlocked) {
+                    showPremiumPlans = true
+                } else if (activeSheet == ActiveSheet.EQUALIZER) {
                     playerViewModel.closeSheet()
                 } else {
                     playerViewModel.openSheet(ActiveSheet.EQUALIZER)
@@ -1254,7 +1308,24 @@ fun PlayerScreen(
                 val nextSpeed = nextPlaybackSpeed(playbackSpeed)
                 playerViewModel.setPlaybackSpeed(nextSpeed)
                 showSpeedOverlay = true
-            }
+            },
+            onScreenshot = screenshot@{
+                val host = activity ?: return@screenshot
+                if (savingFrame) return@screenshot
+                savingFrame = true
+                seekScope.launch {
+                    val result = com.example.player.FrameCapture.capture(
+                        host, currentVideo?.uri, currentPositionMs, currentVideo?.title)
+                    savingFrame = false
+                    val text = when (result) {
+                        is com.example.player.FrameCapture.Result.Saved -> "Frame saved to Pictures/HiOne"
+                        com.example.player.FrameCapture.Result.NeedsStoragePermission ->
+                            "Allow storage access for HiOne to save pictures"
+                        com.example.player.FrameCapture.Result.Failed -> "Couldn't save this frame. Try again."
+                    }
+                    android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
         )
 
         if (firstFrameRendered && !isScreenLocked && areControlsVisible && !showHdrPresetMenu && !showHdrCustomizer && activeSheet == ActiveSheet.NONE) {
@@ -1345,7 +1416,7 @@ fun PlayerScreen(
             )
         }
 
-        if (showStartOverPrompt && !isScreenLocked && !pictureMenuOpen) {
+        if (showStartOverPrompt && firstFrameRendered && !isScreenLocked && !pictureMenuOpen) {
             Button(
                 onClick = { playerViewModel.playCurrentVideoFromStart() },
                 modifier = Modifier
@@ -1425,6 +1496,7 @@ fun PlayerScreen(
         }
 
         // 4. Modal Bottom Sheets & Dialogs
+        if (showPremiumPlans) PremiumPlansScreen(onDismiss = { showPremiumPlans = false })
         when (activeSheet) {
             ActiveSheet.AUDIO_SETTINGS -> {
                 AudioTrackSheet(
@@ -1445,6 +1517,15 @@ fun PlayerScreen(
                         playerViewModel.setCustomEqualizerBand(index, gainDb)
                     },
                     onDismiss = { playerViewModel.closeSheet() },
+                    bassStrength = bassBoostStrength,
+                    surroundStrength = surroundStrength,
+                    surroundAvailable = !usingVlc,
+                    onBassChange = { playerViewModel.engine.setBassBoost(it) },
+                    onSurroundChange = { playerViewModel.engine.setSurround(it) },
+                    onReset = {
+                        playerViewModel.setEqualizerPreset("Flat")
+                        playerViewModel.engine.resetAudioEffects()
+                    },
                 )
             }
             ActiveSheet.VIDEO_SETTINGS -> {

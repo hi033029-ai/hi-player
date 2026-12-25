@@ -11,6 +11,7 @@ The letters "hi" in one stroke, with a play symbol for the dot of the i: the app
 - `hi_one_logo_glyph.xml`: the mark alone, used inside the app by `rememberHiPlayerLogoPainter()` / `HiPlayerLogoBadge` and tinted to the theme's colour.
 - `hi_player_brand_mark.xml`: full white square with the mark.
 - `hi_player_notification.xml`: white mark cropped to fill the 24dp status-bar slot (also tinted by `MediaArtwork`).
+- `tv_banner.xml`: white mark on dark for the Android TV home screen.
 - `mipmap-anydpi/ic_launcher*.xml`: API 24–25 rounded-square and round tiles.
 - `docs/branding/hi-player-icon.svg`: 512px preview.
 - The system splash uses the adaptive foreground on a white icon background (`windowSplashScreenIconBackgroundColor`).

@@ -87,6 +87,16 @@ write(RES / 'drawable/hi_player_notification.xml',
 # Inside the app: the mark alone, drawn black and tinted to the current theme in code.
 write(RES / 'drawable/hi_one_logo_glyph.xml',
       vector(48, viewport=80, color='#FF000000', tx=-14, ty=-14))
+# Android TV home-screen banner (320 x 180 dp): the mark on dark.
+write(RES / 'drawable/tv_banner.xml',
+      '<?xml version="1.0" encoding="utf-8"?>\n'
+      '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+      '    android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">\n'
+      '    <path android:fillColor="#FF121212" android:pathData="M0,0h320v180h-320z" />\n'
+      '    <group android:translateX="79" android:translateY="9" android:scaleX="1.5" android:scaleY="1.5">\n'
+      f'        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="{SHAPE}" />\n'
+      '    </group>\n'
+      '</vector>')
 write(RES / 'mipmap-anydpi/ic_launcher.xml', vector(48, back=SQUIRCLE))
 write(RES / 'mipmap-anydpi/ic_launcher_round.xml', vector(48, back=CIRCLE))
 write(ROOT / 'docs/branding/hi-player-icon.svg',

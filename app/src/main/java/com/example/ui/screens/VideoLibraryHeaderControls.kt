@@ -50,7 +50,7 @@ internal fun VideoLibraryHeaderControls(
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
                 .heightIn(min = 56.dp).clickable { searching = true }.testTag("search_video_card"),
-            shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = palette.surfaceElevated),
+            shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.hiChipColor()),
             border = androidx.compose.foundation.BorderStroke(1.dp, palette.surfaceBorder),
         ) {
             if (searching) {
@@ -94,7 +94,7 @@ internal fun VideoLibraryHeaderControls(
                             LibraryNavMode.FAVORITES -> Icons.Default.Star
                         }
                         val chosen = selected == mode
-                        val background by animateColorAsState(if (chosen) palette.primary else palette.surfaceElevated,
+                        val background by animateColorAsState(if (chosen) palette.primary else com.example.ui.theme.hiChipColor(),
                             animationSpec = tween(220), label = "category_background")
                         Row(Modifier.heightIn(min = 48.dp).clickable { onSelect(mode) }.padding(vertical = 6.dp)
                             .clip(RoundedCornerShape(8.dp)).background(background).padding(horizontal = 8.dp)

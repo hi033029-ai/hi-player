@@ -144,6 +144,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         engine.onVideoEnded = { playAdjacentVideo(1) }
+        com.example.billing.PremiumStore.init(application)
         startProgressSync()
 
         viewModelScope.launch {
@@ -350,8 +351,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playAdjacentVideo(step: Int) {
         val current = _currentVideo.value ?: return
-        val next = com.example.player.PlaybackQueue.adjacent(current, playbackQueue, step) { it.uri.toString() }
-            ?: return
+        val next = com.example.player.PlaybackQueue.adjacentOtherFile(current, playbackQueue, step,
+            key = { it.uri.toString() },
+            sameFile = { a, b -> a.path.isNotBlank() && a.path == b.path },
+        ) ?: run {
+            // Say why nothing happened instead of leaving the button looking broken.
+            val message = when {
+                playbackQueue.size <= 1 -> "No other videos to play from here"
+                step > 0 -> "This is the last video in the list"
+                else -> "This is the first video in the list"
+            }
+            android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         playVideo(next, startPositionOverride = 0L, asAudio = engine.isBackgroundPlayActive.value, continueQueue = true)
     }
 
@@ -737,6 +749,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (event.action == android.view.KeyEvent.ACTION_UP) return true
         if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
         if (direction == AudioManager.ADJUST_TOGGLE_MUTE && event.repeatCount > 0) return true
+        // Past the phone's maximum the buttons continue into the same 100-200% boost as the
+        // swipe, and step back down through the boost before lowering Android's own level.
+        val boostStep = 10
+        val maxBefore = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val volumeBefore = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val boostBefore = engine.volumeBoostPercent.value
+        val atSystemMax = volumeBefore >= maxBefore
+        val boostTarget = when {
+            direction == AudioManager.ADJUST_RAISE && atSystemMax -> (boostBefore + boostStep).coerceAtMost(100)
+            direction == AudioManager.ADJUST_LOWER && boostBefore > 0 -> (boostBefore - boostStep).coerceAtLeast(0)
+            else -> null
+        }
+        if (boostTarget != null) {
+            if (boostTarget != boostBefore) {
+                engine.setVolumeBoost(boostTarget)
+                persistVolumeBoost(boostTarget)
+            }
+            _volumeLevel.value = 1f + boostTarget / 100f
+            scheduleHudDismiss()
+            return true
+        }
         try {
             audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
         } catch (_: SecurityException) {
@@ -942,6 +975,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val video = _currentVideo.value ?: return
         // Signed playback URLs are session-only.
         if (video.uri.scheme in setOf("http", "https") && (video.uri.encodedQuery != null || video.uri.encodedFragment != null)) return
+        // Private folder videos never appear in history or Continue watching.
+        if (com.example.privatevault.PrivateVault.isPrivate(getApplication<Application>(), video.uri)) return
         // The selected library item changes before async settings/probing completes.
         // Never persist the previous decoder's clock under the newly selected URI.
         if (!engine.isPreparedFor(video.uri)) return

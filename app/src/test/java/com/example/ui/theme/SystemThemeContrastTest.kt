@@ -18,11 +18,12 @@ class SystemThemeContrastTest {
         for (id in listOf("CYAN_NEON_DARK", "WARM_SUNSET_LIGHT", "MONOCHROME_DARK", "MONOCHROME_LIGHT"))
             assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromId(id))
         assertEquals(
-            listOf("SYSTEM", "BLACK_GOLD", "SOFT_LAVENDER", "DEEP_SEA", "WARM_NEUTRAL", "BOLD_BERRY", "SAGE_LINEN", "PORCELAIN_BLUE", "ROSE_PAPER", "CUSTOM"),
+            listOf("SYSTEM", "BLACK_GOLD", "DEEP_SEA", "WARM_NEUTRAL", "BOLD_BERRY", "SAGE_LINEN", "PORCELAIN_BLUE",
+                "EMERALD_NIGHT", "OCEAN_TEAL", "SUNSET_EMBER", "CRIMSON_NOIR", "MOCHA", "MINT_FRESH", "SKY_CORAL", "CUSTOM"),
             AppThemeMode.selectableThemes.map { it.id },
         )
         AppThemeMode.selectableThemes.forEach { assertEquals(it, AppThemeMode.fromId(it.id)) }
-        for (id in listOf("HI_PLAYER_BLUE", "OBSIDIAN", "MIDNIGHT", "JADE", "AMETHYST", "PORCELAIN"))
+        for (id in listOf("HI_PLAYER_BLUE", "OBSIDIAN", "MIDNIGHT", "JADE", "AMETHYST", "PORCELAIN", "SOFT_LAVENDER", "ROSE_PAPER"))
             assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromId(id))
     }
     @Test fun labelsContrastWithActualFillIncludingTransparency() {

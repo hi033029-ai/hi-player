@@ -14,7 +14,6 @@ import androidx.credentials.exceptions.GetCredentialProviderConfigurationExcepti
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
@@ -140,22 +139,13 @@ internal class GoogleAccountViewModel(application: Application) : AndroidViewMod
     }
 
     /**
-     * Google's recommended order: first the accounts already on this phone in Google's account
-     * sheet, then, if the phone has none it can use, the full "Sign in with Google" chooser, which
-     * can also add an account.
+     * The "Sign in with Google" button uses Google's button flow, which opens Google's own
+     * chooser listing every Google account on this phone (and lets the person add one).
+     * The bottom-sheet option only suits automatic prompts, and some phones showed nothing from it.
      */
     private suspend fun requestGoogleCredential(activity: Activity, clientId: String): GetCredentialResponse {
-        val deviceAccounts = GetGoogleIdOption.Builder()
-            .setServerClientId(clientId)
-            .setFilterByAuthorizedAccounts(false)
-            .setAutoSelectEnabled(false)
-            .build()
-        return try {
-            credentials.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(deviceAccounts).build())
-        } catch (_: NoCredentialException) {
-            val chooser = GetSignInWithGoogleOption.Builder(clientId).build()
-            credentials.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(chooser).build())
-        }
+        val chooser = GetSignInWithGoogleOption.Builder(clientId).build()
+        return credentials.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(chooser).build())
     }
 
     /** Type names only: never the message, token, account or e-mail. */

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AspectRatio
@@ -156,6 +157,7 @@ fun ControlsOverlay(
     onCycleSpeed: () -> Unit,
     onBottomControlsHeight: (Int) -> Unit = {},
     onSeekBarTouch: (Boolean) -> Unit = {},
+    onScreenshot: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiMetrics = LocalHiUiMetrics.current
@@ -261,6 +263,11 @@ fun ControlsOverlay(
                         )
                     }
 
+                    if (onScreenshot != null) {
+                        IconButton(onClick = onScreenshot, modifier = Modifier.testTag("player_screenshot_button")) {
+                            Icon(Icons.Default.PhotoCamera, contentDescription = "Save this frame as a picture", tint = chrome.content)
+                        }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     PlayerDeviceStatus()
 

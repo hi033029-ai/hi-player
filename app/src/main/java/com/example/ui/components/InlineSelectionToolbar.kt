@@ -31,6 +31,7 @@ fun InlineSelectionToolbar(
     modifier: Modifier = Modifier,
     onOrganize: (() -> Unit)? = null,
     height: Dp = 64.dp,
+    onMoveToPrivate: (() -> Unit)? = null,
 ) {
     val palette = LocalHiPalette.current
     var showTools by remember { mutableStateOf(false) }
@@ -49,6 +50,9 @@ fun InlineSelectionToolbar(
                 DropdownMenuItem(text = { Text("Properties") }, onClick = { showTools = false; onProperties() })
                 DropdownMenuItem(text = { Text("File organization") }, onClick = { showTools = false; onOrganize() })
             }
+        }
+        if (onMoveToPrivate != null) {
+            IconButton(onClick = onMoveToPrivate, enabled = count > 0) { Icon(Icons.Default.Lock, "Move to private folder", tint = palette.textPrimary) }
         }
         IconButton(onClick = onDelete, enabled = count > 0) { Icon(Icons.Default.Delete, "Delete", tint = palette.primary) }
     }

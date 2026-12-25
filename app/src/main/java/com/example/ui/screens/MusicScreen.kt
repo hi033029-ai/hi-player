@@ -162,6 +162,7 @@ fun MusicScreen(
     val lyricsEnabled by musicViewModel.lyricsEnabled.collectAsStateWithLifecycle()
 
     var showEqDialog by remember { mutableStateOf(false) }
+    var showPremiumPlans by remember { mutableStateOf(false) }
     val toggleLyrics: () -> Unit = {
         val enabled = !lyricsEnabled
         musicViewModel.setLyricsEnabled(enabled)
@@ -178,6 +179,7 @@ fun MusicScreen(
     val libraryMode = modes[pager.settledPage]
     var pendingDeleteTrack by remember { mutableStateOf<AudioItem?>(null) }
     var pendingDeleteTracks by remember { mutableStateOf<List<AudioItem>?>(null) }
+    var pendingPrivateTracks by remember { mutableStateOf<List<AudioItem>?>(null) }
     var selectedAudioKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var audioSelectionMode by remember { mutableStateOf(false) }
     var selectionCandidates by remember { mutableStateOf<List<AudioItem>>(emptyList()) }
@@ -228,12 +230,13 @@ fun MusicScreen(
         enabled = compactAudioView
     )
 
+    val playCounts by musicViewModel.playCounts.collectAsStateWithLifecycle()
     val presentations by androidx.compose.runtime.produceState<Map<String, AudioLibraryPresentation>>(
-        emptyMap(), audioList, searchQuery, audioSort,
+        emptyMap(), audioList, searchQuery, audioSort, playCounts,
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             modes.associateWith { mode ->
-                buildAudioLibraryPresentation(audioList, searchQuery, audioSort, mode, null)
+                buildAudioLibraryPresentation(audioList, searchQuery, audioSort, mode, null, playCounts)
             }
         }
     }
@@ -241,7 +244,7 @@ fun MusicScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.background)
+            .background(com.example.ui.theme.hiScreenContainerColor())
     ) {
         val audioToolbar: @Composable () -> Unit = {
             MusicLibraryToolbar(
@@ -270,6 +273,7 @@ fun MusicScreen(
                 onClear = { selectedAudioKeys = emptySet() },
                 onProperties = { showAudioProperties = true },
                 onDelete = { pendingDeleteTracks = selectedAudio },
+                onMoveToPrivate = { pendingPrivateTracks = selectedAudio },
             )
         } else audioToolbar()
         if (mediaAccess.granted) {
@@ -449,7 +453,7 @@ fun MusicScreen(
                                             onLongClick = { toggleAudioSelection(track) },
                                             isPlaying = isSelected && isPlaying,
                                             onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
-                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) },
+                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, tracks) },
                                             modifier = Modifier.padding(4.dp),
                                         )
                                     }
@@ -510,7 +514,7 @@ fun MusicScreen(
                                             onLongClick = { toggleAudioSelection(track) },
                                         isPlaying = isSelected && isPlaying,
                                         onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
-                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) }
+                                        onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, tracks) }
                                     )
                                 }
                             }
@@ -562,12 +566,15 @@ fun MusicScreen(
         }
         MusicPlaybackSurface(
             musicViewModel = musicViewModel,
-            onOpenEq = { showEqDialog = true },
+            onOpenEq = {
+                // The music equalizer is a Premium feature; test builds unlock it.
+                if (com.example.billing.PremiumStore.premiumExtrasUnlocked()) showEqDialog = true else showPremiumPlans = true
+            },
             toggleLyrics = toggleLyrics,
         )
     }
 
-    androidx.activity.compose.BackHandler(enabled = audioSelectionMode && pendingDeleteTracks == null && !showAudioProperties) { exitAudioSelection() }
+    androidx.activity.compose.BackHandler(enabled = audioSelectionMode && pendingDeleteTracks == null && pendingPrivateTracks == null && !showAudioProperties) { exitAudioSelection() }
 
     if (showAudioProperties) {
         AlertDialog(onDismissRequest = { showAudioProperties = false },
@@ -575,6 +582,33 @@ fun MusicScreen(
             text = { Text("${selectedAudio.size} track${if (selectedAudio.size == 1) "" else "s"}\n" +
                 selectedAudio.joinToString("\n") { it.title }.take(1200), maxLines = 12, overflow = TextOverflow.Ellipsis) },
             confirmButton = { TextButton(onClick = { showAudioProperties = false }) { Text("Close") } })
+    }
+    pendingPrivateTracks?.let { tracks ->
+        val canUsePrivate = com.example.billing.PremiumStore.privateFolderUnlocked()
+        val count = "${tracks.size} song${if (tracks.size == 1) "" else "s"}"
+        AlertDialog(onDismissRequest = { pendingPrivateTracks = null },
+            title = { Text(if (canUsePrivate) "Move $count to private folder?" else "Private folder is Premium") },
+            text = { Text(when {
+                !canUsePrivate -> "The private folder is part of HiOne Premium. It hides videos and music behind your PIN or fingerprint."
+                else -> "They will leave your music list and Android's music apps. Android may ask you to allow this. Open them from Settings, Private folder, with your PIN or fingerprint."
+            }) },
+            confirmButton = { TextButton(onClick = {
+                when {
+                    !canUsePrivate -> com.example.billing.PremiumStore.showPremium()
+                    else -> {
+                        if (tracks.any { it.uri == currentTrack?.uri }) musicViewModel.stopTrack()
+                        android.widget.Toast.makeText(context, "Moving to your private folder…", android.widget.Toast.LENGTH_SHORT).show()
+                        com.example.privatevault.PrivateVault.addAudio(context, tracks) { moved ->
+                            // Give Android's media list a moment to drop the old files first.
+                            if (moved > 0) android.os.Handler(android.os.Looper.getMainLooper())
+                                .postDelayed({ musicViewModel.loadAudioTracks() }, 1500L)
+                        }
+                        exitAudioSelection()
+                    }
+                }
+                pendingPrivateTracks = null
+            }) { Text(if (canUsePrivate) "Move" else "See Premium") } },
+            dismissButton = { TextButton(onClick = { pendingPrivateTracks = null }) { Text(if (canUsePrivate) "Cancel" else "Not now") } })
     }
     pendingDeleteTracks?.let { tracks ->
         AlertDialog(onDismissRequest = { pendingDeleteTracks = null },
@@ -607,6 +641,7 @@ fun MusicScreen(
         )
     }
 
+    if (showPremiumPlans) PremiumPlansScreen(onDismiss = { showPremiumPlans = false })
     if (showEqDialog) {
         com.example.ui.components.MusicEqualizerDialog(
             state = equalizerState,
@@ -614,6 +649,7 @@ fun MusicScreen(
             onPreset = musicViewModel::setEqualizerPreset,
             onBand = musicViewModel::setEqualizerBand,
             onBass = musicViewModel::setEqualizerBass,
+            onSurround = musicViewModel::setEqualizerSurround,
             onReset = musicViewModel::resetEqualizer,
             onDismiss = { showEqDialog = false },
         )

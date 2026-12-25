@@ -47,7 +47,7 @@ class VlcPlaybackEngine(
         val playing: Boolean, val buffering: Boolean, val positionMs: Long,
         val durationMs: Long, val bufferedPositionMs: Long, val seekable: Boolean,
     )
-    private data class Request(val uri: Uri, val startMs: Long)
+    private data class Request(val uri: Uri, val startMs: Long, val subtitle: Uri? = null)
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -68,6 +68,8 @@ class VlcPlaybackEngine(
     @Volatile private var boost = 0
     @Volatile private var audioDelayUs = 0L
     @Volatile private var subtitleDelayUs = 0L
+    /** Ten gains in dB for VLC's equalizer, or null for no equalizer. */
+    @Volatile private var equalizerAmps: FloatArray? = null
     @Volatile private var selectedAudio: Int? = null
     @Volatile private var selectedSubtitle: Int? = null
 
@@ -114,6 +116,8 @@ class VlcPlaybackEngine(
     init {
         worker.post {
             try {
+                // LibVLC's loader would exit the whole app if its libraries can't load.
+                if (!VlcNativeLibraries.ensureLoaded()) throw UnsatisfiedLinkError("LibVLC native libraries unavailable")
                 library = LibVLC(appContext, arrayListOf(
                     "--no-video-title-show", "--avcodec-hw=any", "--file-caching=250",
                 ))
@@ -142,12 +146,38 @@ class VlcPlaybackEngine(
             return
         }
         if (request?.uri != uri) { selectedAudio = null; selectedSubtitle = null }
-        request = Request(uri, startPositionMs.coerceAtLeast(0))
+        // Reopening the same film keeps a subtitle file the user added to it.
+        request = Request(uri, startPositionMs.coerceAtLeast(0), request?.takeIf { it.uri == uri }?.subtitle)
         lastGoodMs = startPositionMs.coerceAtLeast(0)
         wantsPlayback = autoPlay
         cached = State(false, true, lastGoodMs, 0, 0, false)
         onUpdate(cached)
         rebind()
+    }
+
+    /**
+     * Shows a subtitle file (a file:// Uri) on the film that is open, without
+     * reopening it: LibVLC draws it itself and shifts it with its own subtitle delay.
+     */
+    fun addSubtitle(uri: Uri) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        if (released) return
+        val current = request ?: return
+        request = current.copy(subtitle = uri)
+        // The user picked this file: an earlier track choice must not switch it off on resume.
+        selectedSubtitle = null
+        val token = revision.get()
+        worker.post {
+            if (released || token != revision.get() || loadedRevision != token) return@post
+            player?.let { addSubtitleOnWorker(it, uri) }
+        }
+    }
+
+    private fun addSubtitleOnWorker(nativePlayer: MediaPlayer, uri: Uri) {
+        // true selects it at once.
+        try { nativePlayer.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, uri, true) }
+        catch (error: LinkageError) { Log.w("HiPlayerLibVLC", "Subtitle file not added", error) }
+        catch (error: RuntimeException) { Log.w("HiPlayerLibVLC", "Subtitle file not added", error) }
     }
 
     fun attachSurface(surfaceView: SurfaceView, bufferWidth: Int, bufferHeight: Int) {
@@ -289,6 +319,7 @@ class VlcPlaybackEngine(
                 }
             }
             nativePlayer.play() // also initializes a paused item's first frame
+            next.subtitle?.let { addSubtitleOnWorker(nativePlayer, it) }
 
         } catch (error: LinkageError) { fail(token, error) }
           catch (error: Exception) { fail(token, error) }
@@ -440,11 +471,31 @@ class VlcPlaybackEngine(
     fun setDelays(audioMs: Long, subtitleMs: Long) {
         audioDelayUs = audioMs * 1_000; subtitleDelayUs = subtitleMs * 1_000; active(::applyControls)
     }
+    /** The video equalizer for files LibVLC plays; null turns it off. */
+    fun setEqualizerAmps(amps: FloatArray?) {
+        equalizerAmps = amps?.copyOf()
+        active(::applyEqualizer)
+    }
     private fun applyControls(nativePlayer: MediaPlayer) {
         nativePlayer.setRate(speed)
         nativePlayer.setVolume(if (muted) 0 else 100 + boost)
         nativePlayer.setAudioDelay(audioDelayUs)
         nativePlayer.setSpuDelay(subtitleDelayUs)
+        applyEqualizer(nativePlayer)
+    }
+    private fun applyEqualizer(nativePlayer: MediaPlayer) {
+        runCatching {
+            val amps = equalizerAmps
+            if (amps == null) {
+                nativePlayer.setEqualizer(null)
+            } else {
+                val equalizer = MediaPlayer.Equalizer.create()
+                val bands = MediaPlayer.Equalizer.getBandCount()
+                for (band in 0 until minOf(bands, amps.size)) equalizer.setAmp(band, amps[band])
+                equalizer.setPreAmp(if ((amps.maxOrNull() ?: 0f) > 6f) -4f else 0f)
+                nativePlayer.setEqualizer(equalizer)
+            }
+        }
     }
     fun selectAudioTrack(info: VideoTrackInfo) {
         selectedAudio = info.trackIndex

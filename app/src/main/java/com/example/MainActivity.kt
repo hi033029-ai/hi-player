@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.theme.hiScreenBackground
 import com.example.data.AppTextSize
 
 import android.Manifest
@@ -150,6 +151,8 @@ class MainActivity : FragmentActivity() {
     // Web page opened from a home-screen shortcut created by Hi Browser.
     private val pendingBrowserUrl = mutableStateOf<String?>(null)
     private val pendingBrowserDownloads = mutableStateOf(false)
+    /** Set by the music widget or the playback notification: which screen to open. */
+    private val pendingOpenFromOutside = mutableStateOf<String?>(null)
     /** The id of a finished download to play from its notification. */
     private val pendingPlayDownload = mutableStateOf<Long?>(null)
 
@@ -167,12 +170,16 @@ class MainActivity : FragmentActivity() {
             val settings by libraryViewModel.playerSettings.collectAsStateWithLifecycle()
             val settingsLoaded by libraryViewModel.isSettingsLoaded.collectAsStateWithLifecycle()
             var isShowingSplash by rememberSaveable { mutableStateOf(true) }
+            val premiumOwned by com.example.billing.PremiumStore.isPremium.collectAsStateWithLifecycle()
 
             Box(Modifier.fillMaxSize()) {
             HiPlayerTheme(
                 themeMode = settings.themeMode,
                 uiTextScale = AppTextSize.scale(settings.uiTextSizeSp),
                 customPalette = getCustomPalette(settings),
+                // Colourful is a Premium feature (test builds unlock it); without Premium the theme stays Simple.
+                colourful = settings.colourfulUi &&
+                    (premiumOwned || com.example.billing.PremiumStore.premiumExtrasUnlocked()),
             ) {
                 val palette = LocalHiPalette.current
                 val libraryRefreshing by libraryViewModel.isLoading.collectAsStateWithLifecycle()
@@ -189,6 +196,29 @@ class MainActivity : FragmentActivity() {
                         } catch (_: android.content.IntentSender.SendIntentException) {
                             mediaDeleteViewModel.finishConsent(false)
                         }
+                    }
+                }
+                // Android's own "Allow HiOne to delete?" prompt for files moved into the private folder.
+                val privateDeleteConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    com.example.privatevault.PrivateVault.finishDeleteRequest(result.resultCode == android.app.Activity.RESULT_OK)
+                }
+                LaunchedEffect(Unit) {
+                    com.example.privatevault.PrivateVault.deleteRequests.collect { request ->
+                        try {
+                            privateDeleteConsent.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            com.example.privatevault.PrivateVault.finishDeleteRequest(false)
+                        } catch (_: android.content.IntentSender.SendIntentException) {
+                            com.example.privatevault.PrivateVault.finishDeleteRequest(false)
+                        }
+                    }
+                }
+                // Private folder results show wherever the move was started, not only inside the folder.
+                val privateFolderMessage by com.example.privatevault.PrivateVault.message.collectAsStateWithLifecycle()
+                LaunchedEffect(privateFolderMessage) {
+                    privateFolderMessage?.let {
+                        android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show()
+                        com.example.privatevault.PrivateVault.clearMessage()
                     }
                 }
                 val deleteMessage by mediaDeleteViewModel.message.collectAsStateWithLifecycle()
@@ -215,6 +245,31 @@ class MainActivity : FragmentActivity() {
                 }
                 fun backToPreviousTab() {
                     tabHistory = ArrayList(com.example.ui.navigation.TabHistory.back(tabHistory))
+                }
+                // The music widget opens Music; the playback notification opens what is playing.
+                val openFromOutside = pendingOpenFromOutside.value
+                LaunchedEffect(openFromOutside) {
+                    when (openFromOutside) {
+                        // An open video stays on screen; its own Back decides what happens to it.
+                        com.example.player.MusicWidgetProvider.ACTION_OPEN_MUSIC -> navigateTab(NavTab.MUSIC)
+                        com.example.player.HiMediaSessionService.ACTION_OPEN_NOW_PLAYING -> {
+                            if (com.example.player.HiMediaSessionService.sessionIsVideo() && playerViewModel.currentVideo.value != null) {
+                                currentScreen = AppScreen.Player
+                            } else if (musicViewModel.currentTrack.value != null && currentScreen != AppScreen.Player) {
+                                navigateTab(NavTab.MUSIC)
+                                musicViewModel.openFullScreenPlayer()
+                            }
+                        }
+                    }
+                    if (openFromOutside != null) pendingOpenFromOutside.value = null
+                }
+                // A Premium feature was tapped without Premium: show the Premium section in Settings.
+                val premiumRequested by com.example.billing.PremiumStore.premiumRequested.collectAsStateWithLifecycle()
+                LaunchedEffect(premiumRequested) {
+                    if (premiumRequested) {
+                        currentScreen = AppScreen.Main
+                        navigateTab(NavTab.SETTINGS)
+                    }
                 }
                 androidx.activity.compose.BackHandler(enabled = currentScreen == AppScreen.Main && tabHistory.size > 1) {
                     backToPreviousTab()
@@ -331,6 +386,8 @@ class MainActivity : FragmentActivity() {
                     pendingExternalVideoUri.value = null
                     libraryViewModel.addExternalVideo(uri) { video ->
                         libraryViewModel.markVideoOpened(video)
+                        // Next/Previous go through the rest of its folder when the library has it.
+                        playerViewModel.setPlaybackQueue(libraryViewModel.folderQueueFor(video))
                         playerViewModel.playVideo(video)
                         currentScreen = AppScreen.Player
                     }
@@ -411,7 +468,7 @@ class MainActivity : FragmentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(palette.background)
+                            .hiScreenBackground()
                     ) {
                         when {
                             (isPip && !browserPip) || currentScreen == AppScreen.Player -> {
@@ -461,7 +518,7 @@ class MainActivity : FragmentActivity() {
                             else -> {
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize(),
-                                    containerColor = palette.background,
+                                    containerColor = com.example.ui.theme.hiScreenContainerColor(),
                                     topBar = {
                                         if (currentTab != NavTab.BROWSER) {
                                             HiPlayerHeader(
@@ -686,6 +743,11 @@ class MainActivity : FragmentActivity() {
                                                         playerViewModel.playVideo(video)
                                                         currentScreen = AppScreen.Player
                                                     },
+                                                    onPlayPrivateAudio = { track ->
+                                                        musicViewModel.playTrack(track, listOf(track))
+                                                        navigateTab(NavTab.MUSIC)
+                                                        musicViewModel.openFullScreenPlayer()
+                                                    },
                                                     includeHeader = false
                                                 )
                                             }
@@ -808,6 +870,8 @@ class MainActivity : FragmentActivity() {
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (videoScreenVisible && playerViewModel.handleVideoVolumeKey(event)) return true
+        if (videoScreenVisible && com.example.player.TvRemote.isRemoteKey(event.keyCode) &&
+            com.example.player.TvRemote.playerKeys?.invoke(event) == true) return true
         val handled = super.dispatchKeyEvent(event)
         if (event.action == android.view.KeyEvent.ACTION_UP && event.keyCode in listOf(
                 android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
@@ -835,6 +899,11 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val incoming = intent ?: return
+        if (incoming.action == com.example.player.MusicWidgetProvider.ACTION_OPEN_MUSIC ||
+            incoming.action == com.example.player.HiMediaSessionService.ACTION_OPEN_NOW_PLAYING) {
+            pendingOpenFromOutside.value = incoming.action
+            return
+        }
         if (incoming.action == "com.example.OPEN_BROWSER_DOWNLOADS") {
             pendingBrowserDownloads.value = true
             return

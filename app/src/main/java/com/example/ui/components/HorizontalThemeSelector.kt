@@ -125,6 +125,10 @@ fun RoundColorThemeItem(
             fontSize = 12.sp,
             lineHeight = 17.sp,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            // Always two lines, so every card is the same height and the names line up.
+            minLines = 2,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
         )
     }

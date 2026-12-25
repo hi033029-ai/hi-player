@@ -1,7 +1,9 @@
 package com.example.player
 
 import android.content.Context
+import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.Virtualizer
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Handler
@@ -135,6 +137,8 @@ class HiPlayerEngine(
     private var vlcPlayback: VlcPlaybackEngine? = null
     private var vlcActiveUri: Uri? = null
     private var vlcExoFallbackUri: Uri? = null
+    /** A file the phone's hardware decoder refused in Media3; it opens in LibVLC instead. */
+    private var softwareVlcUri: Uri? = null
     private var vlcInitializationFailed = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var routingRevision = 0L
@@ -184,7 +188,7 @@ class HiPlayerEngine(
     private var localProbeUsesMedia3 = true
 
     val vlcSurfaceEngine: VlcPlaybackEngine
-        get() = vlcPlayback ?: createVlc().also { vlcPlayback = it }
+        get() = vlcPlayback ?: createVlc().also { vlcPlayback = it; it.setEqualizerAmps(vlcEqualizerAmps()) }
 
     private fun createVlc() = VlcPlaybackEngine(
         context,
@@ -263,6 +267,8 @@ class HiPlayerEngine(
     private var pendingBackendSubtitleIndex: Int? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var virtualizer: Virtualizer? = null
     private var progressJob: Job? = null
     private var audioSelectionRecoveryParameters: DefaultTrackSelector.Parameters? = null
     private var audioSelectionRecoveryUri: Uri? = null
@@ -283,6 +289,8 @@ class HiPlayerEngine(
     val currentPositionMs = _currentPositionMs.asStateFlow()
 
     private var timelineUri: Uri? = null
+    // Changes when another film is opened or the player is left; subtitle work for the old one stops.
+    private var timelineRevision = 0L
     private val _durationMs = MutableStateFlow(0L)
     val durationMs = _durationMs.asStateFlow()
 
@@ -303,6 +311,13 @@ class HiPlayerEngine(
 
     private val _equalizerBandsDb = MutableStateFlow(List(5) { 0f })
     val equalizerBandsDb = _equalizerBandsDb.asStateFlow()
+    private val audioEffectsPrefs = context.getSharedPreferences("video_audio_effects", Context.MODE_PRIVATE)
+    private val _bassBoostStrength = MutableStateFlow(audioEffectsPrefs.getInt("bass", 0).coerceIn(0, 1000))
+    /** Extra bass for videos, 0 to 1000. */
+    val bassBoostStrength = _bassBoostStrength.asStateFlow()
+    private val _surroundStrength = MutableStateFlow(audioEffectsPrefs.getInt("surround", 0).coerceIn(0, 1000))
+    /** 3D surround for videos, 0 to 1000. Works on videos played by the main engine (Media3). */
+    val surroundStrength = _surroundStrength.asStateFlow()
 
     private val _audioDelayMs = MutableStateFlow(0L)
     val audioDelayMs = _audioDelayMs.asStateFlow()
@@ -397,7 +412,7 @@ class HiPlayerEngine(
         softwareGain = gain.coerceIn(1f, 2f)
         val current = _pictureGrade.value
         if (commit) applyVideoGrade()
-        else if (current != null && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))) {
+        else if (current != null && !_isHdrContent.value) {
             _pictureGrade.value = current.copy(boost = softwareGain)
         }
     }
@@ -443,9 +458,10 @@ class HiPlayerEngine(
             _pictureGrade.value = null
             return
         }
-        // HDR already plays at the screen's HDR brightness on the direct path. Unless the
-        // pipeline can keep it HDR, a boost would turn it into darker SDR: skip it.
-        val boostable = softwareGain > 1f && (!_isHdrContent.value || HdrOutputSupport.canOutputHdr(context))
+        // HDR already plays at the screen's full HDR brightness on the direct path. A boost
+        // above 100% moved it onto HiOne's own drawing, where the phone's HDR handling made
+        // the picture darker, not brighter. HDR keeps the direct path; boost is for SDR.
+        val boostable = softwareGain > 1f && !_isHdrContent.value
         val grade = when {
             picturePipelineFailed -> null
             preset != null -> PictureGrade(preset, if (boostable) softwareGain else 1f)
@@ -476,7 +492,8 @@ class HiPlayerEngine(
     fun setSubtitleOffset(ms: Long) {
         _subtitleOffsetMs.value = ms
         if (_usesVlc.value) vlcPlayback?.setDelays(_audioDelayMs.value, ms)
-        if (lastExternalSubtitleRawText != null) {
+        // LibVLC shifts a loaded subtitle file with the delay above: nothing to reload.
+        if (lastExternalSubtitleRawText != null && !_usesVlc.value) {
             reapplyExternalSubtitleWithOffset()
         }
     }
@@ -493,8 +510,11 @@ class HiPlayerEngine(
      */
     fun loadExternalSubtitleFile(uri: Uri) {
         externalSubtitleReadJob?.cancel()
-        val videoUri = if (_usesVlc.value) vlcActiveUri else exoPlayer?.currentMediaItem?.localConfiguration?.uri
-        val loadRevision = routingRevision
+        // The film being opened, not the player's item: during Next/Previous the old,
+        // stopped file is still the player's item while the new one is checked, and
+        // binding the subtitle to it reopened the old film from 0:00.
+        val videoUri = timelineUri ?: return
+        val filmRevision = timelineRevision
         externalSubtitleReadJob = coroutineScope.launch {
             val text = withContext(Dispatchers.IO) {
                 runCatching {
@@ -509,8 +529,7 @@ class HiPlayerEngine(
                     }
                 }.getOrNull()
             }
-            val current = if (_usesVlc.value) vlcActiveUri else exoPlayer?.currentMediaItem?.localConfiguration?.uri
-            if (current != videoUri || routingRevision != loadRevision) return@launch
+            if (timelineUri != videoUri || timelineRevision != filmRevision) return@launch
             if (text == null) { _playerError.value = "Could not read subtitle file."; return@launch }
             lastExternalSubtitleRawText = text
             lastExternalSubtitleMimeType = guessSubtitleMimeType(uri.toString())
@@ -524,21 +543,39 @@ class HiPlayerEngine(
     private fun reapplyExternalSubtitleWithOffset() {
         val raw = lastExternalSubtitleRawText ?: return
         val mime = lastExternalSubtitleMimeType ?: MimeTypes.TEXT_VTT
-        val videoUri = if (_usesVlc.value) vlcActiveUri else exoPlayer?.currentMediaItem?.localConfiguration?.uri
-        videoUri ?: return
+        val videoUri = timelineUri ?: return
+        val filmRevision = timelineRevision
+        if (_usesVlc.value && vlcActiveUri == videoUri) {
+            // LibVLC shows the file on the open film and shifts it with its own subtitle
+            // delay. Reloading moved the film to Media3, which restarted the picture
+            // pipeline, HDR and the gesture surface.
+            coroutineScope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    java.io.File.createTempFile("hiplayer_sub", subtitleExtensionFor(mime), context.cacheDir).apply { writeText(raw) }
+                }
+                val vlc = vlcPlayback
+                if (timelineUri != videoUri || timelineRevision != filmRevision || !_usesVlc.value ||
+                    vlcActiveUri != videoUri || vlc == null) { file.delete(); return@launch }
+                // Kept for this film if it later moves to Media3 (for example for a picture mode).
+                activeExternalSubtitleUri = Uri.fromFile(file)
+                activeExternalSubtitleMime = mime
+                vlc.addSubtitle(Uri.fromFile(file))
+            }
+            return
+        }
         val position = _currentPositionMs.value
         val offset = _subtitleOffsetMs.value
-        val loadRevision = routingRevision
         coroutineScope.launch {
             val file = withContext(Dispatchers.IO) {
                 java.io.File.createTempFile("hiplayer_sub", subtitleExtensionFor(mime), context.cacheDir).apply {
                     writeText(if (offset == 0L) raw else shiftSubtitleTimestamps(raw, offset, mime))
                 }
             }
-            val current = if (_usesVlc.value) vlcActiveUri else exoPlayer?.currentMediaItem?.localConfiguration?.uri
-            if (current != videoUri || routingRevision != loadRevision || _subtitleOffsetMs.value != offset) { file.delete(); return@launch }
+            if (timelineUri != videoUri || timelineRevision != filmRevision || _subtitleOffsetMs.value != offset) { file.delete(); return@launch }
             vlcExoFallbackUri = videoUri
-            prepareMedia(videoUri, position, desiredAutoPlay, Uri.fromFile(file), mime, activeMimeType)
+            // The same film: keep its picture pipeline and HDR state.
+            prepareMedia(videoUri, position, desiredAutoPlay, Uri.fromFile(file), mime, activeMimeType,
+                resetDecoderRetry = false)
         }
     }
 
@@ -791,6 +828,24 @@ class HiPlayerEngine(
                 return
             }
             if (isUnsupportedVideoRendererFailure(details)) {
+                // The hardware decoder refused this file. Before showing an error, try it
+                // once in LibVLC, which can decode the same video in software.
+                val failedUri = exoPlayer?.currentMediaItem?.localConfiguration?.uri
+                if (failedUri != null && failedUri == timelineUri && softwareVlcUri != failedUri &&
+                    (failedUri.scheme == "file" || failedUri.scheme == "content") &&
+                    activeExternalSubtitleUri == null && !vlcInitializationFailed
+                ) {
+                    softwareVlcUri = failedUri
+                    val retryPosition = _currentPositionMs.value
+                    val failedRevision = routingRevision
+                    val mime = activeMimeType
+                    mainHandler.post {
+                        if (routingRevision != failedRevision || timelineUri != failedUri || _usesVlc.value) return@post
+                        prepareMedia(failedUri, retryPosition, desiredAutoPlay, mediaMimeType = mime,
+                            resetDecoderRetry = false)
+                    }
+                    return
+                }
                 _playerError.value = unsupportedVideoRendererMessage(details)
                 return
             }
@@ -1090,12 +1145,88 @@ class HiPlayerEngine(
             equalizer?.release()
             equalizer = null
         }
+        setupBassAndSurround(sessionId)
+    }
+
+    /** Bass boost and 3D surround ride on the same Media3 audio session as the equalizer. */
+    private fun setupBassAndSurround(sessionId: Int?) {
+        val audioSessionId = sessionId ?: exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
+        runCatching { bassBoost?.release() }; bassBoost = null
+        runCatching { virtualizer?.release() }; virtualizer = null
+        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET) return
+        bassBoost = runCatching { BassBoost(0, audioSessionId).takeIf { it.strengthSupported } }.getOrNull()
+        virtualizer = runCatching { Virtualizer(0, audioSessionId).takeIf { it.strengthSupported } }.getOrNull()
+        applyBassAndSurround()
+    }
+
+    private fun applyBassAndSurround() {
+        runCatching {
+            bassBoost?.apply {
+                setStrength(_bassBoostStrength.value.toShort())
+                enabled = _bassBoostStrength.value > 0
+            }
+        }
+        runCatching {
+            virtualizer?.apply {
+                setStrength(_surroundStrength.value.toShort())
+                enabled = _surroundStrength.value > 0
+            }
+        }
+    }
+
+    fun setBassBoost(strength: Int) {
+        val value = strength.coerceIn(0, 1000)
+        _bassBoostStrength.value = value
+        audioEffectsPrefs.edit().putInt("bass", value).apply()
+        applyBassAndSurround()
+        vlcPlayback?.setEqualizerAmps(vlcEqualizerAmps())
+    }
+
+    fun setSurround(strength: Int) {
+        val value = strength.coerceIn(0, 1000)
+        _surroundStrength.value = value
+        audioEffectsPrefs.edit().putInt("surround", value).apply()
+        applyBassAndSurround()
+    }
+
+    /** Back to Flat with no extra bass or surround. */
+    fun resetAudioEffects() {
+        setBassBoost(0)
+        setSurround(0)
+    }
+
+    /** The video equalizer's five bands for [preset], in dB. */
+    private fun presetGains(preset: String): FloatArray = when (preset) {
+        "Custom" -> _equalizerBandsDb.value.toFloatArray()
+        else -> VideoEqualizerPresets.gains[preset] ?: floatArrayOf(0f, 0f, 0f, 0f, 0f)
+    }
+
+    /**
+     * The same sound for videos LibVLC plays (MKV and others): VLC's own 10-band equalizer,
+     * fed from the five bands plus bass boost on the lowest bands. Null when everything is flat.
+     */
+    private fun vlcEqualizerAmps(): FloatArray? {
+        val gains = presetGains(_equalizerPreset.value)
+        val bassDb = _bassBoostStrength.value / 1000f * 8f
+        if (gains.all { it == 0f } && bassDb == 0f) return null
+        // VLC bands: 60, 170, 310, 600, 1k, 3k, 6k, 12k, 14k, 16k Hz -> positions on the 5-band curve.
+        val positions = floatArrayOf(0f, 0.5f, 1f, 1.5f, 2f, 2.7f, 3.2f, 3.8f, 4f, 4f)
+        val bassShare = floatArrayOf(1f, 0.8f, 0.4f, 0.1f, 0f, 0f, 0f, 0f, 0f, 0f)
+        return FloatArray(10) { band ->
+            val position = positions[band]
+            val low = position.toInt().coerceIn(0, gains.lastIndex)
+            val high = (low + 1).coerceAtMost(gains.lastIndex)
+            val fraction = position - low
+            val db = gains[low] + (gains[high] - gains[low]) * fraction + bassDb * bassShare[band]
+            db.coerceIn(-20f, 20f)
+        }
     }
 
     fun setEqualizerPreset(preset: String) {
         val normalized = preset.trim().ifBlank { "Flat" }
         _equalizerPreset.value = normalized
         applyEqualizerPreset(normalized)
+        vlcPlayback?.setEqualizerAmps(vlcEqualizerAmps())
     }
 
     fun setCustomEqualizerBand(index: Int, gainDb: Float) {
@@ -1105,25 +1236,13 @@ class HiPlayerEngine(
         _equalizerBandsDb.value = updated
         _equalizerPreset.value = "Custom"
         applyEqualizerPreset("Custom")
+        vlcPlayback?.setEqualizerAmps(vlcEqualizerAmps())
     }
 
     private fun applyEqualizerPreset(preset: String) {
         val eq = equalizer ?: return
         try {
-            val gainsDb = when (preset) {
-                "Bass Boost" -> floatArrayOf(8f, 5f, 2f, 0f, -1f)
-                "Jazz" -> floatArrayOf(4f, 2f, 0f, 2f, 4f)
-                "Rock" -> floatArrayOf(6f, 3f, -1f, 3f, 5f)
-                "Classical" -> floatArrayOf(3f, 0f, 2f, 4f, 3f)
-                "Vocal" -> floatArrayOf(-1f, 2f, 5f, 2f, -1f)
-                "Dance" -> floatArrayOf(6f, 3f, 0f, 4f, 6f)
-                "Electronic" -> floatArrayOf(5f, 1f, -2f, 3f, 7f)
-                "Acoustic" -> floatArrayOf(2f, 3f, 4f, 3f, 1f)
-                "Podcast" -> floatArrayOf(-2f, 1f, 5f, 3f, -3f)
-                "Movie" -> floatArrayOf(5f, 2f, 0f, 3f, 5f)
-                "Custom" -> _equalizerBandsDb.value.toFloatArray()
-                else -> floatArrayOf(0f, 0f, 0f, 0f, 0f)
-            }
+            val gainsDb = presetGains(preset)
             val range = eq.bandLevelRange
             val minLevel = range[0].toInt()
             val maxLevel = range[1].toInt()
@@ -1213,6 +1332,10 @@ class HiPlayerEngine(
         playbackEnded = false
         if (uri != timelineUri) {
             timelineUri = uri
+            timelineRevision++
+            // Another film: the last one's subtitle file must not follow it.
+            lastExternalSubtitleRawText = null
+            lastExternalSubtitleMimeType = null
             _currentPositionMs.value = startPositionMs.coerceAtLeast(0L)
             _durationMs.value = 0L
             _bufferedPositionMs.value = 0L
@@ -1233,6 +1356,15 @@ class HiPlayerEngine(
         if (needsProbe) {
             _isBuffering.value = true
             _playerError.value = null
+            // Next/Previous: while the new file is probed, the old one must not stay
+            // on screen with the clock reset to 0:00 (it looked like a restart).
+            if (!_usesVlc.value) exoPlayer?.let { old ->
+                val oldUri = old.currentMediaItem?.localConfiguration?.uri
+                if (oldUri != null && oldUri != uri) {
+                    _presentedPlayer.value = null
+                    old.stop()
+                }
+            }
             fun continueWith(result: LocalVideoProbe.Result) {
                 if (routeToken != routingRevision) return
                 routingTimeout?.let(mainHandler::removeCallbacks)
@@ -1251,13 +1383,20 @@ class HiPlayerEngine(
             return
         }
         if (uri != vlcActiveUri && uri != exoPlayer?.currentMediaItem?.localConfiguration?.uri) vlcExoFallbackUri = null
-        if (externalSubtitleUri == null && shouldUseVlc(uri, mediaMimeType) &&
+        if (externalSubtitleUri == null && (shouldUseVlc(uri, mediaMimeType) || softwareVlcUri == uri) &&
             vlcExoFallbackUri != uri && !vlcInitializationFailed
         ) {
             // Native initialization can throw UnsatisfiedLinkError on a device
             // even when the APK passed ELF checks in CI. Do not force-close
             // the entire app or stop a working Media3 instance first.
-            val backend = try {
+            // LibVLC's own loader exits the app on that error, so load it ourselves first.
+            // A file that already ended the app inside LibVLC opens with Media3.
+            val vlcSafe = VlcNativeLibraries.ensureLoaded()
+            if (!vlcSafe) vlcInitializationFailed = true
+            val backend = if (!vlcSafe || VlcCrashGuard.crashedOn(context, uri)) {
+                vlcExoFallbackUri = uri
+                null
+            } else try {
                 vlcSurfaceEngine
             } catch (error: LinkageError) {
                 vlcInitializationFailed = true
@@ -1287,6 +1426,7 @@ class HiPlayerEngine(
                     backend.setSpeed(_playbackSpeed.value)
                     backend.setMuted(rememberedMuted, _volumeBoostPercent.value)
                     backend.setDelays(_audioDelayMs.value, _subtitleOffsetMs.value)
+                    VlcCrashGuard.markOpening(context, uri)
                     backend.open(uri, startPositionMs, autoPlay, isGrowingDownloadUri(uri))
                     return
                 } catch (error: LinkageError) {
@@ -1309,6 +1449,7 @@ class HiPlayerEngine(
             vlcPlayback = null
             _usesVlc.value = false
             retiring?.release()
+            VlcCrashGuard.markClosed(context)
             // A newly selected paused Media3 player may never emit an
             // onIsPlayingChanged(false) callback: it has always been paused.
             // Do not retain the old VLC instance's last asynchronous sample.
@@ -1359,7 +1500,10 @@ class HiPlayerEngine(
         // Videos carry no cover art: give the background-play card the app-theme
         // artwork (Android 13+ colors the media card from it). Audio keeps its own art.
         val metadata = androidx.media3.common.MediaMetadata.Builder().setTitle(title)
-        if (mediaMimeType?.startsWith("audio/") != true) {
+        if (mediaMimeType?.startsWith("audio/") != true && uri.scheme in setOf("content", "file")) {
+            // A video on the phone shows its own frame in the notification.
+            metadata.setArtworkUri(uri)
+        } else if (mediaMimeType?.startsWith("audio/") != true) {
             runCatching { com.example.notifications.MediaArtwork.png(context) }.getOrNull()?.let {
                 metadata.setArtworkData(it, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             }
@@ -1592,10 +1736,12 @@ class HiPlayerEngine(
         pendingVideoPreparation = null
         surfaceWaitTimeout?.let(mainHandler::removeCallbacks)
         routingRevision++
+        timelineRevision++
         externalSubtitleReadJob?.cancel()
         routingTimeout?.let(mainHandler::removeCallbacks)
         routingTimeout = null
         if (_usesVlc.value) { vlcPlayback?.stop(); _usesVlc.value = false }
+        VlcCrashGuard.markClosed(context)
         vlcActiveUri = null
         vlcExoFallbackUri = null
         growingRetryJob?.cancel()
@@ -1782,20 +1928,22 @@ class HiPlayerEngine(
             details.contains("video/av01") -> "AV1"
             details.contains("video/hevc") || details.contains("video/h265") -> "HEVC"
             details.contains("video/vp9") -> "VP9"
-            else -> "this video format"
+            details.contains("video/avc") || details.contains("video/h264") -> "H.264"
+            else -> null
         }
         val resolution = when {
-            details.contains("[7680, 4320") || details.contains("7680,4320") -> "8K"
-            details.contains("[3840, 2160") || details.contains("3840,2160") -> "4K"
-            else -> "high-resolution"
+            details.contains("[7680, 4320") || details.contains("7680,4320") ||
+                details.contains("[4320, 7680") || details.contains("4320,7680") -> "8K"
+            details.contains("[3840, 2160") || details.contains("3840,2160") ||
+                details.contains("[2160, 3840") || details.contains("2160,3840") -> "4K"
+            else -> null
         }
-        return if (codec == "AV1") {
-            "Hardware AV1 decoding is unavailable and the automatic software fallback " +
-                "could not play this $resolution profile. Try a lower-resolution or SDR copy."
-        } else {
-            "This device cannot decode $resolution $codec video at this profile. " +
-                "Try a lower-resolution copy or a device with $codec hardware decoding."
+        if (codec == "AV1") {
+            return "Hardware AV1 decoding is unavailable and the automatic software fallback " +
+                "could not play this ${resolution ?: "video's"} profile. Try a lower-resolution or SDR copy."
         }
+        val what = listOfNotNull(resolution, codec).joinToString(" ").ifEmpty { "this" }
+        return "This device cannot decode $what video. Try a lower-resolution copy of the file."
     }
 
     private fun recoverWithPlayableAudioTrack(details: String): Boolean {
@@ -2187,6 +2335,8 @@ class HiPlayerEngine(
         loudnessEnhancer = null
         equalizer?.release()
         equalizer = null
+        runCatching { bassBoost?.release() }; bassBoost = null
+        runCatching { virtualizer?.release() }; virtualizer = null
         _presentedPlayer.value = null
         _playerInstance.value = null
         exoPlayer?.removeListener(playerListener)

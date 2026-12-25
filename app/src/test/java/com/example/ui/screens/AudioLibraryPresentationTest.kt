@@ -24,6 +24,13 @@ class AudioLibraryPresentationTest {
         assertEquals("Alpha", buildAudioLibraryPresentation(tracks, "", "Name", "Playlists", null).tracks.single().title)
         assertEquals(tracks, buildAudioLibraryPresentation(tracks, "", "Custom", "All Music", null).tracks)
     }
+    @Test fun mostPlayedPlaylistListsPlayedSongsMostFirst() {
+        val counts = mapOf(audioLibraryKey(tracks[0]) to 5)
+        val playlists = buildAudioLibraryPresentation(tracks, "", "Name", "Playlists", null, counts)
+        assertEquals(listOf(MOST_PLAYED_PLAYLIST, FAVORITES_PLAYLIST), playlists.groups.keys.toList())
+        assertEquals("Beta", playlists.groups.getValue(MOST_PLAYED_PLAYLIST).single().title)
+        assertEquals("Alpha", playlists.groups.getValue(FAVORITES_PLAYLIST).single().title)
+    }
     @Test fun importedTracksWithSameMediaIdGetDifferentStableKeys() {
         assertNotEquals(audioLibraryKey(tracks[0]), audioLibraryKey(tracks[1]))
     }

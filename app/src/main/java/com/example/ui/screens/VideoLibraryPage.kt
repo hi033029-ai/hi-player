@@ -177,6 +177,9 @@ internal fun VideoLibraryPage(
     // Overflow-menu deletion is independent from long-press multi-select.
     // A one-item delete must never turn on the library action bar.
     var pendingDeleteVideos by remember { mutableStateOf<List<VideoItem>?>(null) }
+    var pendingPrivateVideo by remember { mutableStateOf<VideoItem?>(null) }
+    var pendingMp3Video by remember { mutableStateOf<VideoItem?>(null) }
+    var showPremiumPlans by remember { mutableStateOf(false) }
     var showSelectionProperties by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val selectionMode = isVideoSelectionMode
@@ -461,7 +464,7 @@ internal fun VideoLibraryPage(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = palette.background,
+        containerColor = com.example.ui.theme.hiScreenContainerColor(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (includeHeader) TopAppBar(
@@ -762,6 +765,16 @@ internal fun VideoLibraryPage(
                                         exitVideoSelectionMode()
                                         pendingDeleteVideos = listOf(video)
                                     },
+                                    onMoveToPrivate = {
+                                        exitVideoSelectionMode()
+                                        pendingPrivateVideo = video
+                                    },
+                                    onConvertToMp3 = {
+                                        exitVideoSelectionMode()
+                                        // MP3 converter is a Premium feature; test builds unlock it.
+                                        if (com.example.billing.PremiumStore.premiumExtrasUnlocked()) pendingMp3Video = video
+                                        else showPremiumPlans = true
+                                    },
                                     reorderHandle = {
                                         Icon(
                                             Icons.Default.DragHandle,
@@ -836,6 +849,16 @@ internal fun VideoLibraryPage(
                                     onDelete = {
                                         exitVideoSelectionMode()
                                         pendingDeleteVideos = listOf(video)
+                                    },
+                                    onMoveToPrivate = {
+                                        exitVideoSelectionMode()
+                                        pendingPrivateVideo = video
+                                    },
+                                    onConvertToMp3 = {
+                                        exitVideoSelectionMode()
+                                        // MP3 converter is a Premium feature; test builds unlock it.
+                                        if (com.example.billing.PremiumStore.premiumExtrasUnlocked()) pendingMp3Video = video
+                                        else showPremiumPlans = true
                                     },
                                     reorderHandle = {
                                         Icon(
@@ -925,6 +948,50 @@ internal fun VideoLibraryPage(
                 }
             },
             confirmButton = { TextButton(onClick = { showSelectionProperties = false }) { Text("Close") } }
+        )
+    }
+
+    pendingMp3Video?.let { video ->
+        com.example.ui.components.Mp3ConvertConfirmDialog(
+            title = video.title,
+            onConfirm = {
+                pendingMp3Video = null
+                com.example.audio.Mp3Converter.start(context, video.uri, video.title)
+            },
+            onDismiss = { pendingMp3Video = null },
+        )
+    }
+    com.example.ui.components.Mp3ConvertStatusDialog()
+    if (showPremiumPlans) PremiumPlansScreen(onDismiss = { showPremiumPlans = false })
+
+    pendingPrivateVideo?.let { videoToHide ->
+        val canUsePrivate = com.example.billing.PremiumStore.privateFolderUnlocked()
+        AlertDialog(
+            modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
+            onDismissRequest = { pendingPrivateVideo = null },
+            title = { Text(if (canUsePrivate) "Move to private folder?" else "Private folder is Premium") },
+            text = {
+                Text(
+                    if (canUsePrivate) "${videoToHide.title} will leave your video list and gallery. Android may ask you to allow this. Open it from Settings, Private folder, with your PIN or fingerprint."
+                    else "The private folder is part of HiOne Premium. It hides videos behind your PIN or fingerprint."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (canUsePrivate) {
+                        android.widget.Toast.makeText(context, "Moving to your private folder…", android.widget.Toast.LENGTH_SHORT).show()
+                        com.example.privatevault.PrivateVault.add(context, listOf(videoToHide)) { moved ->
+                            // Give Android's media list a moment to drop the old file first.
+                            if (moved > 0) android.os.Handler(android.os.Looper.getMainLooper())
+                                .postDelayed({ libraryViewModel.refreshVideos(silent = true) }, 1500L)
+                        }
+                    } else {
+                        com.example.billing.PremiumStore.showPremium()
+                    }
+                    pendingPrivateVideo = null
+                }) { Text(if (canUsePrivate) "Move" else "See Premium") }
+            },
+            dismissButton = { TextButton(onClick = { pendingPrivateVideo = null }) { Text(if (canUsePrivate) "Cancel" else "Not now") } }
         )
     }
 
