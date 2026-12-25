@@ -15,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,15 +49,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.auth.GoogleAccountViewModel
 import com.example.downloads.BrowserDownloads
 import com.example.model.StreamUrlClassifier
+import com.example.ui.components.BrowserPageSkeleton
+import com.example.ui.components.BrowserSiteSkeleton
 import com.example.ui.components.GoogleAccountDialog
 import com.example.ui.screens.BrowserDownloadsPanel
+import com.example.ui.screens.BrowserLoadingPolicy
 import com.example.ui.screens.BrowserNavigationHost
+import com.example.ui.screens.BrowserPlaceholderLayout
 import com.example.ui.screens.BrowserSearchProvider
 import com.example.ui.screens.BrowserTabBackPolicy
 import com.example.ui.screens.GeckoBrowserArguments
+import com.example.ui.screens.HiBrowserHome
 import com.example.ui.screens.HiBrowserStore
+import com.example.ui.screens.HiBrowserToolbar
 import com.example.ui.screens.normalizeBrowserInput
 import com.example.ui.theme.AppAlertDialog as AlertDialog
+import com.example.ui.theme.LocalHiPalette
 
 /** Application-only owner; Activities and result registries are rebound, never retained. */
 internal class GeckoBrowserOwner(private val application: Application) : ViewModel() {
@@ -64,6 +72,8 @@ internal class GeckoBrowserOwner(private val application: Application) : ViewMod
     private var owned: GeckoBrowserServices? = null
     var failed by mutableStateOf(false)
         private set
+    /** False while the next [acquire] has the browser engine to start. */
+    val started: Boolean get() = owned != null || failed
     fun acquire(): GeckoBrowserServices? {
         if (failed) return null
         owned?.let { return it }
@@ -103,12 +113,31 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
         override fun <T : ViewModel> create(modelClass: Class<T>): T = GeckoBrowserOwner(application) as T
     } }
     val owner: GeckoBrowserOwner = viewModel(viewModelStoreOwner = activity, factory = factory)
+    // Starting the engine holds the screen still for a moment. The start page is drawn first, and
+    // the engine waits for the tab to finish sliding in, so opening the browser never looks stuck.
+    var starting by remember(owner) { mutableStateOf(!owner.started) }
+    var openFirst by remember(owner) { mutableStateOf<String?>(null) }
+    if (starting) {
+        GeckoBrowserStarting(arguments, owner.store, onVisit = { openFirst = it })
+        LaunchedEffect(owner) {
+            // A link from another app opens the browser without the slide: one drawn frame is enough.
+            if (arguments.externalUrl == null) kotlinx.coroutines.delay(TAB_SLIDE_MILLIS)
+            else repeat(2) { androidx.compose.runtime.withFrameNanos {} }
+            starting = false
+        }
+        return
+    }
     val services = owner.acquire()
     if (services == null) { BrowserUnavailable { owner.release(); arguments.onBack() }; return }
     val coordinator = services.coordinator
     val latest by rememberUpdatedState(arguments)
     val downloads by BrowserDownloads.downloads.collectAsStateWithLifecycle()
     var provider by remember(owner) { mutableStateOf(BrowserSearchProvider.entries.firstOrNull { it.name == owner.store.searchProviderName } ?: BrowserSearchProvider.GOOGLE) }
+    fun chooseSearchEngine(index: Int) {
+        val chosen = BrowserSearchProvider.entries.getOrNull(index) ?: return
+        provider = chosen
+        owner.store.searchProviderName = chosen.name
+    }
     var showSettings by remember { mutableStateOf(false) }
     var voiceUnavailable by remember { mutableStateOf(false) }
     val accountModel: GoogleAccountViewModel = viewModel(viewModelStoreOwner = activity)
@@ -242,6 +271,7 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
         if (fullscreenOrientation != null) activity.requestedOrientation = fullscreenOrientation
         onDispose { if (fullscreenOrientation != null) activity.requestedOrientation = previous }
     }
+    LaunchedEffect(openFirst) { openFirst?.let { openFirst = null; navigate(it) } }
     LaunchedEffect(arguments.externalUrl) { arguments.externalUrl?.let { navigate(it); latest.onExternalUrlConsumed() } }
     BackHandler {
         val activeId = coordinator.activeId
@@ -268,7 +298,7 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
             GeckoBrowserChrome(
                 coordinator = coordinator, store = owner.store,
                 providerNames = BrowserSearchProvider.entries.map { it.displayName }, selectedProvider = provider.displayName,
-                onProviderSelect = { index -> BrowserSearchProvider.entries.getOrNull(index)?.let { provider = it; owner.store.searchProviderName = it.name } },
+                onProviderSelect = ::chooseSearchEngine,
                 normalizeAddress = { normalizeBrowserInput(it, provider) },
                 onVoiceSearch = {
                     try { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
@@ -317,11 +347,13 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
             }) { Text("Expand video") }
         }
     }
-    if (showSettings) GeckoAppearanceDialog(
-        services.settings,
-        canReloadCurrentPage = coordinator.activeSnapshot.url.isNotBlank(),
-        onReloadCurrentPage = { coordinator.reload() },
-    ) { showSettings = false }
+    if (showSettings) GeckoSettingsPanel(
+        services, owner.store,
+        searchEngines = BrowserSearchProvider.entries.map { it.displayName }, searchEngine = provider.displayName,
+        onSearchEngine = ::chooseSearchEngine,
+        onAccount = { showAccount = true },
+        onDismiss = { showSettings = false },
+    )
     if (showAccount) GoogleAccountDialog(
         onDismiss = { showAccount = false },
         onPlayDriveMedia = { video -> showAccount = false; latest.onPlayAccountMedia(video) },
@@ -329,6 +361,47 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
     )
     if (voiceUnavailable) AlertDialog(onDismissRequest = { voiceUnavailable = false }, title = { Text("Voice search unavailable") },
         text = { Text("Type your search in the address bar instead.") }, confirmButton = { TextButton(onClick = { voiceUnavailable = false }) { Text("OK") } })
+}
+
+/** How long the app takes to slide to a newly chosen tab (MainActivity's main_tab_transition). */
+private const val TAB_SLIDE_MILLIS = 240L
+
+/** The browser as it will look once the engine is running, drawn from saved data alone. */
+@Composable
+private fun GeckoBrowserStarting(arguments: GeckoBrowserArguments, store: HiBrowserStore, onVisit: (String) -> Unit) {
+    val tabs = remember(store) { store.savedTabs() }
+    val lastTab = remember(store) { tabs.firstOrNull { it.id == store.savedActiveTabId }?.takeUnless { store.openStartPage } }
+    val url = remember(lastTab, arguments.externalUrl) { arguments.externalUrl ?: GeckoTabPersistence.safeUrl(lastTab?.url.orEmpty()) }
+    BrowserNavigationHost(modifier = arguments.modifier.fillMaxSize(), navigation = arguments.appNavigation,
+        revealButtonBottom = { GeckoArrowRow.bottom }) {
+        Box(Modifier.fillMaxSize().background(LocalHiPalette.current.background)
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+            if (url.isBlank()) HiBrowserHome(
+                isPrivate = false,
+                shortcuts = remember(store) { store.shortcuts().map { it.title to it.url } },
+                bookmarks = remember(store) { store.bookmarks().map { it.title to it.url } },
+                onVisit = onVisit, onAddShortcut = { _, _ -> }, onRemoveShortcut = {},
+                bottomInset = 72.dp,
+                extensions = { GeckoExtensionsHomeSection() },
+                frequentSites = remember(store) { store.frequentSites() },
+            ) else {
+                val layout = BrowserLoadingPolicy.placeholder(url, lastTab?.desktop == true)
+                if (layout == BrowserPlaceholderLayout.NONE) BrowserPageSkeleton() else BrowserSiteSkeleton(layout)
+            }
+            HiBrowserToolbar(
+                address = url, onAddressChange = {}, onSubmit = onVisit,
+                isPrivate = false, isSecure = false, isLoading = url.isNotBlank(), showReload = url.isNotBlank(),
+                tabCount = tabs.size.coerceAtLeast(1),
+                providers = emptyList(),
+                selectedProvider = (BrowserSearchProvider.entries.firstOrNull { it.name == store.searchProviderName }
+                    ?: BrowserSearchProvider.GOOGLE).displayName,
+                onProviderSelect = {}, onHome = {}, onVoiceSearch = {}, onReloadOrStop = {}, onShowTabs = {}, onMenu = {},
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                onDownloads = {},
+                extensionsButton = { GeckoExtensionsToolbarButton() },
+            )
+        }
+    }
 }
 
 @Composable

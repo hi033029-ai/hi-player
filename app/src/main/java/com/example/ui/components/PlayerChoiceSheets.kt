@@ -77,8 +77,9 @@ fun AudioTrackSheet(
     }
 }
 
+/** One choice in a bottom window, with a tick on the current one. */
 @Composable
-private fun ChoiceRow(
+internal fun ChoiceRow(
     label: String,
     selected: Boolean,
     detail: String? = null,

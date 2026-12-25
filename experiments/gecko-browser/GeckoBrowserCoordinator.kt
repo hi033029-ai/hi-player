@@ -16,6 +16,7 @@ import com.example.ui.screens.HiBrowserSavedTab
 internal interface GeckoTabStore {
     fun readTabs(): List<HiBrowserSavedTab>
     fun readActiveId(): Int
+    fun opensStartPage(): Boolean = false
     fun writeTabs(tabs: List<HiBrowserSavedTab>, activeId: Int)
     fun recordVisit(entry: HiBrowserEntry)
     fun clearHistory(completion: (Boolean) -> Unit)
@@ -25,6 +26,7 @@ internal interface GeckoTabStore {
 internal class GeckoHiBrowserTabStore(private val store: HiBrowserStore, private val executor: Executor = historyExecutor) : GeckoTabStore {
     override fun readTabs() = store.savedTabs()
     override fun readActiveId() = store.savedActiveTabId
+    override fun opensStartPage() = store.openStartPage
     override fun writeTabs(tabs: List<HiBrowserSavedTab>, activeId: Int) = store.saveTabs(tabs, activeId)
     override fun recordVisit(entry: HiBrowserEntry) { executor.execute { runCatching { store.addHistory(entry) } } }
     override fun clearHistory(completion: (Boolean) -> Unit) {
@@ -75,6 +77,7 @@ internal class GeckoBrowserCoordinator<View : Any>(
 
     init {
         val restored = GeckoTabPersistence.restore(store.readTabs(), store.readActiveId())
+            .let { if (store.opensStartPage()) GeckoTabPersistence.onStartPage(it) else it }
         restored.tabs.forEach { tab ->
             val state = restored.states.getValue(tab.id)
             snapshots[tab.id] = GeckoTabSnapshot(tab.id, false, state.url, state.title)

@@ -75,6 +75,11 @@ internal class HiBrowserStore(context: Context) {
         get() = prefs.getBoolean("auto_play_in_player", true)
         set(value) { prefs.edit().putBoolean("auto_play_in_player", value).apply() }
 
+    /** Opens the browser on the start page instead of the page that was open last. */
+    var openStartPage: Boolean
+        get() = prefs.getBoolean("open_start_page", false)
+        set(value) { prefs.edit().putBoolean("open_start_page", value).apply() }
+
     /** Page text size as a percentage of the site's own size (80–200). */
     var textZoom: Int
         get() = prefs.getInt("text_zoom", 100).coerceIn(80, 200)

@@ -25,6 +25,23 @@ internal object GeckoTabPersistence {
         )
     }
 
+    /**
+     * The same tabs, opened on a start page: an empty tab that is already there, or a new one.
+     * With no room for another tab the last page opens as usual.
+     */
+    fun onStartPage(restored: Restored): Restored {
+        if (restored.tabs.isEmpty()) return restored
+        restored.tabs.firstOrNull { restored.states[it.id]?.url.isNullOrBlank() }?.let { return restored.copy(activeId = it.id) }
+        if (restored.tabs.size >= GeckoTabRegistry.MAX_TABS) return restored
+        val ids = restored.tabs.map { it.id }.toSet()
+        val id = generateSequence(1) { it + 1 }.first { it !in ids }
+        return Restored(
+            tabs = restored.tabs + GeckoTabRegistry.Tab(id, false, null),
+            activeId = id,
+            states = restored.states + (id to DisplayState("", "New tab", false)),
+        )
+    }
+
     fun save(tabs: List<GeckoTabRegistry.Tab>, activeId: Int, states: Map<Int, DisplayState>): Saved {
         val regular = tabs.asSequence().filter { !it.privateTab && it.id > 0 }.distinctBy { it.id }
             .take(GeckoTabRegistry.MAX_TABS).toList()

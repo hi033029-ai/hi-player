@@ -281,7 +281,7 @@ internal fun BrowserClearDataDialog(
         text = {
             Column {
                 BrowserClearDataRow("Browsing history", "Pages you visited and back/forward lists", history) { history = it }
-                BrowserClearDataRow("Cookies and site data", "Clears embedded-site sessions and browser-routing choices. Device-browser sign-ins are unchanged.", cookies) { cookies = it }
+                BrowserClearDataRow("Cookies and site data", "Signs you out of websites and forgets which ones open in your phone's browser. Sign-ins in that browser stay.", cookies) { cookies = it }
                 BrowserClearDataRow("Cached images and files", "Pages may load slower next time", cache) { cache = it }
             }
         },
@@ -308,8 +308,8 @@ private fun BrowserClearDataRow(
     ) {
         Checkbox(checked = checked, onCheckedChange = onCheckedChange)
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(description, color = palette.textSecondary, fontSize = 10.sp)
+            Text(title, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = palette.textSecondary, fontSize = 13.sp)
         }
     }
 }

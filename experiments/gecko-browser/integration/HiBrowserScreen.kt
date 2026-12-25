@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import com.example.data.AppTextSize
-
 import android.os.Build
 import androidx.annotation.DoNotInline
 import androidx.annotation.RequiresApi
@@ -22,8 +20,6 @@ internal data class GeckoBrowserArguments(
     val appNavigation: @Composable () -> Unit,
     val onPlayDirectMedia: (String) -> Unit,
     val modifier: Modifier,
-    val appTextSizeSp: Int,
-    val onAppTextSizeChange: (Int) -> Unit,
     val onPlayAccountMedia: (com.example.model.VideoItem) -> Unit,
     val isInPictureInPicture: Boolean,
     val onEnterPictureInPicture: (() -> Boolean)?,
@@ -42,8 +38,6 @@ fun HiBrowserScreen(
     appNavigation: @Composable () -> Unit = {},
     onPlayDirectMedia: (String) -> Unit,
     modifier: Modifier = Modifier,
-    appTextSizeSp: Int = AppTextSize.DEFAULT,
-    onAppTextSizeChange: (Int) -> Unit = {},
     onPlayAccountMedia: (com.example.model.VideoItem) -> Unit = {},
     isInPictureInPicture: Boolean = false,
     onEnterPictureInPicture: (() -> Boolean)? = null,
@@ -61,7 +55,7 @@ fun HiBrowserScreen(
             confirmButton = { androidx.compose.material3.TextButton(onClick = onBack) { androidx.compose.material3.Text("Back") } })
     } else {
         Api26Browser.Content(GeckoBrowserArguments(onBack, appNavigation, onPlayDirectMedia, modifier,
-            appTextSizeSp, onAppTextSizeChange, onPlayAccountMedia, isInPictureInPicture,
+            onPlayAccountMedia, isInPictureInPicture,
             onEnterPictureInPicture, externalUrl, openDownloads, onDownloadsConsumed,
             onExternalUrlConsumed, onPlayBrowserVideo, onOpenFolder))
     }

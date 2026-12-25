@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -52,7 +54,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -877,6 +878,10 @@ internal fun HiBrowserHome(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                // On a wide screen the sections stay together in the middle.
+                .wrapContentWidth(Alignment.CenterHorizontally)
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
                 .padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -895,23 +900,16 @@ internal fun HiBrowserHome(
                         Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = palette.primary, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(8.dp))
                         Column {
-                            Text("Private browsing", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Pages you open here aren't saved to history", color = palette.textSecondary, fontSize = 11.sp)
+                            Text("Private browsing", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Pages you open here aren't saved to history", color = palette.textSecondary, fontSize = 13.sp)
                         }
                     }
                 }
             }
             if (bookmarks.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Bookmark, contentDescription = null, tint = palette.primary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Saved bookmarks", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        Text(bookmarks.size.toString(), color = palette.textSecondary, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(20.dp))
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    HiHomeHeading("Saved bookmarks")
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -922,36 +920,14 @@ internal fun HiBrowserHome(
                     }
                 }
             }
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(20.dp))
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .animateContentSize(animationSpec = tween(durationMillis = 180))
                     .padding(horizontal = 4.dp),
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Quick links", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Row(
-                        modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
-                            .background(palette.surfaceElevated)
-                            .clickable(
-                                onClickLabel = if (editing) "Finish editing quick links" else "Edit quick links",
-                                role = androidx.compose.ui.semantics.Role.Button,
-                            ) { editing = !editing }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            if (editing) Icons.Default.Check else Icons.Default.Edit,
-                            contentDescription = null,
-                            tint = palette.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(if (editing) "Done" else "Edit", color = palette.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
+                HiHomeHeading("Quick links", if (editing) "Done" else "Edit",
+                    if (editing) "Finish editing quick links" else "Edit quick links") { editing = !editing }
                 val cells: List<Pair<String, String>?> = buildList {
                     addAll(shortcuts)
                     if (shortcuts.size < 12) add(null)
@@ -979,7 +955,7 @@ internal fun HiBrowserHome(
                 }
             }
             if (extensions != null) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
                 extensions()
             }
             // Sites already in Quick links aren't repeated here.
@@ -989,16 +965,10 @@ internal fun HiBrowserHome(
             }
             LaunchedEffect(frequent.isEmpty()) { if (frequent.isEmpty()) editingFrequent = false }
             if (!isPrivate && frequent.isNotEmpty()) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
                 Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("browser_frequent_sites")) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Frequently visited", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).semantics { heading() })
-                        TextButton(onClick = { editingFrequent = !editingFrequent }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(if (editingFrequent) "Done" else "Edit", color = palette.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
+                    HiHomeHeading("Frequently visited", if (editingFrequent) "Done" else "Edit",
+                        if (editingFrequent) "Finish editing visited sites" else "Edit visited sites") { editingFrequent = !editingFrequent }
                     frequent.chunked(4).forEach { row ->
                         Row(modifier = Modifier.fillMaxWidth()) {
                             row.forEach { site ->
@@ -1026,6 +996,20 @@ internal fun HiBrowserHome(
             },
             onDismiss = { adding = false },
         )
+    }
+}
+
+/** One heading style for every section of the start page, with its action at the end of the line. */
+@Composable
+internal fun HiHomeHeading(title: String, action: String? = null, actionLabel: String? = null, onAction: () -> Unit = {}) {
+    val palette = LocalHiPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f).semantics { heading() })
+        if (action != null) TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)
+            .semantics { if (actionLabel != null) contentDescription = actionLabel }) {
+            Text(action, color = palette.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

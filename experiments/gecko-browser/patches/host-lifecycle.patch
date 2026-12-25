@@ -10,9 +10,8 @@ diff --git a/experiments/gecko-browser/GeckoBrowserChrome.kt b/experiments/gecko
      permissionUi: GeckoPermissionUi? = null,
      services: GeckoBrowserServices? = null,
      modifier: Modifier = Modifier,
-@@ -64,6 +66,9 @@
+@@ -64,5 +66,8 @@
      var showClearData by remember { mutableStateOf(false) }
-     var showAppearance by remember { mutableStateOf(false) }
      var librarySection by remember { mutableStateOf<HiLibrarySection?>(null) }
 +    LaunchedEffect(openDownloads) {
 +        if (openDownloads) { librarySection = HiLibrarySection.DOWNLOADS; onDownloadsConsumed() }

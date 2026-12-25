@@ -687,11 +687,7 @@ internal fun GeckoExtensionsHomeSection() {
     val palette = LocalHiPalette.current
     val active = GeckoAddons.extensions.filter { it.metaData.enabled }
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Extensions", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { GeckoAddons.showManager = true }) { Text("Manage") }
-        }
+        com.example.ui.screens.HiHomeHeading("Extensions", "Manage", "Manage extensions") { GeckoAddons.showManager = true }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (extension in active) {
                 Column(

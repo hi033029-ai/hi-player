@@ -27,6 +27,22 @@ class GeckoTabPersistenceTest {
         assertEquals("New tab", restored.states.getValue(5).title)
     }
 
+    @Test fun startPageReusesAnEmptyTabOrAddsOneAndKeepsTheOthers() {
+        val pages = listOf(HiBrowserSavedTab(1, "https://example.org", "One"), HiBrowserSavedTab(3, "https://example.com", "Three"))
+        val added = GeckoTabPersistence.onStartPage(GeckoTabPersistence.restore(pages, 3))
+        assertEquals(listOf(1, 3, 2), added.tabs.map { it.id })
+        assertEquals(2, added.activeId)
+        assertEquals("", added.states.getValue(2).url)
+        assertEquals("https://example.com", added.states.getValue(3).url)
+        val reused = GeckoTabPersistence.onStartPage(GeckoTabPersistence.restore(pages + HiBrowserSavedTab(5, "", "New tab"), 1))
+        assertEquals(listOf(1, 3, 5), reused.tabs.map { it.id })
+        assertEquals(5, reused.activeId)
+        val full = GeckoTabPersistence.restore((1..12).map { HiBrowserSavedTab(it, "https://example.org/$it", "Page") }, 4)
+        assertEquals(full, GeckoTabPersistence.onStartPage(full))
+        val none = GeckoTabPersistence.restore(emptyList(), -1)
+        assertEquals(none, GeckoTabPersistence.onStartPage(none))
+    }
+
     @Test fun doesNotPersistCredentialBearingOrNonWebUrls() {
         val unsafe = listOf("https://user:password@example.org/", "https://example.org/?access_token=secret", "https://example.org/#code=secret", "https://example.org/?%74oken=secret", "file:///data/private", "javascript:alert(1)", "https://example.org/?X-Amz-Signature=secret")
         for (url in unsafe) {

@@ -62,7 +62,6 @@ internal fun GeckoBrowserChrome(
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     var showClearData by remember { mutableStateOf(false) }
-    var showAppearance by remember { mutableStateOf(false) }
     var librarySection by remember { mutableStateOf<HiLibrarySection?>(null) }
     var libraryRevision by remember { mutableIntStateOf(0) }
     var clearing by remember { mutableStateOf(false) }
@@ -137,7 +136,6 @@ internal fun GeckoBrowserChrome(
         LaunchedEffect(services.clearData.state) {
             if (services.clearData.state == GeckoClearDataState.COMPLETE || services.clearData.state == GeckoClearDataState.FAILED) libraryRevision++
         }
-        if (showAppearance) GeckoAppearanceDialog(services.settings) { showAppearance = false }
         if (showClearData) BrowserClearDataDialog(
             onConfirm = { history, cookies, cache ->
                 showClearData = false

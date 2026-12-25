@@ -590,8 +590,6 @@ class MainActivity : FragmentActivity() {
                                             NavTab.BROWSER -> {
                                                 Box(Modifier.fillMaxSize()) {
                                                     HiBrowserScreen(
-                                                        appTextSizeSp = settings.uiTextSizeSp,
-                                                        onAppTextSizeChange = libraryViewModel::setUiTextSize,
                                                         onPlayAccountMedia = { video ->
                                                             playerViewModel.playVideo(video)
                                                             currentScreen = AppScreen.Player
