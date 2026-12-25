@@ -41,11 +41,15 @@ internal fun createGeckoBrowserCoordinator(
         !GeckoPopupPolicy.isChallenge(target) && !com.example.auth.SecureWebSessions.isGoogleAuthentication(target) &&
             GeckoFeatureBridge.hijacksTappedLink(session, target, page)
     fun createTab(tab: GeckoTabRegistry.Tab, changed: (GeckoTabSnapshot) -> Unit, open: Boolean,
-                  openerPage: String = "", approvedInitialTarget: String? = null): GeckoManagedTab {
+                  openerPage: String = "", approvedInitialTarget: String? = null,
+                  blankSearch: GeckoSearchIntent? = null): GeckoManagedTab {
         lateinit var owned: GeckoManagedTab
         
         var selectedOrigin = openerPage
         var promptTicket: Triple<String, String, Long>? = null
+        var promptedBySearch = false
+        // A window opened blank for a search still has to go to that search.
+        var searchToReach = blankSearch
         var lastOpenedAt = -2000L
         fun siteRule(page: String) = if (tab.privateTab) "default" else siteRules.getString(android.net.Uri.parse(page).host.orEmpty(), "default")
         owned = GeckoManagedTab(
@@ -76,10 +80,13 @@ internal fun createGeckoBrowserCoordinator(
                 val page = coordinator.snapshots[tab.id]?.url.orEmpty()
                 val flagged = advertising(target, page)
                 val rule = siteRule(page)
-                val hijacked = store.popupBlock && rule != "allow" && hijacksTap(owned.engine.session, target, page)
+                val search = GeckoFeatureBridge.searchOpening(owned.engine.session, target, page)
+                val hijacked = store.popupBlock && rule != "allow" && search == null && hijacksTap(owned.engine.session, target, page)
                 val tapped = GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page, target, store.popupBlock)
+                val trusted = tapped || rule == "allow" || !store.popupBlock
                 val allow = coordinator.activeId == tab.id && !flagged && !hijacked && rule != "block" &&
-                    (tapped || rule == "allow" || !store.popupBlock)
+                    (trusted || search != null)
+                promptedBySearch = !trusted
                 promptTicket = if (allow) Triple(page, target, android.os.SystemClock.elapsedRealtime()) else null
                 GeckoFeatureBridge.notePopupRequest(owned.engine.session, target, allow)
                 finish(allow)
@@ -87,7 +94,7 @@ internal fun createGeckoBrowserCoordinator(
             onPopupRequested = { target ->
                 val page = coordinator.snapshots[tab.id]?.url.orEmpty()
                 val result = GeckoResult<GeckoSession>()
-                fun finish(approved: Boolean, approvedTarget: String?) {
+                fun finish(approved: Boolean, approvedTarget: String?, blankSearch: GeckoSearchIntent?) {
                     if (!approved || !coordinator.controller.isSession(tab.id, owned) ||
                         coordinator.snapshots[tab.id]?.url != page) {
                         result.complete(null)
@@ -95,7 +102,7 @@ internal fun createGeckoBrowserCoordinator(
                     }
                     val child = try {
                         coordinator.reservePopup(tab.id) { popup, callback ->
-                            createTab(popup, callback, false, page, approvedTarget)
+                            createTab(popup, callback, false, page, approvedTarget, blankSearch)
                         } as? GeckoManagedTab
                     } catch (error: Exception) {
                         result.completeExceptionally(error)
@@ -114,14 +121,19 @@ internal fun createGeckoBrowserCoordinator(
                 promptTicket = null
                 val reviewed = ticket != null && ticket.first == page && ticket.second == target && now - ticket.third in 0L..1000L
                 val rule = siteRule(page)
-                val hijacked = store.popupBlock && rule != "allow" && hijacksTap(owned.engine.session, target, page)
+                val search = GeckoFeatureBridge.searchOpening(owned.engine.session, target, page)
+                val hijacked = store.popupBlock && rule != "allow" && search == null && hijacksTap(owned.engine.session, target, page)
                 val tapped = GeckoFeatureBridge.consumeDownloadClick(owned.engine.session, page, target, true)
                 val activated = owned.engine.consumeWindowGesture(target)
+                val trusted = (reviewed && !promptedBySearch) || tapped || activated || rule == "allow" || !store.popupBlock
                 val allow = coordinator.activeId == tab.id && !flagged && !hijacked && rule != "block" && now - lastOpenedAt >= 1000L &&
-                    (reviewed || tapped || activated || rule == "allow" || !store.popupBlock)
-                if (allow) lastOpenedAt = now
+                    (trusted || search != null)
+                if (allow) {
+                    lastOpenedAt = now
+                    if (search != null) GeckoFeatureBridge.finishSearch(owned.engine.session)
+                }
                 GeckoFeatureBridge.notePopupRequest(owned.engine.session, target, allow)
-                finish(allow, target)
+                finish(allow, target, search.takeIf { !trusted && target == "about:blank" })
                 result
             },
             onFailedDocument = { destination ->
@@ -147,7 +159,9 @@ internal fun createGeckoBrowserCoordinator(
                         if (coordinator.isPopupSession(tab.id, owned)) coordinator.closeTab(tab.id)
                     }
                 }
-                if (advertising(target, selectedOrigin)) {
+                val expected = searchToReach
+                searchToReach = null
+                if (advertising(target, selectedOrigin) || (expected != null && !expected.opens(target))) {
                     closeChild()
                     return@review GeckoResult.deny()
                 }

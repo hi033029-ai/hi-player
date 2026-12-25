@@ -65,6 +65,7 @@ internal object GeckoFeatureBridge {
         blockedPopups.remove(session)
         tapStarts.remove(session)
         popupAsks.remove(session)
+        searches.remove(session)
         ports.remove(session)?.disconnect()
         clients.remove(session)
         waiting.remove(session)
@@ -86,6 +87,20 @@ internal object GeckoFeatureBridge {
     private val popupAsks = WeakHashMap<GeckoSession, PopupAsk>()
     /** When this tab last had a page popup blocked; an ad script's tap hijack. */
     private val blockedPopups = WeakHashMap<GeckoSession, Long>()
+    /** The last search run on each tab's page (see [GeckoSearchIntent]). */
+    private val searches = WeakHashMap<GeckoSession, Pair<GeckoSearchIntent, Long>>()
+    /**
+     * The search just run on this page, when this new window is where it leads. A blank window
+     * leads nowhere yet, so its first address has to be checked as well.
+     */
+    fun searchOpening(session: GeckoSession, target: String, page: String): GeckoSearchIntent? {
+        val (search, at) = searches[session] ?: return null
+        if (android.os.SystemClock.elapsedRealtime() - at !in 0L..5000L ||
+            search.page.substringBefore('#') != page.substringBefore('#')) return null
+        return search.takeIf { target == "about:blank" || it.opens(target) }
+    }
+    /** One search opens one window. */
+    fun finishSearch(session: GeckoSession) { searches.remove(session) }
     fun clearDownloadClick(session: GeckoSession) { downloadClicks.remove(session) }
     fun notePopupBlocked(session: GeckoSession) { blockedPopups[session] = android.os.SystemClock.elapsedRealtime() }
     /** Every new-window request, allowed or not: a cancelled tap is only rescued after one. */
@@ -237,6 +252,15 @@ internal object GeckoFeatureBridge {
                     if (sameDocument(sender.url, message.optString("page"), page))
                         tapStarts[session] = TapStart(page, message.optString("href"), message.optBoolean("control"),
                             android.os.SystemClock.elapsedRealtime())
+                }
+                "search" -> {
+                    val session = sender.session ?: return null
+                    val page = client.page()
+                    val typed = message.optJSONArray("words") ?: return null
+                    val words = (0 until minOf(typed.length(), 2)).map { typed.optString(it).take(200) }
+                    if (sameDocument(sender.url, message.optString("page"), page))
+                        searches[session] = GeckoSearchIntent(page, words, message.optString("action").takeIf(::validWebUrl).orEmpty()) to
+                            android.os.SystemClock.elapsedRealtime()
                 }
                 "rescue-tap" -> {
                     // The page cancelled a tap on a real link and tried to open a popup,

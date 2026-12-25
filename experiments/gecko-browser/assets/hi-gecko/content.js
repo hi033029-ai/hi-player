@@ -79,6 +79,62 @@
       if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
       const target = event.target instanceof Element ? event.target : null;
       port.postMessage({kind:"tap-start", page:location.href, href:linkHref(target), control:tapControl(target)});
+      const element = pressed(event);
+      if (searchBox && searchBox.isConnected && element && element !== searchBox && beside(searchBox, element)) {
+        const choice = element.closest('[role="option"],li');
+        noteSearch(searchBox, null, choice ? choice.textContent.trim() : "");
+      } else if (isSearchBox(element)) searchBox = element;
+    }, true);
+    // A search can open its results in a new tab. The keyboard's Search key is not a tap, and many
+    // magnifier icons are not real buttons, so the browser is told about the search itself. It
+    // then lets a window through only when that window goes to this search. Sign-in and contact
+    // fields are never looked at.
+    let searchBox = null;
+    const pressed = event => {
+      const element = event.composedPath()[0];
+      return element instanceof Element ? element : null;
+    };
+    const isSearchBox = element => {
+      const line = element instanceof HTMLInputElement && (element.type === "search" || element.type === "text");
+      if (!line && !(element instanceof HTMLTextAreaElement)) return false;
+      const about = ["name", "id", "class", "placeholder", "aria-label", "title", "autocomplete"]
+        .map(name => element.getAttribute(name) || "").join(" ");
+      if (/user|login|mail|phone|pass|otp|card|cvv|address/i.test(about) && element.type !== "search") return false;
+      if (element.type === "search" || element.closest('[role="search"]') || element.getAttribute("role") === "searchbox" ||
+        element.inputMode === "search" || element.enterKeyHint === "search" ||
+        /^(?:q|s|k|w|wd|kw)$/i.test(element.getAttribute("name") || "") || /search|query|keyword|find/i.test(about)) return true;
+      // A form with one line to fill in and nothing private in it.
+      const form = line && element.form;
+      return !!form && !form.querySelector('input[type="password"],input[type="email"],input[type="tel"],textarea') &&
+        form.querySelectorAll('input:not([type]),input[type="text"]').length === 1;
+    };
+    const beside = (box, element) => {
+      if ((box.form && box.form.contains(element)) || element.closest('[role="option"]')) return true;
+      for (let around = box.parentElement, depth = 0; around && around !== document.body && depth < 4; around = around.parentElement, depth++)
+        if (around.contains(element)) return true;
+      return false;
+    };
+    const noteSearch = (box, submitter, choice) => {
+      const typed = box.value.trim().slice(0, 200);
+      if (!typed) return;
+      let action = "";
+      if (box.form) try {
+        const where = new URL(submitter?.getAttribute("formaction") || box.form.getAttribute("action") || "", document.baseURI);
+        if (where.protocol === "https:" || where.protocol === "http:") action = where.origin + where.pathname;
+      } catch (_) {}
+      port.postMessage({kind:"search", page:location.href, words:choice ? [typed, choice.slice(0, 200)] : [typed], action});
+    };
+    window.addEventListener("input", event => {
+      if (event.isTrusted && isSearchBox(pressed(event))) searchBox = pressed(event);
+    }, true);
+    window.addEventListener("keydown", event => {
+      if (!event.isTrusted || (event.key !== "Enter" && event.keyCode !== 13)) return;
+      const box = pressed(event);
+      if (isSearchBox(box)) { searchBox = box; noteSearch(box, null, ""); }
+    }, true);
+    window.addEventListener("submit", event => {
+      // Only a box the person used: a page can submit forms of its own.
+      if (event.isTrusted && searchBox && searchBox.form === event.target) noteSearch(searchBox, event.submitter, "");
     }, true);
     // Some ad scripts cancel the touch itself (preventDefault on touchend) after opening their
     // popup, so the browser never sends a click and the link simply does nothing. When that
