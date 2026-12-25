@@ -115,11 +115,11 @@ private fun SmbSetupDialog(onDismiss: () -> Unit, onConnected: () -> Unit, model
     AlertDialog(onDismissRequest = cancel, title = { Text("Connect network folder") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Use a read-only account on a NAS or shared computer. The share must already exist; HiOne does not configure your server.")
-            OutlinedTextField(host, { host = it }, label = { Text("Server hostname or IP") }, placeholder = { Text("192.168.1.10") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(share, { share = it }, label = { Text("Share name") }, placeholder = { Text("Media") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(username, { username = it }, label = { Text("Username") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), enabled = !busy, singleLine = true)
-            OutlinedTextField(domain, { domain = it }, label = { Text("Domain (optional)") }, enabled = !busy, singleLine = true)
+            OutlinedTextField(host, { host = it }, label = { Text("Server hostname or IP") }, placeholder = { Text("192.168.1.10") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(share, { share = it }, label = { Text("Share name") }, placeholder = { Text("Media") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(username, { username = it }, label = { Text("Username") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(domain, { domain = it }, label = { Text("Domain (optional)") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(encrypted, { encrypted = it }, enabled = !busy); Text("Require SMB3 encryption", Modifier.weight(1f)) }
             if (!encrypted) Text("Unencrypted SMB2/3: only use on a trusted local network or VPN. Signing remains required; SMB1 is never enabled.")
             message?.let { Text(it) }

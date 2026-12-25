@@ -648,7 +648,7 @@ fun AudioTrackCard(
                     IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.MoreVert, "Audio options", tint = palette.textSecondary)
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, title = track.title) {
                         DropdownMenuItem(text = { Text("Delete") }, onClick = {
                             menuExpanded = false
                             onDelete()

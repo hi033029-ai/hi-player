@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -64,7 +65,7 @@ fun ArchivePasswordDialog(archiveName: String, wrongPassword: Boolean, onExtract
                     onValueChange = { password = it },
                     label = { Text("Password") },
                     singleLine = true,
-                    modifier = Modifier.focusRequester(focus),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
                     keyboardActions = KeyboardActions(onDone = { submit() }),

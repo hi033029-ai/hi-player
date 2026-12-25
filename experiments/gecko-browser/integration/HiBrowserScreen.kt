@@ -55,7 +55,7 @@ fun HiBrowserScreen(
     onOpenFolder: ((String) -> Unit)? = null,
 ) {
     if (!GeckoEnginePolicy.supported(Build.VERSION.SDK_INT)) {
-        androidx.compose.material3.AlertDialog(onDismissRequest = onBack,
+        com.example.ui.theme.AppAlertDialog(onDismissRequest = onBack,
             title = { androidx.compose.material3.Text("Browser unavailable") },
             text = { androidx.compose.material3.Text("HiBrowser requires Android 8 or newer for GeckoView.") },
             confirmButton = { androidx.compose.material3.TextButton(onClick = onBack) { androidx.compose.material3.Text("Back") } })

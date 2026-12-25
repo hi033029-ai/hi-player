@@ -1,8 +1,12 @@
 package com.example.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -52,7 +58,26 @@ import com.example.player.ColorPresets
 import kotlin.math.abs
 import kotlinx.coroutines.flow.first
 
-private val HdrMenuShape = RoundedCornerShape(16.dp)
+private val HdrPanelShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+/**
+ * The panel is part of the player screen, not a separate window, so the picture above it stays
+ * undimmed while it is adjusted. It slides up from the bottom edge like the app's other windows.
+ */
+@Composable
+private fun Modifier.hdrPanel(): Modifier {
+    val below = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { below.animateTo(0f, tween(durationMillis = 250, easing = FastOutSlowInEasing)) }
+    return widthIn(max = 640.dp)
+        .fillMaxWidth()
+        .heightIn(max = 420.dp)
+        .graphicsLayer { translationY = size.height * below.value }
+        .clip(HdrPanelShape)
+        .background(Color(0xF20A0F19))
+        // Taps between the buttons stay on the panel instead of reaching the video.
+        .pointerInput(Unit) { detectTapGestures {} }
+        .navigationBarsPadding()
+}
 
 @Composable
 fun HdrPresetMenu(
@@ -92,15 +117,9 @@ fun HdrPresetMenu(
         }
         Column(
             modifier = modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .heightIn(max = 420.dp)
-                .navigationBarsPadding()
-                .clip(HdrMenuShape)
-                .background(Color(0xF20A0F19), HdrMenuShape)
-                .border(1.dp, Color.White.copy(alpha = 0.18f), HdrMenuShape)
+                .hdrPanel()
                 .verticalScroll(customizerScrollState)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("hdr_customizer"),
         ) {
             HdrMenuHeader(
@@ -255,11 +274,8 @@ fun HdrPresetMenu(
         }
         Column(
             modifier = modifier
-                .widthIn(max = 720.dp)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .clip(HdrMenuShape)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .hdrPanel()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("hdr_preset_menu"),
         ) {
             HdrMenuHeader(

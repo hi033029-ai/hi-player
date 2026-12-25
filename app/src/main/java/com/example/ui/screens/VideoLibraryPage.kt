@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import com.example.ui.theme.hiContainerBorder
-
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -418,7 +416,7 @@ internal fun VideoLibraryPage(
                                         DropdownMenu(
                                             expanded = sortMenuExpanded,
                                             onDismissRequest = { sortMenuExpanded = false },
-                                            modifier = Modifier.background(palette.surfaceElevated)
+                                            title = "Sort videos",
                                         ) {
                                             VideoSortOption.entries.forEach { option ->
                                                 DropdownMenuItem(
@@ -427,7 +425,7 @@ internal fun VideoLibraryPage(
                                                             option.displayName,
                                                             color = if (sortOption == option) palette.primary else palette.textPrimary,
                                                             fontWeight = if (sortOption == option) FontWeight.Bold else FontWeight.Normal,
-                                                            fontSize = 12.5.sp
+                                                            fontSize = 14.sp
                                                         )
                                                     },
                                                     onClick = {
@@ -893,7 +891,6 @@ internal fun VideoLibraryPage(
 
     renameTarget?.let { video ->
         AlertDialog(
-            modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { renameTarget = null },
             title = { Text("Rename video") },
             text = {
@@ -918,7 +915,6 @@ internal fun VideoLibraryPage(
     if (showSelectionProperties) {
         val totalBytes = selectedVideos.sumOf { it.sizeBytes }
         AlertDialog(
-            modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { showSelectionProperties = false },
             title = { Text("Video properties") },
             text = {
@@ -934,7 +930,6 @@ internal fun VideoLibraryPage(
 
     pendingDeleteVideos?.let { videosToDelete ->
         AlertDialog(
-            modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { pendingDeleteVideos = null },
             title = { Text("Delete permanently?") },
             text = {

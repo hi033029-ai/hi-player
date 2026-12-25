@@ -70,9 +70,9 @@ internal fun MusicLibraryToolbar(
             IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(48.dp).testTag("audio_sort_button")) {
                 Icon(Icons.AutoMirrored.Filled.Sort, "Sort music: $sort", tint = palette.textPrimary, modifier = Modifier.size(18.dp))
             }
-            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }, title = "Sort music") {
                 listOf("Custom", "Name", "Artist", "Duration", "Newest").forEach { option ->
-                    DropdownMenuItem(text = { Text(option, fontSize = 13.sp) },
+                    DropdownMenuItem(text = { Text(option, fontSize = 14.sp) },
                         trailingIcon = if (sort == option) {
                             { Icon(Icons.Default.Check, contentDescription = "Selected", tint = palette.primary, modifier = Modifier.size(18.dp)) }
                         } else null,

@@ -29,8 +29,6 @@ import com.example.downloads.*
 import kotlinx.coroutines.launch
 import com.example.filemanager.userMessage
 import com.example.ui.theme.LocalHiPalette
-import com.example.ui.theme.hiContainerBorder
-
 @Composable
 internal fun BrowserDownloadsPanel(downloads: List<BrowserDownload>, query: String, onPlay: (Long) -> Unit,
                                    onPlayFile: ((String) -> Unit)? = null, onOpenFolder: ((String) -> Unit)? = null) =
@@ -103,7 +101,6 @@ internal fun BrowserDownloadsPanel(
 
     rename?.let { download ->
         AlertDialog(
-            modifier = Modifier.hiContainerBorder(RoundedCornerShape(28.dp)),
             onDismissRequest = { rename = null },
             title = { Text("Rename file") },
             text = {
@@ -136,7 +133,6 @@ internal fun BrowserDownloadsPanel(
     details?.let { original ->
         val download = downloads.firstOrNull { it.id == original.id } ?: original
         AlertDialog(
-            modifier = Modifier.hiContainerBorder(RoundedCornerShape(28.dp)),
             onDismissRequest = { details = null },
             title = { Text("Download details") },
             text = {
@@ -386,7 +382,7 @@ private fun DownloadRowActions(
             DropdownMenu(
                 expanded = menu,
                 onDismissRequest = { menu = false },
-                modifier = Modifier.background(palette.surfaceElevated, RoundedCornerShape(12.dp)),
+                title = download.fileName,
             ) {
                 if ((download.isVideo || download.isCompletedAudio) && download.downloadedBytes > 0 &&
                     (download.status == BrowserDownloadStatus.COMPLETED || (!download.isActive && !download.ephemeral))

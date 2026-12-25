@@ -45,7 +45,7 @@ fun InlineSelectionToolbar(
             IconButton(onClick = onProperties, enabled = count > 0) { Icon(Icons.Default.Info, "Properties", tint = palette.textPrimary) }
         } else Box {
             IconButton(onClick = { showTools = true }, enabled = count > 0) { Icon(Icons.Default.MoreVert, "Selection tools", tint = palette.textPrimary) }
-            DropdownMenu(expanded = showTools, onDismissRequest = { showTools = false }) {
+            DropdownMenu(expanded = showTools, onDismissRequest = { showTools = false }, title = "$count selected") {
                 DropdownMenuItem(text = { Text("Properties") }, onClick = { showTools = false; onProperties() })
                 DropdownMenuItem(text = { Text("File organization") }, onClick = { showTools = false; onOrganize() })
             }

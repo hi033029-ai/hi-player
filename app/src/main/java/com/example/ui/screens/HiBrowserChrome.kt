@@ -269,10 +269,10 @@ internal fun HiBrowserToolbar(
                         HiProviderIcon(selectedProvider, 30.dp)
                     }
                 }
-                DropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }) {
+                DropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }, title = "Search engine") {
                     // Search engines are shown by their logos.
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1121,15 +1121,15 @@ private fun HiAddShortcutDialog(onAdd: (String, String) -> Unit, onDismiss: () -
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     AlertDialog(
-        modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
         onDismissRequest = onDismiss,
         title = { Text("Add shortcut") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
+                    modifier = Modifier.fillMaxWidth(),
                     label = { Text("Web address") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),

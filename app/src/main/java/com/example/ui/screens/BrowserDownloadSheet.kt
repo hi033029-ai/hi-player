@@ -102,7 +102,7 @@ internal fun BrowserDownloadSheet(
                     Spacer(Modifier.width(9.dp)); Text(destination, maxLines = 1)
                     Icon(Icons.Default.ArrowDropDown, null)
                 }
-                DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
+                DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }, title = "Save to") {
                     DropdownMenuItem(text = { Text("Download (default)") }, onClick = { treeUri = null; destination = "Download"; folderMenu = false })
                     DropdownMenuItem(text = { Text("Choose another folder…") }, onClick = {
                         folderMenu = false

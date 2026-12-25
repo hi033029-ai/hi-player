@@ -88,7 +88,7 @@ internal fun GeckoDownloadUi(controller: GeckoDownloadController, onPlay: ((Stri
                         Text(if (selectedTree != null) "Selected folder" else "Download (default)")
                         Icon(Icons.Default.ArrowDropDown, null, tint = palette.primary)
                     }
-                    DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
+                    DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }, title = "Save to") {
                         if (Build.VERSION.SDK_INT >= 29) DropdownMenuItem(text = { Text("Download (default)") }, onClick = { selectedTree = null; folderMenu = false })
                         DropdownMenuItem(text = { Text("Choose another folder…") }, onClick = {
                             folderMenu = false; requestedFor = state

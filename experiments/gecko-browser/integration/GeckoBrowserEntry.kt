@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +56,7 @@ import com.example.ui.screens.BrowserTabBackPolicy
 import com.example.ui.screens.GeckoBrowserArguments
 import com.example.ui.screens.HiBrowserStore
 import com.example.ui.screens.normalizeBrowserInput
+import com.example.ui.theme.AppAlertDialog as AlertDialog
 
 /** Application-only owner; Activities and result registries are rebound, never retained. */
 internal class GeckoBrowserOwner(private val application: Application) : ViewModel() {

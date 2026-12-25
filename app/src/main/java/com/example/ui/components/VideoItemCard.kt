@@ -330,13 +330,13 @@ fun VideoItemCard(
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
-                            modifier = Modifier.background(palette.surfaceElevated)
+                            title = video.title,
                         ) {
                             DropdownMenuItem(
                                 leadingIcon = {
-                                    Icon(Icons.Default.Headphones, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Headphones, contentDescription = null, tint = palette.primary, modifier = Modifier.size(20.dp))
                                 },
-                                text = { Text("Play in Background", color = palette.textPrimary, fontSize = 13.sp) },
+                                text = { Text("Play in Background", color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = {
                                     menuExpanded = false
                                     onPlayInBackground()
@@ -344,9 +344,9 @@ fun VideoItemCard(
                             )
                             DropdownMenuItem(
                                 leadingIcon = {
-                                    Icon(Icons.Default.Replay, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Replay, contentDescription = null, tint = palette.primary, modifier = Modifier.size(20.dp))
                                 },
-                                text = { Text("Play from start", color = palette.textPrimary, fontSize = 13.sp) },
+                                text = { Text("Play from start", color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = {
                                     menuExpanded = false
                                     onPlayFromStart()
@@ -358,14 +358,14 @@ fun VideoItemCard(
                                         if (video.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                                         contentDescription = null,
                                         tint = if (video.isFavorite) Color(0xFFFF2A55) else palette.primary,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 },
                                 text = {
                                     Text(
                                         if (video.isFavorite) "Remove from Favorites" else "Add to Favorites",
                                         color = palette.textPrimary,
-                                        fontSize = 13.sp
+                                        fontSize = 14.sp
                                     )
                                 },
                                 onClick = {
@@ -374,20 +374,20 @@ fun VideoItemCard(
                                 }
                             )
                             DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp)) },
-                                text = { Text("Rename", color = palette.textPrimary, fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = palette.primary, modifier = Modifier.size(20.dp)) },
+                                text = { Text("Rename", color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = { menuExpanded = false; onRename() }
                             )
                             DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp)) },
-                                text = { Text("Delete", color = Color(0xFFEF4444), fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp)) },
+                                text = { Text("Delete", color = Color(0xFFEF4444), fontSize = 14.sp) },
                                 onClick = { menuExpanded = false; onDelete() }
                             )
                             DropdownMenuItem(
                                 leadingIcon = {
-                                    Icon(Icons.Default.Info, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Info, contentDescription = null, tint = palette.primary, modifier = Modifier.size(20.dp))
                                 },
-                                text = { Text("Properties", color = palette.textPrimary, fontSize = 13.sp) },
+                                text = { Text("Properties", color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = {
                                     menuExpanded = false
                                     onShowDetails()
@@ -596,17 +596,17 @@ fun VideoGridCard(
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
-                            modifier = Modifier.background(palette.surfaceElevated)
+                            title = video.title,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Play in Background", color = palette.textPrimary, fontSize = 12.sp) },
+                                text = { Text("Play in Background", color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = {
                                     menuExpanded = false
                                     onPlayInBackground()
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Play from start", color = palette.textPrimary, fontSize = 12.sp) },
+                                text = { Text("Play from start", color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = {
                                     menuExpanded = false
                                     onPlayFromStart()
@@ -617,7 +617,7 @@ fun VideoGridCard(
                                     Text(
                                         if (video.isFavorite) "Remove Favorite" else "Add to Favorite",
                                         color = palette.textPrimary,
-                                        fontSize = 12.sp
+                                        fontSize = 14.sp
                                     )
                                 },
                                 onClick = {
@@ -626,15 +626,15 @@ fun VideoGridCard(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Rename", color = palette.textPrimary, fontSize = 12.sp) },
+                                text = { Text("Rename", color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = { menuExpanded = false; onRename() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Delete", color = Color(0xFFEF4444), fontSize = 12.sp) },
+                                text = { Text("Delete", color = Color(0xFFEF4444), fontSize = 14.sp) },
                                 onClick = { menuExpanded = false; onDelete() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Properties", color = palette.textPrimary, fontSize = 12.sp) },
+                                text = { Text("Properties", color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = {
                                     menuExpanded = false
                                     onShowDetails()

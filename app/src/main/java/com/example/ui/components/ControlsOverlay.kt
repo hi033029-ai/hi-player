@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.SkipNext
@@ -145,9 +144,7 @@ fun ControlsOverlay(
     onHdrBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onAspectBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onEqualizerBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    equalizerPresets: List<String> = emptyList(),
-    selectedEqualizerPreset: String = "",
-    onEqualizerPresetSelected: (String) -> Unit = {},
+    onLongPressEqualizer: (() -> Unit)? = null,
     onToggleSubtitles: () -> Unit,
     onOpenAudioSettings: () -> Unit,
     onOpenEqualizer: () -> Unit,
@@ -319,32 +316,10 @@ fun ControlsOverlay(
                             PlayerToolbarTextButton(Icons.Default.Speed, "Speed ${String.format("%.1fX", playbackSpeed)}", onCycleSpeed, width = utilityCellWidth)
                             PlayerToolbarTextButton(Icons.Default.Headphones, "Play as Audio", onToggleBgPlay, if (isBgPlayActive) chrome.content else chrome.content, width = utilityCellWidth)
                             // Tap opens the full equalizer; touch and hold lists its presets.
-                            Box {
-                                var showEqPresets by remember { mutableStateOf(false) }
-                                PlayerToolbarTextButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer, width = utilityCellWidth,
-                                    onLongClick = if (equalizerPresets.isEmpty()) null else ({ showEqPresets = true }),
-                                    onLongClickLabel = "Choose an equalizer preset",
-                                    modifier = Modifier.onGloballyPositioned { onEqualizerBounds(it.boundsInWindow()) })
-                                androidx.compose.material3.DropdownMenu(
-                                    expanded = showEqPresets,
-                                    onDismissRequest = { showEqPresets = false },
-                                    modifier = Modifier.heightIn(max = 360.dp),
-                                ) {
-                                    equalizerPresets.forEach { preset ->
-                                        androidx.compose.material3.DropdownMenuItem(
-                                            text = { Text(preset) },
-                                            leadingIcon = {
-                                                if (preset == selectedEqualizerPreset) Icon(Icons.Default.Check, contentDescription = "Selected")
-                                                else Spacer(Modifier.size(24.dp))
-                                            },
-                                            onClick = {
-                                                showEqPresets = false
-                                                onEqualizerPresetSelected(preset)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
+                            PlayerToolbarTextButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer, width = utilityCellWidth,
+                                onLongClick = onLongPressEqualizer,
+                                onLongClickLabel = "Choose an equalizer preset",
+                                modifier = Modifier.onGloballyPositioned { onEqualizerBounds(it.boundsInWindow()) })
                         }
                     }
                     // Timebar and Timestamps: no extra spacers. The bar's own touch area already

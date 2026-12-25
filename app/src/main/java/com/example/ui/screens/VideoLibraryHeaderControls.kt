@@ -117,10 +117,9 @@ internal fun VideoLibraryHeaderControls(
                     IconButton(onClick = { sortOpen = true }, modifier = Modifier.size(48.dp).testTag("sort_by_button")) {
                         Icon(Icons.Default.Sort, "Sort videos", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                     }
-                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false },
-                        modifier = Modifier.background(palette.surfaceElevated)) {
+                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }, title = "Sort videos") {
                         VideoSortOption.entries.forEach { option ->
-                            DropdownMenuItem(text = { Text(option.displayName, color = palette.textPrimary, fontSize = 11.sp) },
+                            DropdownMenuItem(text = { Text(option.displayName, color = palette.textPrimary, fontSize = 14.sp) },
                                 onClick = { sortOpen = false; onSort(option) })
                         }
                     }

@@ -2,8 +2,6 @@ package com.example.ui.screens
 
 import com.example.data.AppTextSize
 
-import com.example.ui.theme.hiContainerBorder
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -393,7 +391,6 @@ fun SettingsScreen(
     pendingPlaybackPermission?.let { mode ->
         val isBackground = mode == "background"
         AlertDialog(
-            modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { pendingPlaybackPermission = null },
             title = { Text(if (isBackground) "Allow Background Play?" else "Allow Picture-in-Picture?") },
             text = {

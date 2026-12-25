@@ -2068,11 +2068,11 @@ fun HiBrowserScreen(
 
     pendingVideoNavigation?.let { candidate ->
         AlertDialog(
-            modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { pendingVideoNavigation = null },
             title = { Text("Open video in HiOne?") },
             text = { Text("Your original page will stay open.\n\n" + candidate.take(300)) },
-            confirmButton = { TextButton(onClick = { pendingVideoNavigation = null; playBrowserVideo(activeTabId, candidate) }) { Text("Play video") } },
+            confirmButton = {
+                TextButton(onClick = { pendingVideoNavigation = null; playBrowserVideo(activeTabId, candidate) }) { Text("Play video") } },
             dismissButton = { TextButton(onClick = { pendingVideoNavigation = null }) { Text("Stay on page") } },
         )
     }

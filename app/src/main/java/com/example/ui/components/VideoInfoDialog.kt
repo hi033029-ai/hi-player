@@ -49,10 +49,8 @@ fun VideoInfoDialog(
     onDismiss: () -> Unit
 ) {
     AlertDialog(
-        modifier = androidx.compose.ui.Modifier.hiContainerBorder(RoundedCornerShape(16.dp)),
         onDismissRequest = onDismiss,
         containerColor = HiSurfaceDark,
-        shape = RoundedCornerShape(16.dp),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(

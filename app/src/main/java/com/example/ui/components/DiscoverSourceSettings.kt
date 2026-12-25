@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import com.example.ui.theme.hiContainerBorder
-
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
@@ -193,7 +191,6 @@ private fun JellyfinSetupDialog(
     val cancelSetup = { connectionJob?.cancel(); onDismiss() }
     DisposableEffect(Unit) { onDispose { connectionJob?.cancel() } }
     AlertDialog(
-        modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
         onDismissRequest = cancelSetup,
         containerColor = palette.surface,
         title = { Text("Connect Jellyfin", color = palette.textPrimary) },
@@ -253,7 +250,6 @@ private fun WebDavSetupDialog(
     val cancelSetup = { connectionJob?.cancel(); onDismiss() }
     DisposableEffect(Unit) { onDispose { connectionJob?.cancel() } }
     AlertDialog(
-        modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
         onDismissRequest = cancelSetup,
         containerColor = palette.surface,
         title = { Text("Connect WebDAV", color = palette.textPrimary) },
@@ -311,6 +307,7 @@ private fun SourceTextField(
 ) {
     val palette = LocalHiPalette.current
     OutlinedTextField(
+        modifier = Modifier.fillMaxWidth(),
         enabled = enabled,
         value = value,
         onValueChange = onValueChange,

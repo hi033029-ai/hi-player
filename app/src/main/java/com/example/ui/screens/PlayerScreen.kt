@@ -30,6 +30,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,7 +91,7 @@ import androidx.media3.exoplayer.SeekParameters
 import com.example.model.AspectRatioMode
 import com.example.model.VideoItem
 import com.example.player.findActivity
-import com.example.ui.components.AudioSettingsBottomSheet
+import com.example.ui.components.AudioTrackSheet
 import com.example.ui.components.ControlsOverlay
 import com.example.ui.components.FetchSubtitleUrlDialog
 
@@ -98,7 +100,8 @@ import com.example.ui.components.SubtitleSettingsBottomSheet
 import com.example.ui.components.VideoInfoDialog
 import com.example.ui.components.EqualizerBottomSheet
 import com.example.ui.components.VideoSettingsBottomSheet
-import com.example.ui.components.AspectRatioPickerOverlay
+import com.example.ui.components.AspectRatioSheet
+import com.example.ui.components.EqualizerPresetSheet
 import com.example.ui.components.SpeedOverlayIndicator
 import com.example.ui.ZoomOverlayIndicator
 import com.example.ui.AspectRatioOverlayIndicator
@@ -131,6 +134,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(
     playerViewModel: PlayerViewModel,
@@ -197,10 +201,8 @@ fun PlayerScreen(
     val availableAudioTracks by playerViewModel.engine.availableAudioTracks.collectAsState()
     val availableSubtitleTracks by playerViewModel.engine.availableSubtitleTracks.collectAsState()
     val telemetry by playerViewModel.engine.telemetry.collectAsState()
-    val volumeBoostPercent by playerViewModel.engine.volumeBoostPercent.collectAsState()
     val equalizerPreset by playerViewModel.engine.equalizerPreset.collectAsState()
     val equalizerBandsDb by playerViewModel.engine.equalizerBandsDb.collectAsState()
-    val audioDelayMs by playerViewModel.engine.audioDelayMs.collectAsState()
     val subtitleOffsetMs by playerViewModel.engine.subtitleOffsetMs.collectAsState()
     val activeSheet by playerViewModel.activeSheet.collectAsState()
     val showStartOverPrompt by playerViewModel.showStartOverPrompt.collectAsState()
@@ -350,6 +352,7 @@ fun PlayerScreen(
     var glSurfaceRef by remember { mutableStateOf<GlVideoSurface?>(null) }
     var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var showAspectPicker by remember { mutableStateOf(false) }
+    var showEqualizerPresets by remember { mutableStateOf(false) }
     var showAspectRatioIndicator by remember { mutableStateOf(false) }
     var isRatioTransitioning by remember { mutableStateOf(false) }
     var showSpeedOverlay by remember { mutableStateOf(false) }
@@ -358,6 +361,16 @@ fun PlayerScreen(
     var nativeHoldSeekDirection by remember(activePlayer) { mutableStateOf(0) }
     var showHdrPresetMenu by remember { mutableStateOf(false) }
     var showHdrCustomizer by remember { mutableStateOf(false) }
+    // The picture panel sits at the bottom edge, where the controls are, so they step aside for it.
+    val pictureMenuOpen = showHdrPresetMenu || showHdrCustomizer
+    val onVideoTap: () -> Unit = {
+        if (showHdrPresetMenu || showHdrCustomizer) {
+            showHdrPresetMenu = false
+            showHdrCustomizer = false
+        } else {
+            areControlsVisible = !areControlsVisible
+        }
+    }
     var hdrMenuInteractionNonce by remember { mutableStateOf(0) }
     var isHdrMenuInteracting by remember { mutableStateOf(false) }
     LaunchedEffect(showHdrPresetMenu, showHdrCustomizer, hdrMenuInteractionNonce, isHdrMenuInteracting,
@@ -527,13 +540,6 @@ fun PlayerScreen(
         activity?.requestedOrientation = screenOrientation
     }
 
-    LaunchedEffect(showAspectPicker) {
-        if (showAspectPicker) {
-            delay(4000)
-            showAspectPicker = false
-        }
-    }
-
     LaunchedEffect(showStartOverPrompt) {
         if (showStartOverPrompt) {
             delay(5_000)
@@ -564,15 +570,6 @@ fun PlayerScreen(
         videoPan = Offset.Zero
         delay(360)
         isRatioTransitioning = false
-    }
-
-    LaunchedEffect(activeSheet) {
-        if (activeSheet == ActiveSheet.AUDIO_SETTINGS) {
-            delay(5_000)
-            if (activeSheet == ActiveSheet.AUDIO_SETTINGS) {
-                playerViewModel.closeSheet()
-            }
-        }
     }
 
     LaunchedEffect(showSpeedOverlay, playbackSpeed) {
@@ -654,7 +651,7 @@ fun PlayerScreen(
         surface.onScrubMove = { delta -> playerViewModel.onScrubMove(delta) }
         surface.onScrubEnd = { playerViewModel.onScrubEnd() }
         surface.onScrubCancel = { playerViewModel.onScrubCancel() }
-        surface.onSingleTap = { areControlsVisible = !areControlsVisible }
+        surface.onSingleTap = onVideoTap
         surface.onDoubleTapLeft = { skipBy(-10_000L) }
         surface.onDoubleTapCenter = { playerViewModel.togglePlayPause() }
         surface.onDoubleTapRight = { skipBy(10_000L) }
@@ -959,7 +956,7 @@ fun PlayerScreen(
                 isLocked = isScreenLocked,
                 onSingleTap = {
                     if (isScreenLocked) showLockedUnlockControl = !showLockedUnlockControl
-                    else areControlsVisible = !areControlsVisible
+                    else onVideoTap()
                 },
                 onDoubleTapLeft = { skipBy(-10_000L) },
                 onDoubleTapCenter = { playerViewModel.togglePlayPause() },
@@ -1055,7 +1052,7 @@ fun PlayerScreen(
             )
         }
 
-        AspectRatioPickerOverlay(
+        AspectRatioSheet(
             visible = showAspectPicker,
             current = aspectRatioMode,
             onSelect = {
@@ -1063,7 +1060,17 @@ fun PlayerScreen(
                 showAspectPicker = false
                 showAspectRatioIndicator = true
             },
-            modifier = Modifier.align(Alignment.CenterStart),
+            onDismiss = { showAspectPicker = false },
+        )
+
+        EqualizerPresetSheet(
+            visible = showEqualizerPresets,
+            current = equalizerPreset,
+            onSelect = {
+                playerViewModel.setEqualizerPreset(it)
+                showEqualizerPresets = false
+            },
+            onDismiss = { showEqualizerPresets = false },
         )
 
         AspectRatioOverlayIndicator(
@@ -1147,7 +1154,7 @@ fun PlayerScreen(
         // 2. UI Controls Overlay Layer
         ControlsOverlay(
             onBottomControlsHeight = { bottomControlsHeight = with(controlsDensity) { it.toDp() } },
-            isVisible = areControlsVisible,
+            isVisible = areControlsVisible && !pictureMenuOpen,
             isLocked = isScreenLocked,
             showLockedUnlockControl = showLockedUnlockControl,
             isPlaying = isPlaying,
@@ -1179,6 +1186,7 @@ fun PlayerScreen(
                 if (locking) {
                     playerViewModel.closeSheet()
                     showAspectPicker = false
+                    showEqualizerPresets = false
                     showHdrPresetMenu = false
                     showHdrCustomizer = false
                 }
@@ -1205,9 +1213,7 @@ fun PlayerScreen(
             onHdrBounds = { guideHdrBounds = it },
             onAspectBounds = { guideAspectBounds = it },
             onEqualizerBounds = { guideEqualizerBounds = it },
-            equalizerPresets = com.example.ui.components.EqualizerPresetNames,
-            selectedEqualizerPreset = equalizerPreset,
-            onEqualizerPresetSelected = { playerViewModel.setEqualizerPreset(it) },
+            onLongPressEqualizer = { showEqualizerPresets = true },
             onLongPressHdrEnhance = {
                 showHdrPresetMenu = true
                 showHdrCustomizer = false
@@ -1268,13 +1274,6 @@ fun PlayerScreen(
                     .align(Alignment.TopCenter)
                     .padding(top = 56.dp),
             )
-        val pictureMenuBottomInset = if (areControlsVisible) {
-            val halfHeight = with(controlsDensity) { (containerSize.height / 2).toDp() }
-            val inset = minOf(bottomControlsHeight + 4.dp, halfHeight)
-            if (!showHdrCustomizer && containerSize.width > containerSize.height) {
-                (inset - 12.dp).coerceAtLeast(0.dp)
-            } else inset
-        } else 12.dp
         HdrPresetMenu(
             onClose = { showHdrPresetMenu = false; showHdrCustomizer = false },
             visible = showHdrPresetMenu || showHdrCustomizer,
@@ -1331,9 +1330,10 @@ fun PlayerScreen(
             },
             onUserInteraction = { hdrMenuInteractionNonce++ },
                             onAdjustingChange = { isHdrMenuInteracting = it },
+            // Most of the picture stays in view while it is being adjusted.
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 28.dp, bottom = pictureMenuBottomInset),
+                .align(Alignment.BottomCenter)
+                .heightIn(max = with(controlsDensity) { (containerSize.height * 0.6f).toDp() }),
         )
 
         if (isNetworkStream && isBuffering && !isPlaying && playerError == null && !isScreenLocked) {
@@ -1345,7 +1345,7 @@ fun PlayerScreen(
             )
         }
 
-        if (showStartOverPrompt && !isScreenLocked) {
+        if (showStartOverPrompt && !isScreenLocked && !pictureMenuOpen) {
             Button(
                 onClick = { playerViewModel.playCurrentVideoFromStart() },
                 modifier = Modifier
@@ -1361,23 +1361,26 @@ fun PlayerScreen(
             }
         }
 
-        // Error Card Overlay
+        // Error card, docked at the bottom like every other window
         playerError?.let { err ->
             val isDecoderCapabilityError = err.startsWith("This device cannot decode")
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xEE000000)),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.BottomCenter
             ) {
                 Card(
-                    border = androidx.compose.foundation.BorderStroke(1.dp, com.example.ui.theme.LocalHiPalette.current.surfaceBorder),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.padding(24.dp)
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding()
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
@@ -1401,8 +1404,8 @@ fun PlayerScreen(
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
                         ) {
                             Button(
                                 onClick = { currentVideo?.let { playerViewModel.playVideo(it) } },
@@ -1424,20 +1427,13 @@ fun PlayerScreen(
         // 4. Modal Bottom Sheets & Dialogs
         when (activeSheet) {
             ActiveSheet.AUDIO_SETTINGS -> {
-                AudioSettingsBottomSheet(
+                AudioTrackSheet(
                     audioTracks = availableAudioTracks,
-                    volumeBoostPercent = volumeBoostPercent,
-                    audioDelayMs = audioDelayMs,
                     onSelectTrack = {
                         playerViewModel.selectAudioTrack(it)
                         playerViewModel.closeSheet()
                     },
-                    onVolumeBoostChange = { playerViewModel.setVolumeBoost(it) },
-                    onAudioDelayChange = { playerViewModel.setAudioDelay(it) },
                     onDismiss = { playerViewModel.closeSheet() },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = 128.dp),
                 )
             }
             ActiveSheet.EQUALIZER -> {
