@@ -1,4 +1,5 @@
 import hashlib
+import time
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -10,13 +11,24 @@ COMPONENTS = [
  ('Gecko license notice', 'https://raw.githubusercontent.com/mozilla/gecko-dev/master/LICENSE', '373395d73e6664eb0dc595c0226ca74d3906b671')]
 
 
+
+def fetch(url, attempts=5):
+    # One dropped connection must not fail a whole build. Contents are still checked below.
+    for attempt in range(attempts):
+        try:
+            with urlopen(url, timeout=30) as response: return response.read()
+        except OSError:
+            if attempt == attempts - 1: raise
+            time.sleep(2 ** attempt)
+
+
 def notices(root):
     cache = Path(root) / 'build/gecko-license-cache'
     cache.mkdir(parents=True, exist_ok=True)
     output = ['HiOne Gecko component notices\n\nGeckoView 159.0.20261102144711: MPL 2.0 and bundled third-party terms. Complete Gecko notices are included in Gecko and available through Browser options > Gecko third-party notices.\nCorresponding Gecko source: https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/159.0.20261102144711/geckoview-159.0.20261102144711-sources.jar\nNative Media3/dav1d/cpu_features/FFmpeg source revisions and reproducible build commands: experiments/gecko-browser/aligned-decoders/build.sh in the HiOne source repository. Native libraries are dynamically loaded; rebuilding/replacing LGPL components is not prohibited.\n']
     for name, url, expected in COMPONENTS:
         path = cache / expected
-        data = path.read_bytes() if path.exists() else urlopen(url, timeout=30).read()
+        data = path.read_bytes() if path.exists() else fetch(url)
         actual = hashlib.sha1(b'blob ' + str(len(data)).encode() + bytes((0,)) + data).hexdigest()
         if actual != expected: raise ValueError('License source changed: ' + name)
         if not path.exists(): path.write_bytes(data)

@@ -59,12 +59,18 @@ class HttpDownloadTransferTest {
         assertArrayEquals(payload, target.readBytes())
     }
     @Test fun noValidatorRestartsSafely() {
+        var range: String? = null
+        var ifRange: String? = null
         server.createContext("/file") { x ->
-            assertNull(x.requestHeaders.getFirst("Range"))
+            // Starts from the first byte; "bytes=0-" only asks whether parts are possible.
+            range = x.requestHeaders.getFirst("Range")
+            ifRange = x.requestHeaders.getFirst("If-Range")
             x.sendResponseHeaders(200, payload.size.toLong()); x.responseBody.use { it.write(payload) }
         }
         val target = File(dir, "file.part").apply { writeBytes(ByteArray(100)) }
         HttpDownloadTransfer().download("$base/file", target, emptyMap(), null, null, {}, { _, _ -> })
+        assertEquals("bytes=0-", range)
+        assertNull(ifRange)
         assertArrayEquals(payload, target.readBytes())
     }
     @Test fun wrongRangeIsRejectedWithoutAppending() {
@@ -79,15 +85,16 @@ class HttpDownloadTransferTest {
         assertEquals(100L, target.length())
     }
     @Test fun unsatisfiableRangeRestarts() {
-        var calls = 0
+        val ranges = java.util.Collections.synchronizedList(mutableListOf<String?>())
         server.createContext("/file") { x ->
-            calls++
+            ranges += x.requestHeaders.getFirst("Range")
             if (x.requestHeaders.getFirst("Range") != null) { x.sendResponseHeaders(416, -1); x.close() }
             else { x.sendResponseHeaders(200, payload.size.toLong()); x.responseBody.use { it.write(payload) } }
         }
         val target = File(dir, "file.part").apply { writeBytes(ByteArray(100)) }
         HttpDownloadTransfer().download("$base/file", target, emptyMap(), "\"v1\"", null, {}, { _, _ -> })
-        assertEquals(2, calls)
+        // Resume refused, then parts refused, then the whole file in one piece.
+        assertEquals(listOf("bytes=100-", "bytes=0-", null), ranges.toList())
         assertArrayEquals(payload, target.readBytes())
     }
     @Test fun followsSameOriginRedirectAndPreservesHeaders() {
