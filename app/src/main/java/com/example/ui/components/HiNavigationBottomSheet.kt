@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
@@ -59,7 +58,6 @@ enum class NavTab {
     VIDEOS,
     MUSIC,
     BROWSER,
-    FILE_MANAGER,
     SETTINGS
 }
 
@@ -208,23 +206,7 @@ fun HiNavigationBottomSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 4. FILE MANAGER
-            NavHubTile(
-                title = "File Manager",
-                subtitle = "Explore Storage, Downloads & Media Folders",
-                badge = "Storage",
-                icon = Icons.Default.Folder,
-                iconColor = Color(0xFFE67E22),
-                isSelected = currentTab == NavTab.FILE_MANAGER,
-                onClick = {
-                    onTabSelected(NavTab.FILE_MANAGER)
-                },
-                testTag = "hub_tab_file_manager"
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // 5. SETTINGS
+            // 4. SETTINGS
             NavHubTile(
                 title = "Settings",
                 subtitle = "HW+ Decoder, 128MB Ultra-Buffer & Themes",

@@ -68,14 +68,4 @@ class ExampleRobolectricTest {
     libraryViewModel.setNavMode(com.example.viewmodel.LibraryNavMode.ALL_FOLDERS)
     assertEquals(com.example.viewmodel.LibraryNavMode.ALL_FOLDERS, libraryViewModel.navMode.value)
   }
-
-  @Test
-  fun `test FileManagerViewModel archive and document model`() {
-    val context = ApplicationProvider.getApplicationContext<android.app.Application>()
-    val fileManagerViewModel = com.example.viewmodel.FileManagerViewModel(context)
-    org.junit.Assert.assertNotNull(fileManagerViewModel.currentDirectory.value)
-    org.junit.Assert.assertNotNull(fileManagerViewModel.allArchives.value)
-    org.junit.Assert.assertNotNull(fileManagerViewModel.allDocuments.value)
-    org.junit.Assert.assertNotNull(fileManagerViewModel.folderFiles.value)
-  }
 }

@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayCircle
@@ -84,17 +83,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
-import com.example.model.PendingDownloadFormat
 import com.example.model.PublicWebVideoResolver
 import com.example.model.StreamUrlClassifier
 import com.example.model.StreamUrlResult
 import com.example.model.VideoItem
-import com.example.player.DownloadingFilesRegistry
 import com.example.ui.components.HiBottomNavigationBar
 import com.example.ui.components.HiNavigationBottomSheet
 import com.example.ui.components.NavTab
 import com.example.ui.components.HiPlayerHeader
-import com.example.ui.screens.FileManagerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MusicScreen
 import com.example.ui.screens.PlayerScreen
@@ -106,7 +102,7 @@ import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.HiPlayerTheme
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.getCustomPalette
-import com.example.viewmodel.FileManagerViewModel
+import com.example.viewmodel.RecycleBinViewModel
 import com.example.viewmodel.DiscoverViewModel
 import com.example.viewmodel.LibraryViewModel
 import com.example.viewmodel.MusicViewModel
@@ -140,7 +136,7 @@ class MainActivity : FragmentActivity() {
     private val libraryViewModel: LibraryViewModel by viewModels()
     private val playerViewModel: PlayerViewModel by viewModels()
     private val musicViewModel: MusicViewModel by viewModels()
-    private val fileManagerViewModel: FileManagerViewModel by viewModels()
+    private val recycleBinViewModel: RecycleBinViewModel by viewModels()
 
     private val _isInPipMode = mutableStateOf(false)
     // Android VIEW/SEND intents can arrive before Compose is created or while
@@ -180,26 +176,26 @@ class MainActivity : FragmentActivity() {
             ) {
                 val palette = LocalHiPalette.current
                 val libraryRefreshing by libraryViewModel.isLoading.collectAsStateWithLifecycle()
-                val fileMoveProgress by fileManagerViewModel.deleteProgress.collectAsStateWithLifecycle()
+                val fileMoveProgress by recycleBinViewModel.deleteProgress.collectAsStateWithLifecycle()
                 val trashConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-                    fileManagerViewModel.finishMediaTrashRequest(result.resultCode == android.app.Activity.RESULT_OK)
+                    recycleBinViewModel.finishMediaTrashRequest(result.resultCode == android.app.Activity.RESULT_OK)
                 }
-                LaunchedEffect(fileManagerViewModel) {
-                    fileManagerViewModel.mediaTrashRequests.collect { request ->
+                LaunchedEffect(recycleBinViewModel) {
+                    recycleBinViewModel.mediaTrashRequests.collect { request ->
                         try {
                             trashConsent.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
                         } catch (_: android.content.ActivityNotFoundException) {
-                            fileManagerViewModel.finishMediaTrashRequest(false)
+                            recycleBinViewModel.finishMediaTrashRequest(false)
                         } catch (_: android.content.IntentSender.SendIntentException) {
-                            fileManagerViewModel.finishMediaTrashRequest(false)
+                            recycleBinViewModel.finishMediaTrashRequest(false)
                         }
                     }
                 }
-                val fileActionMessage by fileManagerViewModel.deleteResultMessage.collectAsStateWithLifecycle()
+                val fileActionMessage by recycleBinViewModel.deleteResultMessage.collectAsStateWithLifecycle()
                 LaunchedEffect(fileActionMessage) {
                     fileActionMessage?.let {
                         android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show()
-                        fileManagerViewModel.dismissDeleteResult()
+                        recycleBinViewModel.dismissDeleteResult()
                         libraryViewModel.refreshVideos(silent = true)
                         musicViewModel.loadAudioTracks()
                     }
@@ -210,7 +206,7 @@ class MainActivity : FragmentActivity() {
                     restore = { if (it == "player" && playerViewModel.currentVideo.value != null) AppScreen.Player else AppScreen.Main },
                 )) { mutableStateOf<AppScreen>(AppScreen.Main) }
                 var tabHistory by rememberSaveable { mutableStateOf(arrayListOf(NavTab.VIDEOS.name)) }
-                val currentTab = NavTab.valueOf(tabHistory.last())
+                val currentTab = NavTab.entries.firstOrNull { it.name == tabHistory.last() } ?: NavTab.VIDEOS
                 // Set when a downloaded file is played from the browser, so returning shows the downloads list again.
                 var reopenDownloadsOnReturn by remember { mutableStateOf(false) }
                 fun navigateTab(tab: NavTab) {
@@ -226,7 +222,6 @@ class MainActivity : FragmentActivity() {
                 var showHubBottomSheet by remember { mutableStateOf(false) }
                 var showGlobalSearchDialog by rememberSaveable { mutableStateOf(false) }
                 var showStreamUrlDialog by rememberSaveable { mutableStateOf(false) }
-                var recycleBinOpenRequest by remember { mutableStateOf(0) }
                 var globalSearchQuery by rememberSaveable { mutableStateOf("") }
                 var streamUrl by sessionDrafts.streamUrl
                 var streamUrlError by remember { mutableStateOf<String?>(null) }
@@ -477,16 +472,8 @@ class MainActivity : FragmentActivity() {
                                                 onRefreshClick = {
                                                     libraryViewModel.refreshVideos()
                                                     musicViewModel.loadAudioTracks()
-                                                    fileManagerViewModel.refreshAll()
                                                 },
-                                                onStreamClick = if (currentTab == NavTab.FILE_MANAGER) null else ({ showStreamUrlDialog = true }),
-                                                extraActions = {
-                                                    if (currentTab == NavTab.FILE_MANAGER) {
-                                                        IconButton(onClick = { recycleBinOpenRequest++ }) {
-                                                            Icon(Icons.Default.DeleteSweep, contentDescription = "Recycle bin", tint = palette.textPrimary)
-                                                        }
-                                                    }
-                                                }
+                                                onStreamClick = { showStreamUrlDialog = true },
                                             )
                                         }
                                     },
@@ -505,7 +492,7 @@ class MainActivity : FragmentActivity() {
                                                         "Moving to Recycle Bin · ${progress.completed} of ${progress.total}",
                                                         modifier = Modifier.weight(1f), color = palette.textSecondary,
                                                     )
-                                                    androidx.compose.material3.TextButton(onClick = { fileManagerViewModel.cancelDelete() }) {
+                                                    androidx.compose.material3.TextButton(onClick = { recycleBinViewModel.cancelDelete() }) {
                                                         androidx.compose.material3.Text("Cancel")
                                                     }
                                                 }
@@ -572,10 +559,7 @@ class MainActivity : FragmentActivity() {
                                                         navigateTab(NavTab.SETTINGS)
                                                     },
                                                     onMoveVideosToRecycleBin = { selectedVideos ->
-                                                        // Library overflow deletion must not inherit a stale
-                                                        // Files multi-select toolbar while the recycle-bin move runs.
-                                                        fileManagerViewModel.clearSelection()
-                                                        fileManagerViewModel.moveVideosToRecycleBin(selectedVideos) { movedKeys ->
+                                                        recycleBinViewModel.moveVideosToRecycleBin(selectedVideos) { movedKeys ->
                                                             val moved = selectedVideos.filter { it.path.ifBlank { it.uri.toString() } in movedKeys }
                                                             libraryViewModel.removeVideoRecords(moved)
                                                         }
@@ -598,8 +582,8 @@ class MainActivity : FragmentActivity() {
                                                     },
                                                     includeHeader = false,
                                                     libraryViewModel = libraryViewModel,
-                                                    onMoveAudioToRecycleBin = { fileManagerViewModel.moveAudioToRecycleBin(it) },
-                                                    onMoveAudioBatchToRecycleBin = { fileManagerViewModel.moveAudioToRecycleBin(it) }
+                                                    onMoveAudioToRecycleBin = { recycleBinViewModel.moveAudioToRecycleBin(it) },
+                                                    onMoveAudioBatchToRecycleBin = { recycleBinViewModel.moveAudioToRecycleBin(it) }
                                                 )
                                             }
                                             NavTab.BROWSER -> {
@@ -620,10 +604,7 @@ class MainActivity : FragmentActivity() {
                                                             pendingBrowserDownloads.value = false
                                                             reopenDownloadsOnReturn = false
                                                         },
-                                                        onOpenFolder = { path ->
-                                                            fileManagerViewModel.loadDirectory(java.io.File(path))
-                                                            navigateTab(NavTab.FILE_MANAGER)
-                                                        },
+                                                        onOpenFolder = { path -> openFolderInFilesApp(path) },
                                                         onExternalUrlConsumed = { pendingBrowserUrl.value = null },
                                                         onBack = { backToPreviousTab() },
                                                         appNavigation = {
@@ -697,48 +678,6 @@ class MainActivity : FragmentActivity() {
                                                     )
                                                 }
                                             }
-                                            NavTab.FILE_MANAGER -> {
-                                                FileManagerScreen(
-                                                    fileManagerViewModel = fileManagerViewModel,
-                                                    includeHeader = false,
-                                                    onOpenVideo = { file ->
-                                                        val isPartial = PendingDownloadFormat.isPending(file.name)
-                                                        if (isPartial) {
-                                                            DownloadingFilesRegistry.markDownloading(file.path, file.sizeBytes)
-                                                        }
-                                                        val title = PendingDownloadFormat.originalName(file.name)
-                                                        val extension = title.substringAfterLast('.', "mp4").lowercase()
-                                                        val mimeType = when (extension) {
-                                                            "mkv" -> "video/x-matroska"
-                                                            "webm" -> "video/webm"
-                                                            "mov" -> "video/quicktime"
-                                                            "avi" -> "video/x-msvideo"
-                                                            "ts" -> "video/mp2t"
-                                                            else -> "video/mp4"
-                                                        }
-                                                        val video = VideoItem(
-                                                                id = file.path.hashCode().toLong(),
-                                                                uri = Uri.fromFile(file.file),
-                                                                title = title,
-                                                                durationMs = 0L,
-                                                                sizeBytes = file.sizeBytes,
-                                                                width = if (isPartial) 0 else 1920,
-                                                                height = if (isPartial) 0 else 1080,
-                                                                mimeType = mimeType,
-                                                                codec = if (isPartial) "Downloading" else "HEVC/H.264",
-                                                                path = file.path,
-                                                                folderName = file.file.parentFile?.name ?: "Files",
-                                                                isPartialDownload = isPartial
-                                                            )
-                                                        libraryViewModel.markVideoOpened(video)
-                                                        playerViewModel.playVideo(video)
-                                                        currentScreen = AppScreen.Player
-                                                    },
-                                                    onFilesChanged = { libraryViewModel.refreshVideos() },
-                                                    recycleBinOpenRequest = recycleBinOpenRequest,
-                                                    onRecycleBinRequestConsumed = { recycleBinOpenRequest = 0 }
-                                                )
-                                            }
                                             NavTab.SETTINGS -> {
                                                 SettingsScreen(
                                                     libraryViewModel = libraryViewModel,
@@ -748,7 +687,8 @@ class MainActivity : FragmentActivity() {
                                                         playerViewModel.playVideo(video)
                                                         currentScreen = AppScreen.Player
                                                     },
-                                                    includeHeader = false
+                                                    includeHeader = false,
+                                                    recycleBinViewModel = recycleBinViewModel,
                                                 )
                                             }
                                         }
@@ -766,14 +706,13 @@ class MainActivity : FragmentActivity() {
                                                 value = globalSearchQuery,
                                                 onValueChange = { globalSearchQuery = it },
                                                 singleLine = true,
-                                                label = { Text("Search videos, music, and files") }
+                                                label = { Text("Search videos and music") }
                                             )
                                         },
                                         confirmButton = {
                                             Button(onClick = {
                                                 libraryViewModel.setSearchQuery(globalSearchQuery)
                                                 musicViewModel.setSearchQuery(globalSearchQuery)
-                                                fileManagerViewModel.setSearchQuery(globalSearchQuery)
                                                 showGlobalSearchDialog = false
                                             }) { Text("Search") }
                                         },
@@ -848,6 +787,25 @@ class MainActivity : FragmentActivity() {
             }
             }
         }
+    }
+
+    /** HiOne has no file browser of its own: the phone's Files app shows the folder. */
+    private fun openFolderInFilesApp(path: String) {
+        val internal = android.os.Environment.getExternalStorageDirectory().absolutePath
+        val documentId = when {
+            path == internal -> "primary:"
+            path.startsWith("$internal/") -> "primary:" + path.removePrefix("$internal/")
+            path.startsWith("/storage/") -> path.removePrefix("/storage/")
+                .let { it.substringBefore('/') + ":" + it.substringAfter('/', "") }
+            else -> null
+        }
+        val opened = documentId != null && runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(
+                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", documentId),
+                android.provider.DocumentsContract.Document.MIME_TYPE_DIR))
+        }.isSuccess
+        if (!opened) android.widget.Toast.makeText(this, "Open your phone's Files app to see the folder.",
+            android.widget.Toast.LENGTH_LONG).show()
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {

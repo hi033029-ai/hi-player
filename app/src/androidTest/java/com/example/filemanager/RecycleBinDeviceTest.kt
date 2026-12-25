@@ -19,7 +19,7 @@ import com.example.model.FileItem
 import com.example.model.FileType
 import com.example.model.VideoItem
 import com.example.player.PlaybackSmokeActivity
-import com.example.viewmodel.FileManagerViewModel
+import com.example.viewmodel.RecycleBinViewModel
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -42,14 +42,12 @@ class RecycleBinDeviceTest {
 
     @Test fun cancelMoveRestoreCollisionAndEraseOnlyConfirmedFiles() {
         val root = File(app.cacheDir, "recycle-test-${System.nanoTime()}").canonicalFile.apply { mkdirs() }
-        lateinit var model: FileManagerViewModel
-        main { model = FileManagerViewModel(app, root) }
+        lateinit var model: RecycleBinViewModel
+        main { model = RecycleBinViewModel(app, root) }
         try {
             val movie = File(root, "one/film.mp4").apply { parentFile!!.mkdirs(); writeText("first") }
             val other = File(root, "two/film.mp4").apply { parentFile!!.mkdirs(); writeText("second") }
-            main { model.requestDelete(listOf(fileItem(movie))); model.dismissDeleteConfirm() }
-            assertEquals("first", movie.readText())
-            main { model.requestDelete(listOf(fileItem(movie))); model.confirmDelete() }
+            main { model.moveToRecycleBin(listOf(fileItem(movie))) }
             waitFor("Selected movie did not move") { model.recycleBinItems.value.any { it.originalPath == movie.path } }
             assertFalse(movie.exists())
             assertEquals("second", other.readText())
@@ -60,7 +58,8 @@ class RecycleBinDeviceTest {
             waitFor("Restoration did not finish") { model.binAction.value == null && restored.exists() }
             assertEquals("first", restored.readText())
             assertEquals("replacement", movie.readText())
-            main { model.requestDelete(listOf(fileItem(movie), fileItem(other))); model.confirmDelete() }
+            waitFor("Restore still busy") { model.binAction.value == null }
+            main { model.moveToRecycleBin(listOf(fileItem(movie), fileItem(other))) }
             waitFor("Batch move failed") { model.recycleBinItems.value.count { it.originalPath in setOf(movie.path, other.path) } == 2 }
             val onlyMovie = model.recycleBinItems.value.single { it.originalPath == movie.path }.id
             main { model.selectAllRecycleBin(); model.permanentlyDeleteRecycleBinItems(setOf(onlyMovie)) }
@@ -85,8 +84,8 @@ class RecycleBinDeviceTest {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/HiPlayerTests")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }))
-        lateinit var model: FileManagerViewModel
-        main { model = FileManagerViewModel(app, root) }
+        lateinit var model: RecycleBinViewModel
+        main { model = RecycleBinViewModel(app, root) }
         try {
             app.assets.open("grading_reference.mp4").use { input ->
                 app.contentResolver.openOutputStream(uri)!!.use { input.copyTo(it) }

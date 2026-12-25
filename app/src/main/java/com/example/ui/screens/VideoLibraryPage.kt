@@ -936,7 +936,7 @@ internal fun VideoLibraryPage(
             modifier = androidx.compose.ui.Modifier.hiContainerBorder(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
             onDismissRequest = { pendingDeleteVideos = null },
             title = { Text("Move to Recycle Bin?") },
-            text = { Text("This moves ${videosToDelete.size} video file${if (videosToDelete.size == 1) "" else "s"} to Recycle Bin. Folders and other files remain. You can restore the videos later.") },
+            text = { Text("This moves ${videosToDelete.size} video file${if (videosToDelete.size == 1) "" else "s"} to Recycle Bin. Folders and other files remain. You can restore the videos later from Recycle Bin in Settings.") },
             confirmButton = {
                 TextButton(onClick = {
                     onMoveVideosToRecycleBin(videosToDelete)

@@ -141,26 +141,6 @@ internal object DownloadArchiveExtractor {
         }
     }
 
-    /** A folder the file manager can write to directly. */
-    fun folderDestination(context: Context, folder: File): Destination {
-        val app = context.applicationContext
-        val root = folder.canonicalFile
-        return object : Destination {
-            override val label = root.name
-            override val path = root.absolutePath
-            override fun write(directories: List<String>, name: String, produce: (OutputStream) -> Unit): Uri? {
-                val parent = File(root, directories.joinToString(File.separator))
-                val target = File(parent, name)
-                if (!target.canonicalPath.startsWith(root.path + File.separator)) return null
-                if (!parent.isDirectory && !parent.mkdirs()) throw SecurityException("folder unavailable")
-                val file = uniqueFile(target)
-                try { file.outputStream().use(produce) } catch (error: Throwable) { file.delete(); throw error }
-                MediaScannerConnection.scanFile(app, arrayOf(file.absolutePath), null, null)
-                return Uri.fromFile(file)
-            }
-        }
-    }
-
     /**
      * Extracts [source] (any part of a split set finds the others beside it). [password] is used
      * for this call only and never stored; a locked archive without one fails with

@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Recycling
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
@@ -322,7 +323,7 @@ private fun WelcomeNoteView(
             Text("Welcome to HiOne", fontSize = 24.sp, fontWeight = FontWeight.Bold,
                 color = palette.textPrimary, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
-            Text("Your videos, music, browser and files together in one app.",
+            Text("Your videos, music and browser together in one app.",
                 fontSize = 14.sp, lineHeight = 20.sp, color = palette.textSecondary, textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 420.dp))
             Spacer(Modifier.height(20.dp))
@@ -336,7 +337,7 @@ private fun WelcomeNoteView(
                 WelcomeFeatureItem(Icons.Default.Headphones, "Music", "Background play, lyrics and equalizer"),
                 WelcomeFeatureItem(Icons.Default.Public, "Browser", "Tabs, downloads and online video"),
                 WelcomeFeatureItem(Icons.Default.Subtitles, "Subtitles", "Load a file or find open captions"),
-                WelcomeFeatureItem(Icons.Default.Folder, "Files", "Browse, organise and unzip ZIP, RAR and 7z"),
+                WelcomeFeatureItem(Icons.Default.Recycling, "Recycle Bin", "Bring back removed videos and songs"),
                 WelcomeFeatureItem(Icons.Default.TouchApp, "Gestures", "Double-tap to seek, swipe for brightness and volume"),
             )
             BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
@@ -539,7 +540,7 @@ private fun PermissionsSetupView(
             } catch (error: Exception) {
                 requesting = false
                 permissionMessage = com.example.ui.feedback.UserFacingErrors.report("all_files_prompt", error,
-                    "Couldn't open storage settings. You can allow full storage access later from the Files tab.")
+                    "Couldn't open storage settings. You can allow full storage access later in your phone's settings.")
             }
         }
     }
@@ -596,7 +597,7 @@ private fun PermissionsSetupView(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = if (needsAllFiles) "For the best experience, allow full storage access so HiOne can find all your videos and music and work with your files. You can choose Not now and allow it later."
+                text = if (needsAllFiles) "For the best experience, allow full storage access so HiOne can find all your videos and music. You can choose Not now and allow it later."
                     else "Allow media access to scan your library and notifications for playback controls. You can choose Not now and allow it later.",
                 fontSize = 14.sp,
                 color = com.example.ui.theme.LocalHiPalette.current.textSecondary,
@@ -610,7 +611,7 @@ private fun PermissionsSetupView(
                 PermissionCard(
                     icon = Icons.Default.Folder,
                     title = "Full storage access",
-                    description = "Find every video and song, play downloads, open ZIP, RAR and 7z archives, and manage files. " +
+                    description = "Find every video and song, play downloads, open ZIP, RAR and 7z archives, and use the Recycle Bin. " +
                         "Android opens a settings page: turn on \u201cAllow access to manage all files\u201d, then go back.",
                     accentColor = accentColor
                 )

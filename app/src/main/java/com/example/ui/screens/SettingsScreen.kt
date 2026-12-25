@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CloudQueue
@@ -121,7 +122,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     includeHeader: Boolean = true,
-    onPlayDriveMedia: (com.example.model.VideoItem) -> Unit = {}
+    onPlayDriveMedia: (com.example.model.VideoItem) -> Unit = {},
+    recycleBinViewModel: com.example.viewmodel.RecycleBinViewModel? = null,
 ) {
     val settings by libraryViewModel.playerSettings.collectAsState()
     val palette = LocalHiPalette.current
@@ -136,6 +138,14 @@ fun SettingsScreen(
     var showTextSize by rememberSaveable { mutableStateOf(false) }
     var showDecoder by rememberSaveable { mutableStateOf(false) }
     var showPlayback by rememberSaveable { mutableStateOf(false) }
+    var showRecycleBin by rememberSaveable { mutableStateOf(false) }
+    // Held outside the branch below, so Settings keeps its place behind the Recycle Bin.
+    val settingsScroll = rememberScrollState()
+
+    if (showRecycleBin && recycleBinViewModel != null) {
+        RecycleBinScreen(recycleBinViewModel, onBack = { showRecycleBin = false }, modifier = modifier)
+        return
+    }
 
     BackHandler(onBack = onBack)
 
@@ -159,7 +169,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(settingsScroll)
                 .padding(horizontal = 0.dp, vertical = 0.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
@@ -185,6 +195,13 @@ fun SettingsScreen(
                     modifier = Modifier.padding(horizontal = 0.dp)
                 )
             }
+
+            if (recycleBinViewModel != null) SettingsLinkRow(
+                title = "Recycle Bin",
+                icon = RecycleBinIcon,
+                subtitle = "Restore removed videos and music, or delete them for good",
+                onClick = { showRecycleBin = true },
+            )
 
             // 1. Theme & Appearance (Horizontal Form)
             SettingsCollapsibleSection(
@@ -413,6 +430,49 @@ fun SettingsScreen(
                 androidx.compose.material3.TextButton(onClick = { pendingPlaybackPermission = null }) { Text("Cancel") }
             }
         )
+    }
+}
+
+/** A settings card that opens its own page. */
+@Composable
+private fun SettingsLinkRow(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    val palette = LocalHiPalette.current
+    Card(
+        border = BorderStroke(0.5.dp, palette.surfaceBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("settings_recycle_bin"),
+        shape = HiCardShape,
+        colors = CardDefaults.cardColors(containerColor = palette.surface),
+        elevation = CardDefaults.cardElevation(0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 76.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(40.dp).background(palette.selectionSurface, HiThumbnailShape),
+                contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = palette.primary, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = palette.textPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = palette.textSecondary, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                tint = palette.textSecondary, modifier = Modifier.size(22.dp))
+        }
     }
 }
 

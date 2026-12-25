@@ -61,23 +61,3 @@ data class FileItem(
     val isAudio: Boolean
         get() = fileType == FileType.AUDIO
 }
-
-data class ArchiveEntryInfo(
-    val name: String,
-    val sizeBytes: Long,
-    val compressedSizeBytes: Long,
-    val isDirectory: Boolean,
-    val time: Long = 0L
-) {
-    val formattedSize: String
-        get() {
-            if (isDirectory) return "Folder"
-            val kb = sizeBytes / 1024.0
-            val mb = kb / 1024.0
-            return when {
-                mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
-                kb >= 1.0 -> String.format(Locale.US, "%.0f KB", kb)
-                else -> "$sizeBytes B"
-            }
-        }
-}

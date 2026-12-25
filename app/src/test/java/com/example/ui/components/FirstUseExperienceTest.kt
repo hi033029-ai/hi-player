@@ -229,7 +229,7 @@ class FirstUseExperienceTest {
         compose.setContent { HiPlayerTheme { SplashScreen(true, { _, _ -> }, onSkip = { skipped++ }) } }
         compose.onNodeWithTag("welcome_skip_button").assertIsDisplayed()
         screenshot("welcome")
-        compose.onNodeWithText("Files & connections").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Recycle Bin").performScrollTo().assertIsDisplayed()
         screenshot("welcome-features")
         compose.onNodeWithTag("welcome_skip_button").performClick()
         assertEquals(1, skipped)

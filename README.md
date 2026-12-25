@@ -1,6 +1,6 @@
 # HiOne
 
-HiOne is an Android media app that puts your videos, music, a web browser and your files in one place.
+HiOne is an Android media app that puts your videos, music and a web browser in one place.
 
 Package: `com.hiOne.og` · Android 7.0 (API 24) and newer · arm64 builds
 
@@ -11,7 +11,8 @@ Package: `com.hiOne.og` · Android 7.0 (API 24) and newer · arm64 builds
 - **Music.** Plays in the background with a media notification. It has a library of songs, folders, playlists, albums and artists, synced lyrics, and an equalizer.
 - **HiBrowser.** A tabbed browser built on GeckoView, with a WebView fallback. It can download files and detect videos on web pages, and it supports Firefox add-ons. Website sign-in stays on the website's own pages; HiOne never sees or stores website passwords.
 - **Downloads.** Downloads can be paused and resumed, and they continue by themselves after a dropped connection. When a single file finishes, the notification has a Play button.
-- **Files.** A file manager for your phone's storage. It extracts ZIP, RAR (including RAR5), 7z and TAR archives, including split archives and password-protected ones. Extraction keeps running in the background.
+- **Archives.** Downloaded ZIP, RAR (including RAR5), 7z and TAR archives can be extracted, including split and password-protected ones. Extraction keeps running in the background.
+- **Recycle Bin.** Removed videos and songs are kept in Settings → Recycle Bin. Restore them to the folder they came from, or delete them permanently.
 - **Account and Drive.** Optional Google sign-in uses Credential Manager and Firebase Authentication. Google Drive access is read-only, and HiOne asks for it only when you open your Drive.
 
 ## Building

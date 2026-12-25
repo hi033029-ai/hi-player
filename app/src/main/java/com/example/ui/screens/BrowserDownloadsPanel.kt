@@ -632,8 +632,8 @@ private fun ArchiveDeleteConfirmation(
                 if (deleted > 0) onDeleted() else onCancel()
                 android.widget.Toast.makeText(context, when {
                     deleted == target.archives.size -> if (deleted > 1) "Archive parts deleted." else "Archive deleted."
-                    deleted == 0 -> "Couldn't delete the archive. Try again from your file manager."
-                    else -> "Deleted $deleted of ${target.archives.size} parts. Delete the rest from your file manager."
+                    deleted == 0 -> "Couldn't delete the archive. Try again from your phone's Files app."
+                    else -> "Deleted $deleted of ${target.archives.size} parts. Delete the rest from your phone's Files app."
                 }, android.widget.Toast.LENGTH_SHORT).show()
             }
         },

@@ -578,7 +578,7 @@ fun MusicScreen(
     pendingDeleteTracks?.let { tracks ->
         AlertDialog(onDismissRequest = { pendingDeleteTracks = null },
             title = { Text("Move audio to Recycle Bin?") },
-            text = { Text("Move ${tracks.size} selected audio file${if (tracks.size == 1) "" else "s"} to Recycle Bin? Folders and other files remain. Folder groups may include locations with the same name. Files that cannot be accessed will be kept.") },
+            text = { Text("Move ${tracks.size} selected audio file${if (tracks.size == 1) "" else "s"} to Recycle Bin? You can restore them later in Settings. Folders and other files remain. Folder groups may include locations with the same name. Files that cannot be accessed will be kept.") },
             confirmButton = { TextButton(onClick = {
                 onMoveAudioBatchToRecycleBin(tracks)
                 pendingDeleteTracks = null
@@ -591,7 +591,7 @@ fun MusicScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteTrack = null },
             title = { Text("Move audio to Recycle Bin?") },
-            text = { Text("This removes the track from your library. You can restore the file from Recycle Bin in Files.") },
+            text = { Text("This removes the track from your library. You can restore it later from Recycle Bin in Settings.") },
             confirmButton = { TextButton(onClick = {
                 onMoveAudioToRecycleBin(track)
                 pendingDeleteTrack = null

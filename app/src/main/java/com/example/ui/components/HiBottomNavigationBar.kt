@@ -15,7 +15,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
@@ -60,7 +59,6 @@ fun HiBottomNavigationBar(
             TabSpec(NavTab.VIDEOS, "Home", Icons.Default.Home, "nav_item_home"),
             TabSpec(NavTab.MUSIC, "Music", Icons.Default.MusicNote, "nav_item_music"),
             TabSpec(NavTab.BROWSER, "Browser", Icons.Default.Language, "nav_item_browser"),
-            TabSpec(NavTab.FILE_MANAGER, "Files", Icons.Default.Folder, "nav_item_files"),
             TabSpec(NavTab.SETTINGS, "Settings", Icons.Default.Settings, "nav_item_settings"),
         )
     }
