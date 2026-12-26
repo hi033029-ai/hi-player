@@ -127,11 +127,13 @@ class MediaDeleteDeviceTest {
                 }
                 val video = VideoItem(uri = uri, title = name)
                 main { model.deleteVideos(listOf(video)) }
-                answerAndroidPrompt(false)
+                answerAndroidPrompt(false) { "progress=${model.progress.value}, message=${model.message.value}" }
                 waitFor("Refused delete remained busy") { model.progress.value == null }
                 assertTrue(exists(uri))
+                // Nobody can ask again while Android's prompt still covers the screen.
+                waitFor("The refused prompt stayed on screen") { promptWindows().isEmpty() }
                 main { model.deleteVideos(listOf(video)) }
-                answerAndroidPrompt(true)
+                answerAndroidPrompt(true) { "progress=${model.progress.value}, message=${model.message.value}" }
                 waitFor("Approved delete did not finish") { model.progress.value == null }
                 assertFalse(exists(uri))
             }
@@ -145,21 +147,26 @@ class MediaDeleteDeviceTest {
     private fun exists(uri: Uri): Boolean = app.contentResolver.query(uri, arrayOf(BaseColumns._ID), null, null, null)
         ?.use { it.moveToFirst() } == true
 
-    private fun answerAndroidPrompt(allow: Boolean) {
+    /** Every window counts: which one Android calls active can lag behind when one prompt follows another. */
+    private fun promptWindows(): List<AccessibilityNodeInfo> = instrumentation.uiAutomation.windows.mapNotNull { it.root }
+        .filter { it.packageName?.toString()?.contains("providers.media") == true }
+
+    private fun answerAndroidPrompt(allow: Boolean, appState: () -> String) {
         val automation = instrumentation.uiAutomation
         val info = automation.serviceInfo
-        info.flags = info.flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        info.flags = info.flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+            android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         automation.serviceInfo = info
         val id = if (allow) "android:id/button1" else "android:id/button2"
         val until = SystemClock.elapsedRealtime() + 12_000
         do {
-            val root = automation.rootInActiveWindow
-            if (root?.packageName?.toString()?.contains("providers.media") == true) {
+            for (root in promptWindows()) {
                 val button = root.findAccessibilityNodeInfosByViewId(id).firstOrNull { it.isEnabled }
                 if (button?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return
             }
             Thread.sleep(100)
         } while (SystemClock.elapsedRealtime() < until)
-        throw AssertionError("Android media confirmation did not offer the expected action")
+        val shown = automation.windows.map { "${it.root?.packageName ?: it.title} (type ${it.type}, active=${it.isActive})" }
+        throw AssertionError("Android media confirmation did not offer the expected action. On screen: $shown; ${appState()}")
     }
 }

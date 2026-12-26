@@ -329,10 +329,11 @@ class LibraryPlaybackDeviceTest {
             var previousMs = startMs
             for ((index, landscape) in listOf(false, true, false).withIndex()) {
                 if (index > 0) {
-                    if (bounds("Rotate Screen") == null) {
-                        val window = Rect().also { requireNotNull(automation.rootInActiveWindow).getBoundsInScreen(it) }
-                        tap(window.centerX(), window.centerY())
-                    }
+                    // The controls hide by themselves after 3 seconds, and a tap just after that only
+                    // brings them back. Let them go first, so the button is there for the whole tap.
+                    awaitStep("hidden player controls") { bounds("Rotate Screen") == null }
+                    val window = Rect().also { requireNotNull(automation.rootInActiveWindow).getBoundsInScreen(it) }
+                    tap(window.centerX(), window.centerY())
                     tapLabel("Rotate Screen")
                 }
                 try {
