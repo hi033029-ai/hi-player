@@ -127,6 +127,17 @@ jobs:
           --tests 'com.example.viewmodel.PlayerVolumeGestureTest'
           --tests 'com.example.playback.*'
           --tests 'com.example.ui.screens.Browser*'
+          --tests 'com.example.ui.components.HiBottomNavigationBarTest'
+          --tests 'com.example.ui.components.LibraryGridCardsTest'
+          --tests 'com.example.ui.components.AudioLyricsPanelTest'
+          --tests 'com.example.ui.navigation.*'
+          --tests 'com.example.ui.screens.Music*'
+          --tests 'com.example.ui.screens.CompactLibraryRowsTest'
+          --tests 'com.example.ui.screens.LibrarySelectionLayoutTest'
+          --tests 'com.example.ui.screens.AudioLibraryPresentationTest'
+          --tests 'com.example.ui.screens.VideoLibraryHeaderControlsTest'
+          --tests 'com.example.ui.theme.*'
+          --tests 'com.example.util.AudioArtworkColorTest'
       # The log names only the kind of error; the report has the message.
       - name: Say why tests failed
         if: failure()
