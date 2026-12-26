@@ -68,12 +68,25 @@ class GeckoChromeDeviceTest {
         val automation = instrumentation.uiAutomation
         fun editor(): AccessibilityNodeInfo {
             val deadline = SystemClock.elapsedRealtime() + 10_000
+            var seen = "no active window"
+            // Compose only answers findFocus for a node it has already described, so walk to the field.
+            fun focusedEditor(node: AccessibilityNodeInfo, labels: MutableList<String>): AccessibilityNodeInfo? {
+                if (node.isEditable && node.isFocused) return node
+                if (node.isEditable || node.isFocused) labels += "${node.className} editable=${node.isEditable} focused=${node.isFocused}"
+                for (index in 0 until node.childCount) {
+                    node.getChild(index)?.let { child -> focusedEditor(child, labels)?.let { return it } }
+                }
+                return null
+            }
             while (SystemClock.elapsedRealtime() < deadline) {
-                val current = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                if (current?.isEditable == true) return current
+                automation.rootInActiveWindow?.let { root ->
+                    val labels = mutableListOf<String>()
+                    focusedEditor(root, labels)?.let { return it }
+                    seen = "${root.packageName}: $labels"
+                }
                 SystemClock.sleep(100)
             }
-            error("Address editor did not acquire Android input focus")
+            error("Address editor did not acquire Android input focus ($seen)")
         }
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, url)

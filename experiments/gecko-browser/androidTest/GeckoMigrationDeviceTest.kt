@@ -16,6 +16,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +24,8 @@ import org.junit.runner.RunWith
 internal class FixtureServer(private val context: Context) : AutoCloseable {
     private val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
     private val pool = Executors.newCachedThreadPool()
-    val blockedHits = AtomicInteger()
+    /** What the page itself says ran, sent once everything on it has loaded or been refused. */
+    val scriptReport = AtomicReference<String>()
     val downloadHits = AtomicInteger()
     val root = "http://127.0.0.1:${socket.localPort}"
     init {
@@ -46,15 +48,16 @@ internal class FixtureServer(private val context: Context) : AutoCloseable {
                         var extra = ""
                         var mime = "text/html; charset=utf-8"
                         val content = when {
-                            path.startsWith("/adserver/") -> { blockedHits.incrementAndGet(); mime = "application/javascript"; "window.blockedAdRan=true".toByteArray() }
+                            path.startsWith("/adserver/") -> { mime = "application/javascript"; "window.blockedAdRan=true".toByteArray() }
                             path == "/bookmark-page" -> "<!doctype html><title>Bookmark fixture</title><p>Saved page</p>".toByteArray()
+                            path.startsWith("/script-report?") -> { scriptReport.set(path.substringAfter('?')); ByteArray(0) }
                             path == "/allowed.js" -> { mime = "application/javascript"; "window.allowedFixture=true".toByteArray() }
                             path == "/video.mp4" -> { mime = "video/mp4"; context.assets.open("gecko_test.mp4").use { it.readBytes() } }
                             path == "/set-cookie" -> { extra = "Set-Cookie: hi_gecko_fixture=normal; Path=/; HttpOnly\r\n"; "<title>Cookie set</title>".toByteArray() }
                             path == "/check-cookie" -> "<title>cookie:${if (headers["cookie"].orEmpty().contains("hi_gecko_fixture=normal")) "present" else "missing"}</title>".toByteArray()
                             path == "/download" -> { downloadHits.incrementAndGet(); mime = "application/octet-stream"; extra = "Content-Disposition: attachment; filename=gecko-device-test.bin\r\n"; "gecko-stream-body".toByteArray() }
                             path == "/google-route" -> { extra = "Location: https://accounts.google.com/ServiceLogin\r\n"; ByteArray(0) }
-                            else -> "<html><head><title>Integrated Gecko ready</title></head><body><article>Readable fixture text for HiOne.</article><script src='/allowed.js'></script><script src='/adserver/blocked.js'></script><video controls preload='metadata' src='/video.mp4'></video></body></html>".toByteArray()
+                            else -> "<html><head><title>Integrated Gecko ready</title></head><body><article>Readable fixture text for HiOne.</article><script src='/allowed.js'></script><script src='/adserver/blocked.js'></script><script>addEventListener('load',()=>fetch('/script-report?blocked='+!!window.blockedAdRan+'&allowed='+!!window.allowedFixture))</script><video controls preload='metadata' src='/video.mp4'></video></body></html>".toByteArray()
                         }
                         val status = if (path == "/google-route") "302 Found" else "200 OK"
                         val output = connection.getOutputStream()
@@ -86,7 +89,10 @@ class GeckoMigrationDeviceTest {
             activity.onActivity { it.services.coordinator.load(server.root + "/page") }
             await(activity, "App Gecko page did not load") { it.services.coordinator.activeSnapshot.title == "Integrated Gecko ready" && !it.services.coordinator.activeSnapshot.loading }
             await(activity, "Extension did not report HTML5 media") { it.services.coordinator.activeSnapshot.mediaUrl == server.root + "/video.mp4" }
-            assertEquals("Blocked script reached the server", 0, server.blockedHits.get())
+            // The filter decides on the reply, so that a link redirecting through an ad address still opens:
+            // the ad server may see the request, but its script must never run in the page.
+            await(activity, "Page did not report which scripts ran") { server.scriptReport.get() != null }
+            assertEquals("blocked=false&allowed=true", server.scriptReport.get())
             var readerSent = false
             activity.onActivity { val tab = it.services.coordinator.controller.activeSession() as GeckoManagedTab; readerSent = GeckoFeatureBridge.requestReader(tab.engine.session) }
             assertTrue("Reader command port disconnected", readerSent)

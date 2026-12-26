@@ -137,7 +137,8 @@ class MediaDeleteDeviceTest {
             }
         } finally {
             main { model.viewModelScope.cancel() }
-            app.contentResolver.delete(uri, Bundle())
+            // Android 11 refuses to delete a video that is already gone.
+            if (exists(uri)) app.contentResolver.delete(uri, Bundle())
         }
     }
 

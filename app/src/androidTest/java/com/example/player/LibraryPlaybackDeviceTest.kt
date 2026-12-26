@@ -57,7 +57,7 @@ internal fun SurfaceView.pictureBounds(): Rect {
     return Rect(origin[0], origin[1], origin[0] + (width * sx).roundToInt(), origin[1] + (height * sy).roundToInt())
 }
 
-/** The colour bars start at the picture edge and the letterbox above it is black. */
+/** The colour bars start at the edge of the shown part of the picture; above it everything is black. */
 private fun visiblePictureEdge(rect: Rect): Boolean {
     val frame = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return false
     try {
@@ -86,6 +86,7 @@ internal fun <A : Activity> ComposeTestRule.checkResizeCycle(
         tapPlayerButton("bottom_aspect_button")
         var observed = ""
         var bounds = Rect()
+        var shown = Rect()
         try { waitUntil(5_000) {
             var matches = false
             scenario.onActivity {
@@ -101,16 +102,22 @@ internal fun <A : Activity> ComposeTestRule.checkResizeCycle(
                 observed = "mode=${engine.aspectRatioMode.value} view=${w}x$h viewport=$viewport " +
                     "expected=${expected.pictureWidth}x${expected.pictureHeight} ratio=$actualRatio/$expectedRatio " +
                     "buffer=${view.holder.surfaceFrame} vlcSource=${engine.vlcVideoSize.value}"
+                // A film shape covers the picture outside its centred window with black.
+                val shownWidth = minOf(w, expected.windowWidth)
+                val shownHeight = minOf(h, expected.windowHeight)
+                shown = Rect(0, 0, shownWidth, shownHeight).apply {
+                    offset(bounds.centerX() - shownWidth / 2, bounds.centerY() - shownHeight / 2)
+                }
                 matches = engine.aspectRatioMode.value == mode &&
                     abs(w - expected.pictureWidth) <= 2 && abs(h - expected.pictureHeight) <= 2
             }
             matches
         }
             if (mode == AspectRatioMode.IMAX_ORIGINAL || mode == AspectRatioMode.CINEMA_21_9) {
-                waitUntil(5_000) { visiblePictureEdge(bounds) }
+                waitUntil(5_000) { visiblePictureEdge(shown) }
             }
         } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
-            throw AssertionError("Expected resize to $mode. Observed $observed", timeout)
+            throw AssertionError("Expected resize to $mode. Observed $observed shown=$shown", timeout)
         }
     }
 }
