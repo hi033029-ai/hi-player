@@ -46,7 +46,9 @@ jobs:
         with:
           gradle-version: 9.3.1
       - name: Deterministic JavaScript regression fixtures
-        run: node tools/test_youtube_skipper.cjs
+        run: |
+          node tools/test_youtube_skipper.cjs
+          node tools/test_web_video.cjs
       - name: Compile and test legacy rollback without packaging an APK
         run: >-
           gradle --no-daemon :app:testDebugUnitTest --max-workers=2

@@ -21,6 +21,8 @@ internal class GeckoBrowserSettings(
     initialYoutubeAdSkip: Boolean = true,
     initialVideoHandoff: Boolean = true,
     private val saveContentPreferences: (Boolean, Boolean, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
+    initialPlayInHiOne: Boolean = true,
+    private val savePlayInHiOne: (Boolean) -> Unit = {},
 ) {
     var dark by mutableStateOf(initialDark)
         private set
@@ -35,6 +37,9 @@ internal class GeckoBrowserSettings(
     var youtubeAdSkip by mutableStateOf(initialYoutubeAdSkip)
         private set
     var videoHandoff by mutableStateOf(initialVideoHandoff)
+        private set
+    /** A video started on a website opens in HiOne's player. */
+    var playInHiOne by mutableStateOf(initialPlayInHiOne)
         private set
     var contentNeedsReload by mutableStateOf(false)
         private set
@@ -66,6 +71,10 @@ internal class GeckoBrowserSettings(
     }
     @MainThread fun changePopupBlock(value: Boolean) {
         try { savePopupBlock(value); popupBlock = value; failed = false }
+        catch (_: Exception) { failed = true }
+    }
+    @MainThread fun changePlayInHiOne(value: Boolean) {
+        try { savePlayInHiOne(value); playInHiOne = value; failed = false }
         catch (_: Exception) { failed = true }
     }
     @MainThread fun changeAdBlock(value: Boolean) = updateContent(value, pageSkipper, youtubeAdSkip, videoHandoff, requiresReload = true)
@@ -102,4 +111,6 @@ internal fun createGeckoBrowserSettings(context: Context, store: HiBrowserStore)
             store.youtubeAdSkip = youtubeAdSkip
             store.videoHandoff = videoHandoff
         },
+        initialPlayInHiOne = store.autoPlayInPlayer,
+        savePlayInHiOne = { store.autoPlayInPlayer = it },
     )

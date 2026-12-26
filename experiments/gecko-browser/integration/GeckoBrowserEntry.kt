@@ -49,6 +49,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.auth.GoogleAccountViewModel
 import com.example.downloads.BrowserDownloads
 import com.example.model.StreamUrlClassifier
+import com.example.model.StreamUrlKind
+import com.example.player.WebVideoHeaders
+import com.example.ui.WebVideoHandoff
 import com.example.ui.components.BrowserPageSkeleton
 import com.example.ui.components.BrowserSiteSkeleton
 import com.example.ui.components.GoogleAccountDialog
@@ -59,6 +62,7 @@ import com.example.ui.screens.BrowserPlaceholderLayout
 import com.example.ui.screens.BrowserSearchProvider
 import com.example.ui.screens.BrowserTabBackPolicy
 import com.example.ui.screens.GeckoBrowserArguments
+import com.example.ui.screens.HiBrowserFilterEngine
 import com.example.ui.screens.HiBrowserHome
 import com.example.ui.screens.HiBrowserStore
 import com.example.ui.screens.HiBrowserToolbar
@@ -228,6 +232,30 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
         val media = StreamUrlClassifier.classify(url)
         if (!com.example.ui.screens.isHiBrowserYoutube(url) && media.isPlayableInHiPlayer && !media.requiresWebResolution) latest.onPlayDirectMedia(url)
         else { services.secureRouting.leaveTab(coordinator.activeId); coordinator.load(url) }
+    }
+    /** Opens a video started on the open page in HiOne's player; false leaves it to the website. */
+    fun playInHiOne(video: GeckoWebVideo): Boolean {
+        val page = coordinator.activeSnapshot
+        val play = latest.onPlayBrowserVideo ?: return false
+        // HiOne remembers what it played, so a private tab's video stays in that tab.
+        if (page.privateTab || latest.isInPictureInPicture || showSettings || showAccount || !WebVideoHandoff.allows(video.page)) return false
+        val site = android.net.Uri.parse(page.url).host
+        val source = video.playable { HiBrowserFilterEngine.shouldBlock(android.net.Uri.parse(it), true, site, mainFrame = false) } ?: return false
+        val url = source.normalizedUrl ?: return false
+        WebVideoHeaders.set(video.page, video.servers + url, video.userAgent, stream = source.kind != StreamUrlKind.PROGRESSIVE)
+        WebVideoHandoff.begin(url, video.page, video.positionMs)
+        // After the page has its answer and paused the video.
+        Handler(Looper.getMainLooper()).post { play(url, source.mimeType, page.title.takeIf { it.isNotBlank() }) }
+        return true
+    }
+    DisposableEffect(activeSession) {
+        val handler = { session: org.mozilla.geckoview.GeckoSession, video: GeckoWebVideo -> session === activeSession && playInHiOne(video) }
+        GeckoFeatureBridge.onWebVideo = handler
+        onDispose { if (GeckoFeatureBridge.onWebVideo === handler) GeckoFeatureBridge.onWebVideo = null }
+    }
+    // Back from HiOne's player. A video it could not play goes on where it was, on its page.
+    LaunchedEffect(Unit) {
+        if (WebVideoHandoff.returnToPage()) activeSession?.let { GeckoFeatureBridge.mediaCommand(it, "video-return") }
     }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(::navigate)

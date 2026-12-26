@@ -18,6 +18,9 @@ import android.util.Rational
 import android.graphics.drawable.Icon
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -317,13 +320,37 @@ class MainActivity : FragmentActivity() {
                             path = candidate,
                             mimeType = result.mimeType ?: "video/*",
                             folderName = "Online streams"
-                        )
+                        ),
+                        startPositionOverride = com.example.ui.WebVideoHandoff.startPosition(candidate),
                     )
                     currentScreen = AppScreen.Player
                     streamUrlError = null
                     isResolvingStreamUrl = false
                     showStreamUrlDialog = false
                     streamUrl = ""
+                }
+
+                // A video the browser opened here: if the website's server refuses HiOne, or HiOne
+                // can't play it, the page carries on with it instead of leaving an error screen.
+                val openingWebVideo = com.example.ui.WebVideoHandoff.opening
+                LaunchedEffect(openingWebVideo) {
+                    val video = openingWebVideo ?: return@LaunchedEffect
+                    val engine = playerViewModel.engine
+                    playerViewModel.currentVideo.first { it?.uri?.toString() == video.url }
+                    // An error left by the video before this one is cleared when this one is prepared.
+                    engine.playerError.first { it == null }
+                    val plays = combine(engine.isPlaying, engine.playerError) { playing, error ->
+                        if (error != null) false else if (playing) true else null
+                    }.filterNotNull().first()
+                    if (plays) com.example.ui.WebVideoHandoff.started()
+                    else if (currentScreen == AppScreen.Player) {
+                        com.example.ui.WebVideoHandoff.refused()
+                        playerViewModel.stopForNavigation()
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        currentScreen = AppScreen.Main
+                        android.widget.Toast.makeText(this@MainActivity, "This video only plays on its website",
+                            android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
 
                 // A downloaded or extracted file. With a list offered by the extraction dialog,

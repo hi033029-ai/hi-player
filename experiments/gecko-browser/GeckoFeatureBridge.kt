@@ -141,6 +141,8 @@ internal object GeckoFeatureBridge {
         if (matched) downloadClicks.remove(session)
         return matched
     }
+    /** Opens a video started on a page in HiOne; false leaves it to the website. Set while the browser is on screen. */
+    var onWebVideo: ((GeckoSession, GeckoWebVideo) -> Boolean)? = null
     fun mediaCommand(session: GeckoSession, command: String): Boolean {
         val port = ports[session] ?: return false
         return runCatching { port.postMessage(JSONObject().put("command", command)); true }.getOrDefault(false)
@@ -330,6 +332,13 @@ internal object GeckoFeatureBridge {
                     if (!sameDocument(sender.url, message.optString("page"), client.page())) return null
                     client.playback(message.optBoolean("playing", false))
                     return reply(JSONObject().put("ok", true))
+                }
+                "play-video" -> {
+                    // An embedded player reports its own frame, not the address of the tab.
+                    val onPage = !sender.isTopLevel() || sameDocument(sender.url, message.optString("page"), client.page())
+                    val video = if (onPage && prefs.videoHandoff && prefs.autoPlayInPlayer) GeckoWebVideo.read(message) else null
+                    val opened = video != null && sender.session?.let { onWebVideo?.invoke(it, video) } == true
+                    return reply(JSONObject().put("handoff", opened))
                 }
                 "media" -> {
                     if (sender.url.substringBefore('#') != client.page().substringBefore('#')) return null

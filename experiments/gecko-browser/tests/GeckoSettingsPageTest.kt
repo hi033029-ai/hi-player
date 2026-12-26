@@ -49,7 +49,7 @@ class GeckoSettingsPageTest {
     @Test fun everySettingIsOnOnePageAndAppliesWithoutReloading() {
         show()
         for (title in listOf("Search engine", "When the browser opens", "Default browser", "Extensions", "Clear browsing data",
-            "Block ads and trackers", "Password autofill", "Text size", "Detect website videos", "Skip page transitions",
+            "Block ads and trackers", "Password autofill", "Text size", "Detect website videos", "Play website videos in HiOne", "Skip page transitions",
             "Update ad filters", "About HiBrowser")) compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Desktop site").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Block pop-ups").performScrollTo().performClick()

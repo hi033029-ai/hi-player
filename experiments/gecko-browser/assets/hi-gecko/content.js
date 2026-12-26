@@ -401,6 +401,7 @@
       if (message.command === "pip-exit") { exitPip(); return; }
       if (message.command === "float-enter") { enterPip(); setTimeout(resumeAfterMove, 300); return; }
       if (message.command === "float-exit") { exitPip(); setTimeout(resumeAfterMove, 300); return; }
+      if (message.command === "video-return") { browser.runtime.sendMessage({kind:"video-return"}).catch(() => {}); return; }
       if (message.command === "media-pause") { const media = mediaElement(); if (media) media.pause(); return; }
       if (message.command === "media-toggle") {
         const media = mediaElement();

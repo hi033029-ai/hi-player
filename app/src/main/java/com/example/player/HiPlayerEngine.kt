@@ -1007,8 +1007,9 @@ class HiPlayerEngine(
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
+        // The user agent is only a default property: setUserAgent would also replace the one a
+        // website's video has to be asked for with (WebVideoHeaders).
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("Mozilla/5.0 (Linux; Android 14; Mobile; rv:128.0) Gecko/128.0 Firefox/128.0")
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(12_000)
             .setReadTimeoutMs(12_000)
@@ -1025,7 +1026,7 @@ class HiPlayerEngine(
         val authenticatedHttpFactory = ResolvingDataSource.Factory(
             httpDataSourceFactory,
             ResolvingDataSource.Resolver { dataSpec ->
-                val headers = RemoteStreamHeadersRegistry.headersFor(dataSpec.uri)
+                val headers = RemoteStreamHeadersRegistry.headersFor(dataSpec.uri).ifEmpty { WebVideoHeaders.headersFor(dataSpec.uri) }
                 if (headers.isEmpty()) dataSpec else dataSpec.withAdditionalHeaders(headers)
             }
         )

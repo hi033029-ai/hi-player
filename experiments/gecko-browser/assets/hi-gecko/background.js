@@ -58,7 +58,10 @@ async function syncEarlyTimers(wanted) {
 browser.storage.local.get("pageSkipper").then(saved => syncEarlyTimers(saved.pageSkipper === true),
   () => syncEarlyTimers(false));
 browser.runtime.onMessage.addListener(async (message, sender) => {
-  if (sender.id !== browser.runtime.id || !sender.tab || message.kind !== "helpers") return false;
+  if (sender.id !== browser.runtime.id || !sender.tab) return false;
+  // The player may be in a frame, and the app can only reach the page around it.
+  if (message.kind === "video-return") { browser.tabs.sendMessage(sender.tab.id, {kind:"video-return"}).catch(() => {}); return true; }
+  if (message.kind !== "helpers") return false;
   if (typeof message.skipperPref === "boolean") syncEarlyTimers(message.skipperPref);
   const files = [];
   if (message.adBlock === true) files.push("hibrowser_adblock.js");
@@ -84,7 +87,10 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
 browser.webRequest.onHeadersReceived.addListener(details => {
   const header = (details.responseHeaders || []).find(item => (item.name || "").toLowerCase() === "content-type");
   const mime = header ? (header.value || "").split(";")[0].trim().toLowerCase() : "";
-  if (!(mime.startsWith("video/") || mime.startsWith("audio/")) && !["application/vnd.apple.mpegurl","application/x-mpegurl","application/dash+xml"].includes(mime)) return;
+  // Many servers send a stream's playlist as plain text or as an unknown file.
+  const playlist = /^[^?#]+\.(?:m3u8|mpd)(?:[?#]|$)/i.test(details.url);
+  if (!playlist && !(mime.startsWith("video/") || mime.startsWith("audio/")) && !["application/vnd.apple.mpegurl","application/x-mpegurl","application/dash+xml"].includes(mime)) return;
+  if (details.statusCode >= 400) return;
   if (details.tabId < 0 || !details.documentUrl) return;
   browser.tabs.sendMessage(details.tabId,{kind:"network-media",url:details.url,mime,page:details.documentUrl},{frameId:details.frameId}).catch(() => {});
 },{urls:["http://*/*","https://*/*"]},["responseHeaders"]);

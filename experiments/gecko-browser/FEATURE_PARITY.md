@@ -20,7 +20,7 @@ Gecko remains the browser engine on supported Android versions. The API 24–25 
 ## Still requires follow-up
 
 - Complete website prompt coverage beyond the existing file chooser.
-- Safe, user-initiated automatic player handoff parity; no nonfunctional auto-play switch has been added.
+- Device checks of the website-video handoff (a video someone starts opens in HiOne; ads, short clips, silent previews, private tabs and protected videos stay on the page).
 - Balanced native tracking-protection profiles and measured cold/warm-start, scrolling, tab-switch and memory profiling.
 - Approved compilation, existing and new regression tests, and device checks for these changes. Source review is not runtime verification.
 

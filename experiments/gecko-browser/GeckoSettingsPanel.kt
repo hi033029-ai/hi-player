@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sync
@@ -190,6 +191,9 @@ internal fun GeckoSettingsPage(
                     desktopSite, enabled = openSite != null, change = onDesktopSite)
                 SettingsSwitch(Icons.Default.OndemandVideo, "Detect website videos", "Offers to play them in HiOne's player",
                     settings.videoHandoff, change = settings::changeVideoHandoff)
+                SettingsSwitch(Icons.Default.PlayCircle, "Play website videos in HiOne",
+                    "Opens a video in HiOne's player when you start it. Ads, short clips and private tabs stay on the website.",
+                    settings.playInHiOne && settings.videoHandoff, enabled = settings.videoHandoff, change = settings::changePlayInHiOne)
                 SettingsSwitch(Icons.Default.FastForward, "Skip page transitions", "Moves past waiting pages where it can",
                     settings.pageSkipper, change = settings::changePageSkipper)
 

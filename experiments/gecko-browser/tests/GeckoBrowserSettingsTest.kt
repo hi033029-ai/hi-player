@@ -26,7 +26,8 @@ class GeckoBrowserSettingsTest {
             saveContentPreferences = { adBlock, pageSkipper, youtube, handoff ->
                 store.adBlock = adBlock; store.pageSkipper = pageSkipper
                 store.youtubeAdSkip = youtube; store.videoHandoff = handoff
-            })
+            },
+            initialPlayInHiOne = store.autoPlayInPlayer, savePlayInHiOne = { store.autoPlayInPlayer = it })
         val settings = create()
         settings.applySystemScale(1.3f)
         assertEquals(Triple(false, 100, 1.3f), applied)
@@ -36,6 +37,8 @@ class GeckoBrowserSettingsTest {
         settings.changePageSkipper(false)
         settings.changeYoutubeAdSkip(false)
         settings.changeVideoHandoff(false)
+        assertTrue(settings.playInHiOne)
+        settings.changePlayInHiOne(false)
         assertTrue(settings.contentNeedsReload)
         settings.markContentApplied()
         assertFalse(settings.contentNeedsReload)
@@ -44,7 +47,7 @@ class GeckoBrowserSettingsTest {
         assertEquals(Triple(true, 150, 1.5f), applied)
         assertTrue(restored.dark); assertEquals(150, restored.zoom); assertFalse(restored.popupBlock)
         assertFalse(restored.adBlock); assertFalse(restored.pageSkipper)
-        assertFalse(restored.youtubeAdSkip); assertFalse(restored.videoHandoff)
+        assertFalse(restored.youtubeAdSkip); assertFalse(restored.videoHandoff); assertFalse(restored.playInHiOne)
     }
     @Test fun failedApplyDoesNotSaveAndRestoresPriorAppearance() {
         val calls = mutableListOf<Pair<Boolean, Int>>()
