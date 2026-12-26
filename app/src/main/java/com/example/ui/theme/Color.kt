@@ -77,17 +77,26 @@ val MonochromeDarkPalette = HiThemePalette(
     isDark = true
 )
 
+// Cards take the theme's soft blue-grey; plain white ones looked like they belonged to no theme.
 val MonochromeLightPalette = HiThemePalette(
-    background = Color(0xFFF3F5F8),
-    surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFE9EDF2),
-    surfaceBorder = visibleThemeBorder(Color.White, Color.Black, false),
+    background = Color(0xFFF7F9FC),
+    surface = Color(0xFFE8EDF4),
+    surfaceElevated = Color(0xFFDBE2EC),
+    surfaceBorder = visibleThemeBorder(Color(0xFFE8EDF4), Color.Black, false),
     primary = Color(0xFF202631),
     secondary = Color(0xFF495568),
     textPrimary = Color(0xFF171D27),
     textSecondary = Color(0xFF515D6E),
     textTertiary = Color(0xFF586577),
     isDark = false
+)
+
+/** What Colourful tints for the light System theme; it starts from white, as it always has. */
+private val ColourfulLightBase = MonochromeLightPalette.copy(
+    background = Color(0xFFF3F5F8),
+    surface = Color(0xFFFFFFFF),
+    surfaceElevated = Color(0xFFE9EDF2),
+    surfaceBorder = visibleThemeBorder(Color.White, Color.Black, false),
 )
 
 val IceBluePalette = HiThemePalette(
@@ -219,9 +228,10 @@ private val SkyCoralPalette = HiThemePalette(
     textPrimary = Color(0xFF1B2A3A), textSecondary = Color(0xFF44566A), textTertiary = Color(0xFF51647A), isDark = false,
 )
 
-fun getPaletteForTheme(mode: AppThemeMode, systemDark: Boolean = false): HiThemePalette {
+fun getPaletteForTheme(mode: AppThemeMode, systemDark: Boolean = false, colourful: Boolean = false): HiThemePalette {
     return when (mode) {
-        AppThemeMode.SYSTEM -> if (systemDark) MonochromeDarkPalette else MonochromeLightPalette
+        AppThemeMode.SYSTEM -> if (systemDark) MonochromeDarkPalette
+            else if (colourful) ColourfulLightBase else MonochromeLightPalette
         AppThemeMode.HI_PLAYER_BLUE -> IceBluePalette
         AppThemeMode.BLACK_GOLD -> BlackGoldPalette
         AppThemeMode.DEEP_SEA -> DeepSeaPalette
@@ -266,5 +276,9 @@ fun getCustomPalette(settings: AppPlayerSettings): HiThemePalette {
         isDark = isDark,
     )
 }
+
+/** The theme on screen: the saved one, or its stand-in while Simple is on. */
+fun AppPlayerSettings.shownTheme(colourful: Boolean): AppThemeMode = AppThemeMode.shown(themeMode, colourful,
+    savedIsDark = (if (themeMode == AppThemeMode.CUSTOM) getCustomPalette(this) else getPaletteForTheme(themeMode)).isDark)
 
 val LocalHiPalette = staticCompositionLocalOf { MonochromeDarkPalette }

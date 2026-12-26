@@ -323,7 +323,7 @@ fun ControlsOverlay(
                             PlayerToolbarTextButton(Icons.Default.Speed, "Speed ${String.format("%.1fX", playbackSpeed)}", onCycleSpeed, width = utilityCellWidth)
                             PlayerToolbarTextButton(Icons.Default.Headphones, "Play as Audio", onToggleBgPlay, if (isBgPlayActive) chrome.content else chrome.content, width = utilityCellWidth)
                             // Tap opens the full equalizer; touch and hold lists its presets.
-                            PlayerToolbarTextButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer, width = utilityCellWidth,
+                            PlayerToolbarTextButton(Icons.Default.Tune, "Equalizer", onOpenEqualizer, width = utilityCellWidth, premium = true,
                                 onLongClick = onLongPressEqualizer,
                                 onLongClickLabel = "Choose an equalizer preset",
                                 modifier = Modifier.onGloballyPositioned { onEqualizerBounds(it.boundsInWindow()) })
@@ -607,6 +607,7 @@ private fun PlayerToolbarTextButton(
     width: Dp = 58.dp,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    premium: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -622,6 +623,7 @@ private fun PlayerToolbarTextButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+            if (premium) PremiumMark(Modifier.align(Alignment.TopEnd))
         }
         Text(
             text = label,

@@ -40,7 +40,21 @@ enum class AppThemeMode(val id: String, val displayName: String, val description
     CUSTOM("CUSTOM", "Custom", "Your colors and opacity");
 
     companion object {
+        /** Every theme, offered in the Colourful style. */
         val selectableThemes = entries.filter { it != HI_PLAYER_BLUE }
+
+        /** The Simple style has only the phone's own look and one dark theme. */
+        val simpleThemes = listOf(SYSTEM, CRIMSON_NOIR)
+
+        /**
+         * The theme to show for the [saved] one. In Simple, a theme that is only in Colourful shows as
+         * the dark theme when it is dark, otherwise as System; the saved choice returns with Colourful.
+         */
+        fun shown(saved: AppThemeMode, colourful: Boolean, savedIsDark: Boolean): AppThemeMode = when {
+            colourful || saved in simpleThemes -> saved
+            savedIsDark -> CRIMSON_NOIR
+            else -> SYSTEM
+        }
 
         fun fromId(id: String?): AppThemeMode {
             return when (id) {

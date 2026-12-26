@@ -109,7 +109,7 @@ fun HiPlayerTheme(
     val basePalette = if (themeMode == AppThemeMode.CUSTOM) {
         customPalette ?: IceBluePalette
     } else {
-        getPaletteForTheme(themeMode, systemDarkOverride ?: isSystemInDarkTheme())
+        getPaletteForTheme(themeMode, systemDarkOverride ?: isSystemInDarkTheme(), colourful)
     }
     val colourfulStyle = remember(basePalette, colourful) { if (colourful) colourfulStyleFor(basePalette) else null }
     val targetPalette = remember(basePalette, colourfulStyle) {

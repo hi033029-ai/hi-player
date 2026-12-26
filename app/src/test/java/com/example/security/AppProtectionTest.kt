@@ -18,6 +18,7 @@ import com.example.privatevault.PrivateVault
 import com.example.privatevault.PrivateVault.PinResult
 import com.example.ui.components.HideFromScreenshots
 import com.example.ui.screens.AppLockContent
+import com.example.ui.screens.LockPrivateFolderOnLeave
 import com.example.ui.screens.pinWaitText
 import com.example.ui.theme.HiPlayerTheme
 import java.io.File
@@ -139,6 +140,27 @@ class AppProtectionTest {
         assertEquals(PinResult.Locked(30), PrivateVault.checkPin(context, "1234"))
         ShadowSystemClock.advanceBy(Duration.ofSeconds(31))
         assertEquals(PinResult.Ok, PrivateVault.checkPin(context, "1234"))
+    }
+
+    @Test fun leavingThePrivateFolderLocksIt() {
+        val folder = mutableStateOf(true)
+        PrivateVault.unlockedBySystem()
+        compose.setContent { if (folder.value) LockPrivateFolderOnLeave() }
+        compose.runOnIdle { assertTrue(PrivateVault.unlocked.value); folder.value = false }
+        compose.runOnIdle { assertFalse(PrivateVault.unlocked.value) }
+    }
+
+    @Test fun aPrivateVideoOpenedFromTheFolderStaysOpenUntilThePlayerIsLeft() {
+        val folder = mutableStateOf(true)
+        val player = mutableStateOf(false)
+        PrivateVault.unlockedBySystem()
+        compose.setContent {
+            if (folder.value) LockPrivateFolderOnLeave(unless = { true })
+            if (player.value) LockPrivateFolderOnLeave()
+        }
+        compose.runOnIdle { folder.value = false; player.value = true }
+        compose.runOnIdle { assertTrue(PrivateVault.unlocked.value); player.value = false }
+        compose.runOnIdle { assertFalse(PrivateVault.unlocked.value) }
     }
 
     @Test fun waitsReadNaturally() {

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AppThemeMode
 import com.example.ui.theme.HiCardShape
 import com.example.ui.theme.HiThemePalette
+import com.example.ui.theme.LocalColourfulStyle
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.contrastContentColor
 import com.example.ui.theme.getPaletteForTheme
@@ -46,12 +47,12 @@ fun HorizontalThemeSelector(
     selectedTheme: AppThemeMode,
     onThemeSelected: (AppThemeMode) -> Unit,
     customPalette: HiThemePalette? = null,
-    showCustom: Boolean = true,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
 ) {
     val systemDark = isSystemInDarkTheme()
-    val themes = AppThemeMode.selectableThemes.filter { showCustom || it != AppThemeMode.CUSTOM }
+    val colourful = LocalColourfulStyle.current != null
+    val themes = if (colourful) AppThemeMode.selectableThemes else AppThemeMode.simpleThemes
     LazyRow(
         modifier = modifier.fillMaxWidth().selectableGroup().testTag("horizontal_theme_selector"),
         contentPadding = contentPadding,
@@ -61,7 +62,7 @@ fun HorizontalThemeSelector(
             RoundColorThemeItem(
                 theme = theme,
                 palette = if (theme == AppThemeMode.CUSTOM && customPalette != null) customPalette
-                    else getPaletteForTheme(theme, systemDark),
+                    else getPaletteForTheme(theme, systemDark, colourful),
                 isSelected = selectedTheme == theme,
                 onSelect = { onThemeSelected(theme) },
             )

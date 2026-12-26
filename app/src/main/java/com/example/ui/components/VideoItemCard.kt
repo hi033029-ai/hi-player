@@ -389,12 +389,12 @@ fun VideoItemCard(
                             )
                             if (onMoveToPrivate != null) DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp)) },
-                                text = { Text("Move to private folder", color = palette.textPrimary, fontSize = 13.sp) },
+                                text = { Text("Move to private folder", color = palette.textPrimary, fontSize = 13.sp) }, trailingIcon = { PremiumMark() },
                                 onClick = { menuExpanded = false; onMoveToPrivate() }
                             )
                             if (onConvertToMp3 != null) DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Default.MusicNote, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp)) },
-                                text = { Text("Convert to MP3", color = palette.textPrimary, fontSize = 13.sp) },
+                                text = { Text("Convert to MP3", color = palette.textPrimary, fontSize = 13.sp) }, trailingIcon = { PremiumMark() },
                                 onClick = { menuExpanded = false; onConvertToMp3() }
                             )
                             DropdownMenuItem(
@@ -609,11 +609,11 @@ fun VideoGridCard(
                             onClick = { menuExpanded = false; onDelete() }
                         )
                         if (onMoveToPrivate != null) DropdownMenuItem(
-                            text = { Text("Move to private folder", color = palette.textPrimary, fontSize = 12.sp) },
+                            text = { Text("Move to private folder", color = palette.textPrimary, fontSize = 12.sp) }, trailingIcon = { PremiumMark() },
                             onClick = { menuExpanded = false; onMoveToPrivate() }
                         )
                         if (onConvertToMp3 != null) DropdownMenuItem(
-                            text = { Text("Convert to MP3", color = palette.textPrimary, fontSize = 12.sp) },
+                            text = { Text("Convert to MP3", color = palette.textPrimary, fontSize = 12.sp) }, trailingIcon = { PremiumMark() },
                             onClick = { menuExpanded = false; onConvertToMp3() }
                         )
                         DropdownMenuItem(

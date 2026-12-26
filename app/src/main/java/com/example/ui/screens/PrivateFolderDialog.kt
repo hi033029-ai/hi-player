@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,7 +86,11 @@ fun PrivateFolderDialog(
     var confirmDelete by remember { mutableStateOf<PrivateVault.Entry?>(null) }
     var showMusic by remember { mutableStateOf(false) }
 
+    var opensVideo by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) { PrivateVault.refresh(context) }
+    // Leaving the folder locks it. A private video opened from here keeps it open until the player is left.
+    LockPrivateFolderOnLeave(unless = { opensVideo })
     // A new PIN may be chosen only while unlocked, never by whoever comes back to a half-finished reset.
     LaunchedEffect(unlocked) { if (!unlocked) { resettingPin = false; confirmDelete = null } }
     HideFromScreenshots()
@@ -166,7 +172,7 @@ fun PrivateFolderDialog(
                                     }
                                     IconButton(onClick = {
                                         if (PrivateVault.isAudio(entry) && onPlayAudio != null) onPlayAudio(PrivateVault.asAudioItem(entry))
-                                        else onPlay(PrivateVault.asVideoItem(entry))
+                                        else { opensVideo = true; onPlay(PrivateVault.asVideoItem(entry)) }
                                     }) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = palette.primary)
                                     }
@@ -195,6 +201,15 @@ fun PrivateFolderDialog(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } }
         )
+    }
+}
+
+/** Locks the private folder when this leaves the screen, but not when Android only rebuilds the screen. */
+@Composable
+fun LockPrivateFolderOnLeave(unless: () -> Boolean = { false }) {
+    val activity = LocalActivity.current
+    DisposableEffect(activity) {
+        onDispose { if (activity?.isChangingConfigurations != true && !unless()) PrivateVault.lock() }
     }
 }
 

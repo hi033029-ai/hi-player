@@ -320,6 +320,8 @@ private fun PremiumFeatureLine(icon: ImageVector, title: String, subtitle: Strin
             Text(title, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = palette.textSecondary, fontSize = 14.sp, lineHeight = 19.sp)
         }
+        Spacer(Modifier.width(8.dp))
+        com.example.ui.components.PremiumMark()
     }
 }
 

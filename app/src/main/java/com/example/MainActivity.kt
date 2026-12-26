@@ -110,6 +110,7 @@ import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.HiPlayerTheme
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.getCustomPalette
+import com.example.ui.theme.shownTheme
 import com.example.viewmodel.MediaDeleteViewModel
 import com.example.viewmodel.DiscoverViewModel
 import com.example.viewmodel.LibraryViewModel
@@ -180,14 +181,17 @@ class MainActivity : FragmentActivity() {
             var isShowingSplash by rememberSaveable { mutableStateOf(true) }
             val premiumOwned by com.example.billing.PremiumStore.isPremium.collectAsStateWithLifecycle()
 
+            // Colourful is a Premium feature (test builds unlock it); without Premium the theme stays Simple.
+            val colourful = settings.colourfulUi &&
+                (premiumOwned || com.example.billing.PremiumStore.premiumExtrasUnlocked())
+            val shownTheme = settings.shownTheme(colourful)
+
             Box(Modifier.fillMaxSize()) {
             HiPlayerTheme(
-                themeMode = settings.themeMode,
+                themeMode = shownTheme,
                 uiTextScale = AppTextSize.scale(settings.uiTextSizeSp),
                 customPalette = getCustomPalette(settings),
-                // Colourful is a Premium feature (test builds unlock it); without Premium the theme stays Simple.
-                colourful = settings.colourfulUi &&
-                    (premiumOwned || com.example.billing.PremiumStore.premiumExtrasUnlocked()),
+                colourful = colourful,
             ) {
                 // Until the first unlock nothing of the app is built, so no window can open over the lock.
                 val appLocked by com.example.security.AppLock.locked.collectAsState()
@@ -469,7 +473,7 @@ class MainActivity : FragmentActivity() {
                 } else if (isShowingSplash && settings.isFirstLaunch) {
                     SplashScreen(
                         isFirstLaunch = settings.isFirstLaunch,
-                        initialTheme = settings.themeMode,
+                        initialTheme = shownTheme,
                         onThemeChanged = libraryViewModel::setThemeMode,
                         onFinish = { selectedTheme, textSizeSp ->
                             if (settings.isFirstLaunch) {
@@ -521,6 +525,7 @@ class MainActivity : FragmentActivity() {
                                 if (privateVideoOpen) {
                                     val folderUnlocked by com.example.privatevault.PrivateVault.unlocked.collectAsState()
                                     com.example.ui.components.HideFromScreenshots()
+                                    com.example.ui.screens.LockPrivateFolderOnLeave()
                                     if (!folderUnlocked && !isPip && !appLocked) com.example.ui.screens.PrivateVideoGate(onClose = {
                                         playerViewModel.stopForNavigation()
                                         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -538,7 +543,7 @@ class MainActivity : FragmentActivity() {
                                         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                                         currentScreen = AppScreen.Main
                                     },
-                                    currentThemeMode = settings.themeMode,
+                                    currentThemeMode = shownTheme,
                                     onThemeSelected = { mode ->
                                         libraryViewModel.setThemeMode(mode)
                                     },

@@ -52,7 +52,10 @@ fun InlineSelectionToolbar(
             }
         }
         if (onMoveToPrivate != null) {
-            IconButton(onClick = onMoveToPrivate, enabled = count > 0) { Icon(Icons.Default.Lock, "Move to private folder", tint = palette.textPrimary) }
+            Box {
+                IconButton(onClick = onMoveToPrivate, enabled = count > 0) { Icon(Icons.Default.Lock, "Move to private folder", tint = palette.textPrimary) }
+                PremiumMark(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp))
+            }
         }
         IconButton(onClick = onDelete, enabled = count > 0) { Icon(Icons.Default.Delete, "Delete", tint = palette.primary) }
     }

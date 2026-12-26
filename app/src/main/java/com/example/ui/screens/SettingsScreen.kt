@@ -110,6 +110,7 @@ import com.example.ui.theme.HiThumbnailShape
 import com.example.ui.theme.contrastContentColor
 import com.example.ui.theme.LocalHiUiMetrics
 import com.example.ui.theme.getCustomPalette
+import com.example.ui.theme.shownTheme
 import com.example.ui.components.DiscoverSourceSettings
 import com.example.ui.components.HiPlayerHeader
 import com.example.ui.components.ThemeCustomizationPanel
@@ -207,9 +208,10 @@ fun SettingsScreen(
             ) {
                 AppLockSetting()
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.surfaceBorder.copy(alpha = 0.55f))
-                Text(if (com.example.billing.PremiumStore.OPEN_FOR_TESTING) "Private folder (free in this test version)"
-                    else "Private folder (Premium)",
-                    color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Private folder", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    com.example.ui.components.PremiumMark()
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Videos you move here leave your gallery and video list, and open only after you unlock with your PIN or fingerprint.",
@@ -219,17 +221,16 @@ fun SettingsScreen(
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { showPrivateFolder = true }) { Text("Open private folder") }
             }
-            // Shown once Premium is bought. Before that, Drive backup is listed in the Premium section.
-            if (isPremium) {
-                SettingsCollapsibleSection(
-                    title = "Backup to Google Drive",
-                    icon = Icons.Default.CloudUpload,
-                    subtitle = "Watch progress, favorites and playlists",
-                    expanded = showDriveBackup,
-                    onToggle = { showDriveBackup = !showDriveBackup }
-                ) {
-                    com.example.ui.components.DriveBackupPanel()
-                }
+            // Until Premium is bought the panel says so and opens the Premium page.
+            SettingsCollapsibleSection(
+                title = "Backup to Google Drive",
+                icon = Icons.Default.CloudUpload,
+                subtitle = "Watch progress, favorites and playlists",
+                expanded = showDriveBackup,
+                onToggle = { showDriveBackup = !showDriveBackup },
+                premium = true,
+            ) {
+                com.example.ui.components.DriveBackupPanel()
             }
             SettingsCollapsibleSection(
                 title = "Connections",
@@ -270,37 +271,34 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Theme style: Simple keeps every theme as it is; Colourful tints it and adds its own wallpaper.
+                // Theme style: Simple follows the phone or one dark theme; Colourful has every theme, tinted, with its own wallpaper.
+                // Colourful is a Premium feature; test builds unlock it.
+                val colourfulUnlocked = isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()
+                val colourful = settings.colourfulUi && colourfulUnlocked
                 Row(
                     Modifier.padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     androidx.compose.material3.FilterChip(
-                        selected = !settings.colourfulUi,
+                        selected = !colourful,
                         onClick = { libraryViewModel.setColourfulUi(false) },
                         label = { Text("Simple") },
                     )
-                    // Colourful is a Premium feature; test builds unlock it.
-                    val colourfulUnlocked = isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()
                     androidx.compose.material3.FilterChip(
-                        selected = settings.colourfulUi && colourfulUnlocked,
+                        selected = colourful,
                         onClick = {
                             if (colourfulUnlocked) libraryViewModel.setColourfulUi(true) else showColourfulPlans = true
                         },
                         label = { Text("Colourful") },
-                        leadingIcon = if (colourfulUnlocked) null else ({
-                            Icon(Icons.Default.Lock, contentDescription = "Premium", modifier = Modifier.size(16.dp))
-                        }),
+                        leadingIcon = if (isPremium) null else ({ com.example.ui.components.PremiumMark() }),
                     )
                 }
                 if (showColourfulPlans) PremiumPlansScreen(onDismiss = { showColourfulPlans = false })
                 Text(
-                    text = if (settings.colourfulUi && (isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()))
-                        "Each theme gets brighter colours and its own background wallpaper."
-                        else if (!(isPremium || com.example.billing.PremiumStore.premiumExtrasUnlocked()))
-                        "Simple keeps the theme's plain look. Colourful comes with Premium."
-                        else "Simple keeps the theme's plain look.",
+                    text = if (colourful) "Each theme gets brighter colours and its own background wallpaper."
+                        else if (isPremium) "Simple has the System theme and one dark theme. Colourful has all the others."
+                        else "Simple has the System theme and one dark theme. All the others are in Colourful, which comes with Premium.",
                     fontSize = 12.sp,
                     color = palette.textSecondary,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
@@ -309,7 +307,7 @@ fun SettingsScreen(
 
                 // Horizontal Theme Selector
                 com.example.ui.components.HorizontalThemeSelector(
-                    selectedTheme = settings.themeMode,
+                    selectedTheme = settings.shownTheme(colourful),
                     customPalette = getCustomPalette(settings),
                     onThemeSelected = { mode ->
                         libraryViewModel.setThemeMode(mode)
@@ -318,24 +316,27 @@ fun SettingsScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp)
                 )
 
-                TextButton(
-                    onClick = { showCustomTheme = !showCustomTheme },
-                    modifier = Modifier.padding(horizontal = 6.dp).heightIn(min = 48.dp),
-                ) {
-                    Text(if (showCustomTheme) "Hide customization" else "Customize theme",
-                        color = palette.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
-                if (showCustomTheme) {
-                    ThemeCustomizationPanel(
-                        settings = settings,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        onChange = { text, background, primary, surface, textOpacity, backgroundOpacity, primaryOpacity, surfaceOpacity ->
-                            libraryViewModel.setCustomThemeColors(
-                                text, background, primary, surface,
-                                textOpacity, backgroundOpacity, primaryOpacity, surfaceOpacity,
-                            )
-                        },
-                    )
+                // Your own colours are one of the Colourful themes.
+                if (colourful) {
+                    TextButton(
+                        onClick = { showCustomTheme = !showCustomTheme },
+                        modifier = Modifier.padding(horizontal = 6.dp).heightIn(min = 48.dp),
+                    ) {
+                        Text(if (showCustomTheme) "Hide customization" else "Customize theme",
+                            color = palette.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (showCustomTheme) {
+                        ThemeCustomizationPanel(
+                            settings = settings,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            onChange = { text, background, primary, surface, textOpacity, backgroundOpacity, primaryOpacity, surfaceOpacity ->
+                                libraryViewModel.setCustomThemeColors(
+                                    text, background, primary, surface,
+                                    textOpacity, backgroundOpacity, primaryOpacity, surfaceOpacity,
+                                )
+                            },
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -537,6 +538,7 @@ private fun SettingsCollapsibleSection(
     subtitle: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    premium: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalHiPalette.current
@@ -569,6 +571,7 @@ private fun SettingsCollapsibleSection(
                     Text(subtitle, color = palette.textSecondary, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
+                if (premium) com.example.ui.components.PremiumMark(Modifier.padding(end = 8.dp))
                 Icon(
                     imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = null,

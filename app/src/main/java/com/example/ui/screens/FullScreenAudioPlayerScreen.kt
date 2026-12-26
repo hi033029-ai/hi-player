@@ -121,6 +121,7 @@ fun FullScreenAudioPlayerScreen(
                         selectedLeadingIconColor = palette.primary))
                 AssistChip(onClick = onOpenEq, label = { Text("Equalizer · $eqPreset", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Default.Equalizer, null, Modifier.size(16.dp)) },
+                    trailingIcon = if (com.example.ui.components.premiumMarksShown()) ({ com.example.ui.components.PremiumMark() }) else null,
                     modifier = Modifier.weight(1f), border = null,
                     colors = AssistChipDefaults.assistChipColors(containerColor = chipFill, labelColor = palette.textPrimary,
                         leadingIconContentColor = palette.textSecondary))

@@ -64,6 +64,20 @@ class FirstUseExperienceTest {
         compose.onNodeWithTag("theme_card_CYAN_NEON_DARK").assertDoesNotExist()
         compose.onNodeWithTag("theme_card_WARM_SUNSET_LIGHT").assertDoesNotExist()
     }
+    @Test fun simpleOffersSystemAndOneDarkThemeColourfulOffersAll() {
+        val colourful = mutableStateOf(false)
+        compose.setContent { HiPlayerTheme(colourful = colourful.value) {
+            HorizontalThemeSelector(com.example.data.AppThemeMode.SYSTEM, {})
+        } }
+        compose.onNodeWithTag("theme_card_CRIMSON_NOIR").assertExists()
+        compose.onNodeWithTag("theme_card_BLACK_GOLD").assertDoesNotExist()
+        compose.runOnIdle { colourful.value = true }
+        compose.onNodeWithTag("theme_card_BLACK_GOLD").assertExists()
+    }
+    @Test fun premiumFeaturesCarryALockUntilPremiumIsBought() {
+        compose.setContent { HiPlayerTheme { PremiumMark() } }
+        compose.onNodeWithTag("premium_mark").assertIsDisplayed()
+    }
     @Test fun permissionRecoveryOnlyOpensSettingsWhenTapped() {
         var calls = 0
         compose.setContent { HiPlayerTheme { Box(Modifier.size(360.dp, 640.dp)) {
