@@ -51,10 +51,10 @@ if (deviceTests) {
 }
 configurations.configureEach {
     resolutionStrategy.eachDependency {
-        if (requested.group == "androidx.media3") { useVersion("1.11.1"); because("GeckoView 159 requires matching Media3 Java and native decoder interfaces") }
+        if (requested.group == "androidx.media3") { useVersion("1.11.1"); because("GeckoView 162 requires matching Media3 Java and native decoder interfaces") }
     }
 }
-dependencies.add("implementation", "org.mozilla.geckoview:$geckoArtifact:159.0.20261102144711")
+dependencies.add("implementation", "org.mozilla.geckoview:$geckoArtifact:162.0.20261218144139")
 val prepareGeckoDecoders = tasks.register<Exec>("prepareGeckoDecoders") {
     workingDir(rootProject.projectDir)
     val output = rootProject.layout.buildDirectory.dir("gecko-decoders").get().asFile

@@ -15,7 +15,7 @@ dependencies {
                 implementation("androidx.media3:$module") { version { strictly("1.11.1") } }
             }
     }
-    implementation("org.mozilla.geckoview:geckoview-x86_64:159.0.20261102144711")
+    implementation("org.mozilla.geckoview:geckoview-x86_64:162.0.20261218144139")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation(files("libs/media3-av1-1.11.1.aar", "libs/media3-ffmpeg-1.11.1.aar"))
     androidTestImplementation("androidx.test:runner:1.6.2")
