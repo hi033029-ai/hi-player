@@ -54,19 +54,25 @@ library_diagnostics() {
   fi
   echo "::endgroup::"
 }
-trap library_diagnostics ERR
-timeout 4m adb shell am instrument -w -r -e class com.example.player.LibraryPlaybackDeviceTest "$runner" \
-  | tr -d '\r' | tee "$reports/library-playback.txt"
-grep -Exq 'OK \(2 tests\)' "$reports/library-playback.txt"
-grep -Fxq 'INSTRUMENTATION_CODE: -1' "$reports/library-playback.txt"
-trap - ERR
+# A failure here fails the job, but the other suites still run and report their own result.
+library_result=0
+if ! { timeout 4m adb shell am instrument -w -r -e class com.example.player.LibraryPlaybackDeviceTest "$runner" \
+    | tr -d '\r' | tee "$reports/library-playback.txt" &&
+    grep -Exq 'OK \(2 tests\)' "$reports/library-playback.txt" &&
+    grep -Fxq 'INSTRUMENTATION_CODE: -1' "$reports/library-playback.txt"; }; then
+  echo "Failed or timed out: LibraryPlaybackDeviceTest" >&2
+  library_result=1
+  library_diagnostics
+  timeout 20s adb shell am force-stop com.hiOne.og.test || true
+  timeout 20s adb shell am force-stop com.hiOne.og || true
+fi
 case "$api" in
-  36) exit 0 ;;
+  36) exit "$library_result" ;;
   30)
     # The compiled APKs are already installed. Keep every original test suite,
     # but run Gecko integration and Compose chrome separately so a stalled
     # instrumentation cannot consume the entire job without a failure report.
-    result=0
+    result=$library_result
     run_gecko_suite() {
       local suite=$1 name=$2 limit=$3 log
       log="$reports/$name.txt"
@@ -114,3 +120,4 @@ IFS=, read -ra expected_suites <<< "$suites"
 for suite in "${expected_suites[@]}"; do
   grep -Fxq "INSTRUMENTATION_STATUS: class=$suite" "$reports/instrumentation.txt"
 done
+exit "$library_result"

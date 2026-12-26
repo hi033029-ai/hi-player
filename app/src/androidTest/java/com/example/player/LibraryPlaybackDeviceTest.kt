@@ -299,6 +299,10 @@ class LibraryPlaybackDeviceTest {
             ContentUris.withAppendedId(collection, cursor.getLong(0))
         } ?: error("Could not query indexed videos")
         launchLibraryFresh(context)
+        // The first-use swipe guide lies over the folders until the person skips it. The video watched
+        // in the test before adds Continue Watching, which moves the folders under the guide.
+        tapLabel("Skip")
+        awaitStep("library guide dismissal") { bounds("Skip") == null }
         tapLabel("HiPlayerPortraitCheck")
         awaitStep("MKV folder contents") { bounds("Back to Folders") != null }
         val startMs = 338_000L
