@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -198,14 +199,18 @@ fun SettingsScreen(
                     premiumWindowRequest = premiumWindowRequest)
             }
             SettingsCollapsibleSection(
-                title = "Private folder",
+                title = "Privacy & security",
                 icon = Icons.Default.Lock,
-                subtitle = if (com.example.billing.PremiumStore.PRIVATE_FOLDER_OPEN_FOR_TESTING)
-                    "Hide videos behind your PIN or fingerprint (open to everyone for now)"
-                else "Hide videos behind your PIN or fingerprint (Premium)",
+                subtitle = "App lock and private folder",
                 expanded = showPrivateSection,
                 onToggle = { showPrivateSection = !showPrivateSection }
             ) {
+                AppLockSetting()
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.surfaceBorder.copy(alpha = 0.55f))
+                Text(if (com.example.billing.PremiumStore.PRIVATE_FOLDER_OPEN_FOR_TESTING) "Private folder (open to everyone for now)"
+                    else "Private folder (Premium)",
+                    color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
                 Text(
                     "Videos you move here leave your gallery and video list, and open only after you unlock with your PIN or fingerprint.",
                     color = palette.textSecondary,
@@ -504,6 +509,25 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+/** Android asks for the fingerprint or screen lock both ways, so nobody else can switch it off. */
+@Composable
+private fun AppLockSetting() {
+    val context = LocalContext.current
+    val enabled by com.example.security.AppLock.enabled.collectAsState()
+    SettingsSwitchItem(
+        icon = Icons.Default.Fingerprint,
+        title = "App lock",
+        subtitle = "Ask for your fingerprint or screen lock when you open HiOne, or come back after 30 seconds.",
+        checked = enabled,
+        onCheckedChange = { on ->
+            if (!on && !com.example.security.phoneCanUnlock(context)) com.example.security.AppLock.setEnabled(context, false)
+            else systemUnlock(context, if (on) "Turn on App lock" else "Turn off App lock") {
+                com.example.security.AppLock.setEnabled(context, on)
+            }
+        },
+    )
 }
 
 @Composable

@@ -1,6 +1,8 @@
 # HiOne privacy policy
 
-HiOne uses Android media permissions and folders you select to index, play and manage files. Library metadata, playback progress, downloads, settings, bookmarks, browsing history and cookies can be stored on the device. Android backup and device transfer depend on system settings and the app's backup rules.
+HiOne uses Android media permissions and folders you select to index, play and manage files. Library metadata, playback progress, downloads, settings, bookmarks, browsing history and cookies can be stored on the device. HiOne is not included in Android's automatic cloud backup. If you copy your data to a new phone with Android's own transfer, website sign-ins, server passwords and the private folder are left out.
+
+Videos and music you move to the private folder are kept in HiOne's own storage, where other apps can't open them, and are shown after your PIN, fingerprint or screen lock. They are not separately encrypted by HiOne, so someone with full control of the phone's system (a rooted phone) could still reach them. Their names and pictures are not shown in notifications or on the lock screen, and are not sent to lyrics providers. App lock, which you can turn on in Settings, asks Android to check your fingerprint or screen lock; HiOne never receives either.
 
 Google and Firebase Authentication process your Google sign-in and provide HiOne with an account identifier, name, email address and profile picture. Connecting Google Drive separately grants read access so you can browse and play your files. HiOne keeps Drive access tokens in memory. You can revoke access through your Google account settings.
 

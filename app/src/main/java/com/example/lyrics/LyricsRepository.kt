@@ -25,6 +25,7 @@ internal data class LyricsResult(val text: String? = null, val message: String =
 
 /** Real provider results only; no generated lyrics or first-result-without-matching fallback. */
 internal class LyricsRepository(context: Context) {
+    private val app = context.applicationContext
     // Names a song from its sound when its tags and file name don't give a usable title.
     private val recognizer = SongRecognizer(context.applicationContext, com.example.BuildConfig.ACOUSTID_CLIENT_KEY)
     // v2: earlier versions could keep a match of a different-length recording, whose timing never lined up.
@@ -44,6 +45,9 @@ internal class LyricsRepository(context: Context) {
                 if (!text.isNullOrBlank() && LyricsText.parse(text).displayLines.isNotEmpty()) return@withContext LyricsResult(text, "", false)
             }
         }
+        // The name of a song the user hid is never sent to a website.
+        if (com.example.privatevault.PrivateVault.isPrivate(app, track.uri)) return@withContext LyricsResult(
+            message = "Lyrics for private songs aren't looked up online.", retryable = false)
         val query = LyricsQuery.from(track.title, track.artist)
         var networkError = false
         suspend fun json(url: String): String? = try { request(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { networkError = true; null }

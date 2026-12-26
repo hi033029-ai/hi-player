@@ -210,6 +210,7 @@ class FirstUseExperienceTest {
         var finished = 0
         compose.setContent { HiPlayerTheme { SplashScreen(true, { _, _ -> finished++ }) } }
         compose.onNodeWithTag("welcome_continue_button").performClick()
+        compose.onNodeWithText("archives", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Not now").performClick()
         assertEquals(1, finished)
         compose.onNodeWithTag("onboarding_text_size_slider").assertDoesNotExist()
@@ -229,7 +230,9 @@ class FirstUseExperienceTest {
         compose.setContent { HiPlayerTheme { SplashScreen(true, { _, _ -> }, onSkip = { skipped++ }) } }
         compose.onNodeWithTag("welcome_skip_button").assertIsDisplayed()
         screenshot("welcome")
-        compose.onNodeWithText("Archives").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Subtitles").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Archives").assertDoesNotExist()
+        compose.onNodeWithText("Gestures").assertDoesNotExist()
         screenshot("welcome-features")
         compose.onNodeWithTag("welcome_skip_button").performClick()
         assertEquals(1, skipped)

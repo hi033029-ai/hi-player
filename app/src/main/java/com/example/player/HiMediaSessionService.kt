@@ -229,7 +229,13 @@ class HiMediaSessionService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
-        return mediaSession
+        val allowed = com.example.security.PlaybackVisitors.mayConnect(
+            uid = controllerInfo.uid,
+            ownUid = android.os.Process.myUid(),
+            trustedByAndroid = controllerInfo.isTrusted,
+            isUnknownBrowserApp = controllerInfo.packageName == MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME,
+        )
+        return mediaSession.takeIf { allowed }
     }
 
     override fun onDestroy() {

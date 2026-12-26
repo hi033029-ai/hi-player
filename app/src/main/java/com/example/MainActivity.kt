@@ -75,6 +75,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -169,6 +170,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.example.ui.screens.BrowserFilterUpdateWorker.schedule(applicationContext)
+        com.example.security.AppLock.start(this)
 
         handleIntent(intent)
 
@@ -187,6 +189,14 @@ class MainActivity : FragmentActivity() {
                 colourful = settings.colourfulUi &&
                     (premiumOwned || com.example.billing.PremiumStore.premiumExtrasUnlocked()),
             ) {
+                // Until the first unlock nothing of the app is built, so no window can open over the lock.
+                val appLocked by com.example.security.AppLock.locked.collectAsState()
+                var openedOnce by remember { mutableStateOf(!com.example.security.AppLock.locked.value) }
+                if (!appLocked) openedOnce = true
+                if (!openedOnce) {
+                    com.example.ui.screens.AppLockGate()
+                    return@HiPlayerTheme
+                }
                 val palette = LocalHiPalette.current
                 val libraryRefreshing by libraryViewModel.isLoading.collectAsStateWithLifecycle()
                 val deleteProgress by mediaDeleteViewModel.progress.collectAsStateWithLifecycle()
@@ -389,17 +399,17 @@ class MainActivity : FragmentActivity() {
                 // downloads list plays; the list may still be loading after a cold start.
                 val downloadToPlay = pendingPlayDownload.value
                 val downloadList by com.example.downloads.BrowserDownloads.downloads.collectAsStateWithLifecycle()
-                LaunchedEffect(downloadToPlay, downloadList, settingsLoaded, isShowingSplash) {
+                LaunchedEffect(downloadToPlay, downloadList, settingsLoaded, isShowingSplash, appLocked) {
                     val id = downloadToPlay ?: return@LaunchedEffect
-                    if (!settingsLoaded || isShowingSplash) return@LaunchedEffect
+                    if (!settingsLoaded || isShowingSplash || appLocked) return@LaunchedEffect
                     val saved = downloadList.firstOrNull { it.id == id && it.status == com.example.downloads.BrowserDownloadStatus.COMPLETED }
                         ?.savedUri ?: return@LaunchedEffect
                     pendingPlayDownload.value = null
                     playLocalMedia(Uri.parse(saved))
                 }
-                LaunchedEffect(downloadToPlay, settingsLoaded, isShowingSplash) {
+                LaunchedEffect(downloadToPlay, settingsLoaded, isShowingSplash, appLocked) {
                     downloadToPlay ?: return@LaunchedEffect
-                    if (!settingsLoaded || isShowingSplash) return@LaunchedEffect
+                    if (!settingsLoaded || isShowingSplash || appLocked) return@LaunchedEffect
                     // Counted from when the app is ready, so a slow start doesn't trigger it.
                     kotlinx.coroutines.delay(5_000)
                     if (pendingPlayDownload.value == downloadToPlay) {
@@ -411,9 +421,10 @@ class MainActivity : FragmentActivity() {
                 // File managers, browsers, and share sheets route here through
                 // ACTION_VIEW/ACTION_SEND. Consume the URI only once the app has
                 // finished its startup gate, then navigate directly into Player.
-                LaunchedEffect(externalVideoUri, settingsLoaded, isShowingSplash) {
+                LaunchedEffect(externalVideoUri, settingsLoaded, isShowingSplash, appLocked) {
                     val uri = externalVideoUri ?: return@LaunchedEffect
-                    if (!settingsLoaded || isShowingSplash) return@LaunchedEffect
+                    // Nothing starts playing behind the lock; it opens once HiOne is unlocked.
+                    if (!settingsLoaded || isShowingSplash || appLocked) return@LaunchedEffect
                     pendingExternalVideoUri.value = null
                     libraryViewModel.addExternalVideo(uri) { video ->
                         libraryViewModel.markVideoOpened(video)
@@ -503,6 +514,19 @@ class MainActivity : FragmentActivity() {
                     ) {
                         when {
                             (isPip && !browserPip) || currentScreen == AppScreen.Player -> {
+                                val openVideo by playerViewModel.currentVideo.collectAsStateWithLifecycle()
+                                val privateVideoOpen = remember(openVideo) {
+                                    openVideo?.let { com.example.privatevault.PrivateVault.isPrivate(this@MainActivity, it.uri) } == true
+                                }
+                                if (privateVideoOpen) {
+                                    val folderUnlocked by com.example.privatevault.PrivateVault.unlocked.collectAsState()
+                                    com.example.ui.components.HideFromScreenshots()
+                                    if (!folderUnlocked && !isPip && !appLocked) com.example.ui.screens.PrivateVideoGate(onClose = {
+                                        playerViewModel.stopForNavigation()
+                                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                        currentScreen = AppScreen.Main
+                                    })
+                                }
                                 DisposableEffect(isPip) {
                                     videoScreenVisible = !isPip
                                     onDispose { videoScreenVisible = false }
@@ -904,6 +928,8 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
+                // Last, so it opens over any window that was left open.
+                com.example.ui.screens.AppLockGate()
             }
             }
         }
@@ -988,6 +1014,7 @@ class MainActivity : FragmentActivity() {
                 ?: incoming.clipData?.getItemAt(0)?.uri
             else -> null
         } ?: return
+        if (!com.example.security.IncomingFiles.mayOpen(this, uri)) return
 
         if (isSupportedExternalVideo(incoming, uri)) {
             pendingExternalVideoUri.value = uri
@@ -1105,6 +1132,7 @@ class MainActivity : FragmentActivity() {
         // Persist normal WebView cookies without changing website expiry rules.
         runCatching { android.webkit.CookieManager.getInstance().flush() }
         super.onStop()
+        if (!isChangingConfigurations) lockForLeaving()
         if (isInPictureInPictureMode || pipTransitionRequested) return
         // Persist the current resume position and aspect mode before the app is
         // backgrounded. Do not reset requestedOrientation here: changing it
@@ -1124,11 +1152,21 @@ class MainActivity : FragmentActivity() {
             // The option may have been switched on after the video started.
             playerViewModel.attachVideoSessionForBackground()
         }
+        musicViewModel.closePausedPrivateTrack()
+    }
+
+    /** Home, Recents, screen off or the small video window: whoever comes back is asked again. */
+    private fun lockForLeaving() {
+        com.example.privatevault.PrivateVault.lock()
+        com.example.security.AppLock.left()
     }
 
     override fun onStart() {
         super.onStart()
-        if (!isInPictureInPictureMode) pipTransitionRequested = false
+        if (!isInPictureInPictureMode) {
+            pipTransitionRequested = false
+            com.example.security.AppLock.returned(this)
+        }
         // Deliberately no auto-resume: returning to the app shows the saved,
         // paused state; playback restarts only when the user taps Play.
     }
@@ -1139,6 +1177,8 @@ class MainActivity : FragmentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         _isInPipMode.value = isInPictureInPictureMode
+        if (isInPictureInPictureMode) lockForLeaving()
+        else if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) com.example.security.AppLock.returned(this)
         if (isInPictureInPictureMode) {
             pipTransitionRequested = false
         } else if (_browserPipActive.value) {

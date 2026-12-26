@@ -583,7 +583,7 @@ fun MusicScreen(
             title = { Text(if (canUsePrivate) "Move $count to private folder?" else "Private folder is Premium") },
             text = { Text(when {
                 !canUsePrivate -> "The private folder is part of HiOne Premium. It hides videos and music behind your PIN or fingerprint."
-                else -> "They will leave your music list and Android's music apps. Android may ask you to allow this. Open them from Settings, Private folder, with your PIN or fingerprint."
+                else -> "They will leave your music list and Android's music apps. Android may ask you to allow this. Open them from Settings, Privacy & security, with your PIN or fingerprint."
             }) },
             confirmButton = { TextButton(onClick = {
                 when {

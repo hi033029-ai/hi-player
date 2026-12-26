@@ -3,8 +3,6 @@ package com.example.ui.screens
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricManager.Authenticators
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,8 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -53,11 +53,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.example.billing.PremiumStore
 import com.example.model.VideoItem
 import com.example.privatevault.PrivateVault
+import com.example.security.AppLock
+import com.example.security.UNLOCK_AUTHENTICATORS
+import com.example.security.phoneCanUnlock
+import com.example.ui.components.HideFromScreenshots
 import com.example.ui.theme.AppAlertDialog
 import com.example.ui.theme.LocalHiPalette
 
@@ -80,8 +85,12 @@ fun PrivateFolderDialog(
     var showMusic by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { PrivateVault.refresh(context) }
+    // A new PIN may be chosen only while unlocked, never by whoever comes back to a half-finished reset.
+    LaunchedEffect(unlocked) { if (!unlocked) { resettingPin = false; confirmDelete = null } }
+    HideFromScreenshots()
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false,
+        securePolicy = SecureFlagPolicy.SecureOn)) {
         Column(Modifier.fillMaxSize().background(palette.background).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) {
@@ -104,7 +113,7 @@ fun PrivateFolderDialog(
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { PremiumStore.showPremium(); onDismiss() }) { Text("See Premium") }
                 }
-                !hasPin || resettingPin -> PinSetup(onDone = { pin ->
+                !hasPin || (resettingPin && unlocked) -> PinSetup(onDone = { pin ->
                     PrivateVault.setPin(context, pin)
                     hasPin = true
                     resettingPin = false
@@ -176,7 +185,7 @@ fun PrivateFolderDialog(
         }
     }
 
-    confirmDelete?.let { entry ->
+    confirmDelete?.takeIf { unlocked }?.let { entry ->
         AppAlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete for good?") },
@@ -186,6 +195,25 @@ fun PrivateFolderDialog(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } }
         )
+    }
+}
+
+/** A private video was open when HiOne was left: it shows again only after the PIN or fingerprint. */
+@Composable
+fun PrivateVideoGate(onClose: () -> Unit) {
+    val palette = LocalHiPalette.current
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false,
+        dismissOnClickOutside = false, securePolicy = SecureFlagPolicy.SecureOn)) {
+        Column(Modifier.fillMaxSize().background(palette.background).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close video", tint = palette.textPrimary)
+                }
+                Text("Private video", color = palette.textPrimary, fontSize = 20.sp, modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
+            PinUnlock(onForgot = null)
+        }
     }
 }
 
@@ -213,14 +241,16 @@ private fun PinSetup(onDone: (String) -> Unit) {
 }
 
 @Composable
-private fun PinUnlock(onForgot: () -> Unit) {
+private fun PinUnlock(onForgot: (() -> Unit)?) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    val canUseBiometric = remember { biometricAvailable(context) }
-    LaunchedEffect(Unit) {
-        if (canUseBiometric) systemUnlock(context, "Unlock your private folder") { PrivateVault.unlockedBySystem() }
+    val canUseBiometric = remember { phoneCanUnlock(context) }
+    val appLocked by AppLock.locked.collectAsState()
+    LaunchedEffect(appLocked) {
+        // One question at a time: the app's own lock comes first.
+        if (canUseBiometric && !appLocked) systemUnlock(context, "Unlock your private folder") { PrivateVault.unlockedBySystem() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Enter your PIN", color = palette.textPrimary, fontSize = 16.sp)
@@ -231,7 +261,7 @@ private fun PinUnlock(onForgot: () -> Unit) {
                 when (val result = PrivateVault.checkPin(context, pin)) {
                     PrivateVault.PinResult.Ok -> Unit
                     is PrivateVault.PinResult.Wrong -> { pin = ""; error = "Wrong PIN. ${result.triesLeft} tries left." }
-                    is PrivateVault.PinResult.Locked -> { pin = ""; error = "Too many tries. Try again in ${result.seconds} seconds." }
+                    is PrivateVault.PinResult.Locked -> { pin = ""; error = "Too many tries. Try again in ${pinWaitText(result.seconds)}." }
                 }
             }, enabled = pin.length >= 4) { Text("Unlock") }
             if (canUseBiometric) {
@@ -242,7 +272,7 @@ private fun PinUnlock(onForgot: () -> Unit) {
                 }
             }
         }
-        TextButton(onClick = onForgot) { Text("Forgot PIN?") }
+        onForgot?.let { TextButton(onClick = it) { Text("Forgot PIN?") } }
     }
 }
 
@@ -259,15 +289,19 @@ private fun PinField(value: String, label: String, onChange: (String) -> Unit) {
     )
 }
 
-private const val UNLOCK_AUTHENTICATORS = Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL
-
-private fun biometricAvailable(context: Context): Boolean =
-    BiometricManager.from(context).canAuthenticate(UNLOCK_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+internal fun pinWaitText(seconds: Long): String {
+    val minutes = (seconds + 59) / 60
+    return when {
+        seconds < 60 -> if (seconds == 1L) "1 second" else "$seconds seconds"
+        minutes == 1L -> "1 minute"
+        else -> "$minutes minutes"
+    }
+}
 
 /** Fingerprint, face or the phone's own screen lock, through Android's own prompt. */
-private fun systemUnlock(context: Context, title: String, onSuccess: () -> Unit) {
+internal fun systemUnlock(context: Context, title: String, onSuccess: () -> Unit) {
     val activity = context.findFragmentActivity() ?: return
-    if (!biometricAvailable(context)) {
+    if (!phoneCanUnlock(context)) {
         Toast.makeText(context, "Set a screen lock on your phone to use this.", Toast.LENGTH_LONG).show()
         return
     }
@@ -282,7 +316,7 @@ private fun systemUnlock(context: Context, title: String, onSuccess: () -> Unit)
     )
 }
 
-private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+internal tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.findFragmentActivity()
     else -> null

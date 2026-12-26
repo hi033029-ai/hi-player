@@ -514,8 +514,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         exoPlayer?.let { player ->
             player.stop()
             val items = playbackQueue.map { item ->
+                val isPrivate = com.example.privatevault.PrivateVault.isPrivate(getApplication<Application>(), item.uri)
                 MediaItem.Builder().setUri(item.uri).setMediaId(item.uri.toString())
-                    .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder()
+                    .setMediaMetadata(if (isPrivate) com.example.security.privateMediaMetadata(getApplication(), video = false)
+                        .setIsPlayable(true).build() else androidx.media3.common.MediaMetadata.Builder()
                         .setTitle(item.title).setArtist(item.artist).setAlbumTitle(item.album)
                         .setArtworkUri(item.artworkUrl?.let(Uri::parse) ?: item.uri.takeIf { it.scheme == "content" || it.scheme == "file" } ?: item.albumArtUri)
                         .setIsPlayable(true).build()).build()
@@ -559,6 +561,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _currentPositionMs.value = player.currentPosition.coerceAtLeast(0L)
         musicPrefs.edit().putString("last_track_uri", _currentTrack.value?.uri?.toString())
             .putLong("last_position_ms", _currentPositionMs.value).apply()
+    }
+
+    /** Leaving HiOne closes a private song that isn't playing, so its name isn't there on return. */
+    fun closePausedPrivateTrack() {
+        val track = _currentTrack.value ?: return
+        if (exoPlayer?.playWhenReady != true &&
+            com.example.privatevault.PrivateVault.isPrivate(getApplication<Application>(), track.uri)) stopTrack()
     }
 
     fun seekTo(positionMs: Long) {

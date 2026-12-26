@@ -7,4 +7,7 @@
     <!-- Private folder videos and its PIN stay on this phone only. -->
     <exclude domain="file" path="private_vault/" />
     <exclude domain="sharedpref" path="hione_private_vault.xml" />
+    <!-- Website sign-ins stay on this phone: the browser's cookies and saved site data. -->
+    <exclude domain="file" path="mozilla/" />
+    <exclude domain="root" path="app_webview/" />
 </full-backup-content>

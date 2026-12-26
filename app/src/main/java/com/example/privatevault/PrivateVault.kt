@@ -4,10 +4,12 @@ import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import com.example.model.AudioItem
 import com.example.model.VideoItem
@@ -59,7 +61,11 @@ object PrivateVault {
     private const val KEY_SALT = "pin_salt"
     private const val KEY_HASH = "pin_hash"
     private const val KEY_FAILS = "pin_fails"
-    private const val KEY_LOCK_UNTIL = "pin_lock_until"
+    private const val KEY_LOCK_START = "pin_lock_start"
+    private const val KEY_LOCK_MS = "pin_lock_ms"
+    private const val KEY_LOCK_ROUNDS = "pin_lock_rounds"
+    /** Every five wrong PINs, the wait before the next try grows. */
+    private val LOCK_WAITS_MS = longArrayOf(30_000L, 60_000L, 5 * 60_000L, 15 * 60_000L, 60 * 60_000L)
     private const val DIR = "private_vault"
     private const val META = "meta.json"
 
@@ -71,7 +77,7 @@ object PrivateVault {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    /** Unlocked state lives only in memory, so the folder locks again when HiOne is closed. */
+    /** Unlocked state lives only in memory, and MainActivity locks again whenever HiOne is left. */
     private val _unlocked = MutableStateFlow(false)
     val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
     fun lock() { _unlocked.value = false }
@@ -93,8 +99,11 @@ object PrivateVault {
     fun isPrivate(context: Context, uri: Uri): Boolean {
         if (uri.scheme != "file") return false
         val path = uri.path ?: return false
-        val base = root(context).absolutePath + File.separator
-        return runCatching { File(path).canonicalPath.startsWith(base) }.getOrDefault(path.startsWith(base))
+        val base = root(context)
+        // Up to Android 10 the app's folder is a link, so both sides must be followed to the real place.
+        return path.startsWith(base.absolutePath + File.separator) || runCatching {
+            File(path).canonicalPath.startsWith(base.canonicalPath + File.separator)
+        }.getOrDefault(false)
     }
 
     // ---- PIN ----
@@ -106,8 +115,7 @@ object PrivateVault {
         prefs(context).edit()
             .putString(KEY_SALT, salt.toHex())
             .putString(KEY_HASH, hash(pin, salt).toHex())
-            .putInt(KEY_FAILS, 0)
-            .putLong(KEY_LOCK_UNTIL, 0L)
+            .clearFailedTries()
             .apply()
         _unlocked.value = true
     }
@@ -120,24 +128,43 @@ object PrivateVault {
 
     fun checkPin(context: Context, pin: String): PinResult {
         val p = prefs(context)
-        val now = System.currentTimeMillis()
-        val until = p.getLong(KEY_LOCK_UNTIL, 0L)
-        if (until > now) return PinResult.Locked((until - now + 999) / 1000)
+        val waitLeft = lockTimeLeft(p)
+        if (waitLeft > 0) return PinResult.Locked((waitLeft + 999) / 1000)
         val salt = p.getString(KEY_SALT, null)?.fromHex() ?: return PinResult.Wrong(0)
         val expected = p.getString(KEY_HASH, null)?.fromHex() ?: return PinResult.Wrong(0)
         if (MessageDigest.isEqual(expected, hash(pin, salt))) {
-            p.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, 0L).apply()
+            p.edit().clearFailedTries().apply()
             _unlocked.value = true
             return PinResult.Ok
         }
         val fails = p.getInt(KEY_FAILS, 0) + 1
         return if (fails >= 5) {
-            p.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, now + 30_000L).apply()
-            PinResult.Locked(30)
+            val round = p.getInt(KEY_LOCK_ROUNDS, 0)
+            val wait = LOCK_WAITS_MS[round.coerceIn(LOCK_WAITS_MS.indices)]
+            p.edit().putInt(KEY_FAILS, 0).putInt(KEY_LOCK_ROUNDS, round + 1)
+                .putLong(KEY_LOCK_START, SystemClock.elapsedRealtime()).putLong(KEY_LOCK_MS, wait).apply()
+            PinResult.Locked(wait / 1000)
         } else {
             p.edit().putInt(KEY_FAILS, fails).apply()
             PinResult.Wrong(5 - fails)
         }
+    }
+
+    private fun SharedPreferences.Editor.clearFailedTries() =
+        putInt(KEY_FAILS, 0).putInt(KEY_LOCK_ROUNDS, 0).remove(KEY_LOCK_START).remove(KEY_LOCK_MS)
+
+    /** Counted from the phone's uptime: changing the date or time can't shorten the wait. */
+    private fun lockTimeLeft(p: SharedPreferences): Long {
+        val wait = p.getLong(KEY_LOCK_MS, 0L)
+        if (wait <= 0L) return 0L
+        val now = SystemClock.elapsedRealtime()
+        var start = p.getLong(KEY_LOCK_START, 0L)
+        if (now < start) {
+            // The phone was restarted, so its uptime began again. The wait does too.
+            start = now
+            p.edit().putLong(KEY_LOCK_START, now).apply()
+        }
+        return (start + wait - now).coerceAtLeast(0L)
     }
 
     /** Fingerprint or the phone's own screen lock passed. */

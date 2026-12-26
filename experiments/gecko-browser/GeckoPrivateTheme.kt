@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.example.ui.components.HideFromScreenshots
 import com.example.ui.theme.HiPaletteScope
 import com.example.ui.theme.HiThemePalette
 import com.example.ui.theme.LocalHiPalette
@@ -24,7 +25,10 @@ import com.example.ui.theme.PrivateBrowsingPalette
 @Composable
 internal fun GeckoPrivateTheme(privateTab: Boolean, content: @Composable () -> Unit) {
     val appPalette = LocalAppPalette.current ?: LocalHiPalette.current
-    if (privateTab) GeckoPrivateSystemBars()
+    if (privateTab) {
+        GeckoPrivateSystemBars()
+        HideFromScreenshots()
+    }
     CompositionLocalProvider(LocalAppPalette provides appPalette) {
         HiPaletteScope(if (privateTab) PrivateBrowsingPalette else appPalette, content)
     }

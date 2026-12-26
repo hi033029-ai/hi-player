@@ -5,11 +5,17 @@
         <exclude domain="file" path="datastore/hi_player_settings.preferences_pb" />
         <exclude domain="file" path="private_vault/" />
         <exclude domain="sharedpref" path="hione_private_vault.xml" />
+        <!-- Website sign-ins stay on this phone: the browser's cookies and saved site data. -->
+        <exclude domain="file" path="mozilla/" />
+        <exclude domain="root" path="app_webview/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="hi_player_media_sources.xml" />
         <exclude domain="file" path="datastore/hi_player_settings.preferences_pb" />
         <exclude domain="file" path="private_vault/" />
         <exclude domain="sharedpref" path="hione_private_vault.xml" />
+        <!-- Website sign-ins stay on this phone: the browser's cookies and saved site data. -->
+        <exclude domain="file" path="mozilla/" />
+        <exclude domain="root" path="app_webview/" />
     </device-transfer>
 </data-extraction-rules>

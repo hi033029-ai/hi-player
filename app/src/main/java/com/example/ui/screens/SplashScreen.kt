@@ -63,7 +63,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -336,15 +335,13 @@ private fun WelcomeNoteView(
                 WelcomeFeatureItem(Icons.Default.Headphones, "Music", "Background play, lyrics and equalizer"),
                 WelcomeFeatureItem(Icons.Default.Public, "Browser", "Tabs, downloads and online video"),
                 WelcomeFeatureItem(Icons.Default.Subtitles, "Subtitles", "Load a file or find open captions"),
-                WelcomeFeatureItem(Icons.Default.Folder, "Archives", "Unzip ZIP, RAR and 7z downloads"),
-                WelcomeFeatureItem(Icons.Default.TouchApp, "Gestures", "Double-tap to seek, swipe for brightness and volume"),
             )
             BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
-                // Wider screens fit three cards a row; large text gets one card per row so nothing clips.
+                // Wider screens fit all four cards in a row; large text gets one card per row so nothing clips.
                 val fontScale = LocalDensity.current.fontScale
                 val columns = when {
                     fontScale >= 1.5f || maxWidth < 300.dp -> 1
-                    maxWidth >= 600.dp -> 3
+                    maxWidth >= 600.dp -> 4
                     else -> 2
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -610,7 +607,7 @@ private fun PermissionsSetupView(
                 PermissionCard(
                     icon = Icons.Default.Folder,
                     title = "Full storage access",
-                    description = "Find every video and song, play downloads and open ZIP, RAR and 7z archives. " +
+                    description = "Find every video and song on your phone, and play your downloads. " +
                         "Android opens a settings page: turn on \u201cAllow access to manage all files\u201d, then go back.",
                     accentColor = accentColor
                 )
