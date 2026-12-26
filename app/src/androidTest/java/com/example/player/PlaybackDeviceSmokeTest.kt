@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import com.example.playback.createGrowingMkvClusterIndex
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Tracks
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -162,6 +163,7 @@ class PlaybackDeviceSmokeTest {
         val engine = AtomicReference<HiPlayerEngine>()
         val failure = AtomicReference<String>()
         val frames = AtomicLong()
+        val identifiedAsHdr = AtomicReference(false)
         val heartbeat = Heartbeat()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         try {
@@ -170,6 +172,8 @@ class PlaybackDeviceSmokeTest {
                     val playback = HiPlayerEngine(activity, scope)
                     engine.set(playback)
                     playback.getPlayer().addListener(object : Player.Listener {
+                        // The engine listens first, so it has already read these tracks.
+                        override fun onTracksChanged(tracks: Tracks) { if (playback.isHdrContent.value) identifiedAsHdr.set(true) }
                         override fun onRenderedFirstFrame() { frames.incrementAndGet() }
                         override fun onPlayerError(error: PlaybackException) { failure.set(error.errorCodeName) }
                     })
@@ -189,10 +193,9 @@ class PlaybackDeviceSmokeTest {
                     // not call this a rendered-HDR pass: verify the app kept
                     // the HDR classification, then leave real frame/seek
                     // assertions to devices advertising Main10 support.
-                    await("HDR10 metadata was not surfaced") {
-                        engine.get().isHdrContent.value || failure.get() != null
-                    }
-                    assertTrue("Input HDR metadata lost", engine.get().isHdrContent.value)
+                    // Without that decoder the app moves on to LibVLC at once and
+                    // starts its HDR state over, so look when the tracks arrive.
+                    await("HDR10 metadata was not surfaced") { identifiedAsHdr.get() }
                     scenario.onActivity { engine.get().release() }
                     return@use
                 }
