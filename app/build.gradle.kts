@@ -124,7 +124,8 @@ android {
   packaging {
     resources {
       // Several Apache Commons jars each carry a Java 9 module descriptor; Android does not use them.
-      excludes += setOf("META-INF/versions/9/module-info.class")
+      // The same goes for the OSGi notes that Bouncy Castle and JSpecify both ship.
+      excludes += setOf("META-INF/versions/9/module-info.class", "META-INF/versions/*/OSGI-INF/MANIFEST.MF")
     }
   }
   compileOptions {
@@ -155,6 +156,11 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 
 dependencies {
   implementation("com.hierynomus:smbj:0.13.0")
+  constraints {
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87") {
+      because("SMBJ asks for 1.75, which has known security holes")
+    }
+  }
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)
