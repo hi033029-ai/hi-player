@@ -1353,7 +1353,7 @@ internal fun HiBrowserLibrary(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalHiPalette provides palette) {
         BrowserNavigationHost(revealButtonBottomInset = 12.dp, navigation = appNavigation) {
-        Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
+        com.example.ui.components.HidingBars(modifier = Modifier.fillMaxSize().background(palette.background), bars = {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1412,7 +1412,8 @@ internal fun HiBrowserLibrary(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 28.dp, top = 14.dp, bottom = 8.dp),
             )
-            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
+        }) {
+            Box(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 if (section == HiLibrarySection.DOWNLOADS) {
                     downloadsContent(query)
                 } else {

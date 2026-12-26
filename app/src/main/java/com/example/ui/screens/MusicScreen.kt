@@ -141,6 +141,8 @@ fun MusicScreen(
     libraryViewModel: LibraryViewModel? = null,
     onDeleteAudio: (AudioItem) -> Unit = {},
     onDeleteAudioBatch: (Collection<AudioItem>) -> Unit = {},
+    /** The app's title, given here only when it should slide away together with the tabs. */
+    titleBar: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
@@ -241,6 +243,10 @@ fun MusicScreen(
         }
     }
 
+    val bars = remember { com.example.ui.components.HidingBarsState() }
+    // Another tab, a selection or the player closing is something to see, so the bars come back.
+    LaunchedEffect(pager.currentPage, expandedPlayer) { bars.show() }
+    LaunchedEffect(audioSelectionMode) { if (audioSelectionMode) bars.show() }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -262,7 +268,9 @@ fun MusicScreen(
 
         }
 
-        if (currentTrack == null || !expandedPlayer) {
+        if (currentTrack == null || !expandedPlayer) com.example.ui.components.HidingBars(
+            state = bars, modifier = Modifier.weight(1f).fillMaxWidth(), bars = {
+        titleBar()
         // Keep the toolbar outside the list so it remains available when a
         // library mode has no matching tracks (for example an empty playlist).
         if (audioSelectionMode) {
@@ -280,9 +288,11 @@ fun MusicScreen(
                 com.example.ui.components.LibraryAccessExplanation(audio = true)
             // Background refreshes must not add a banner above the current library.
         }
+            },
+        ) {
 
         // Track List
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.fillMaxSize()) {
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pager, key = { modes[it] }, beyondViewportPageCount = 2,
                 flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager,

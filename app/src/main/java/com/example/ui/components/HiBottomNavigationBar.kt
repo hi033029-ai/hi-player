@@ -54,14 +54,14 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
-private data class TabSpec(
+internal data class TabSpec(
     val tab: NavTab,
     val label: String,
     val icon: ImageVector,
     val tag: String,
 )
 
-private val TABS = listOf(
+internal val HI_TABS = listOf(
     TabSpec(NavTab.VIDEOS, "Home", Icons.Default.Home, "nav_item_home"),
     TabSpec(NavTab.MUSIC, "Music", Icons.Default.MusicNote, "nav_item_music"),
     TabSpec(NavTab.BROWSER, "Browser", Icons.Default.Language, "nav_item_browser"),
@@ -83,7 +83,7 @@ private val ICON_MIDDLE = 23.dp
 fun rememberTabSlide(currentTab: NavTab): Animatable<Float, AnimationVector1D> =
     remember { Animatable(tabIndex(currentTab).toFloat()) }
 
-private fun tabIndex(tab: NavTab): Int = TABS.indexOfFirst { it.tab == tab }.coerceAtLeast(0)
+internal fun tabIndex(tab: NavTab): Int = HI_TABS.indexOfFirst { it.tab == tab }.coerceAtLeast(0)
 
 /** Positions inside the bar, in the bar's own units. */
 internal object TabBarGeometry {
@@ -96,6 +96,14 @@ internal object TabBarGeometry {
     /** Keeps the whole dip inside a bar of [width]; [reach] is half the dip's width. */
     fun keepInside(x: Float, reach: Float, width: Float): Float =
         if (width <= 2f * reach) width / 2f else x.coerceIn(reach, width - reach)
+
+    /** The place [position] tabs along [places], in between two of them when it is not a whole number. */
+    fun along(places: List<Float>, position: Float): Float {
+        val at = position.coerceIn(0f, places.lastIndex.toFloat())
+        val from = at.toInt()
+        val to = (from + 1).coerceAtMost(places.lastIndex)
+        return places[from] + (places[to] - places[from]) * (at - from)
+    }
 
     /** 1 when the circle is on the tab, 0 when it is clear of it, smooth in between. */
     fun hold(position: Float, index: Int): Float {
@@ -123,7 +131,7 @@ fun HiBottomNavigationBar(
     val circleColor = palette.primary
     val circleIcon = contrastContentColor(palette.primary, palette.surface)
     val restingIcon = palette.textSecondary
-    val icons = TABS.map { rememberVectorPainter(it.icon) }
+    val icons = HI_TABS.map { rememberVectorPainter(it.icon) }
     val path = remember { Path() }
 
     val target = tabIndex(currentTab)
@@ -145,7 +153,7 @@ fun HiBottomNavigationBar(
                 // Half the dip's width where it meets the bar's top edge.
                 val halfDip = sqrt((dip + curve) * (dip + curve) - (curve - drop) * (curve - drop))
                 val x = TabBarGeometry.keepInside(
-                    TabBarGeometry.middle(position, TABS.size, size.width, BAR_SIDE.toPx(), rtl),
+                    TabBarGeometry.middle(position, HI_TABS.size, size.width, BAR_SIDE.toPx(), rtl),
                     halfDip + 4.dp.toPx(), size.width)
                 path.dippedBar(size, x, halfDip, dip, curve, drop, BAR_CORNER.toPx())
                 drawPath(path, Brush.horizontalGradient(barColors))
@@ -160,7 +168,7 @@ fun HiBottomNavigationBar(
                 val iconMiddle = ICON_MIDDLE.toPx()
                 icons.forEachIndexed { index, painter ->
                     val held = TabBarGeometry.hold(position, index)
-                    val home = TabBarGeometry.middle(index.toFloat(), TABS.size, size.width, BAR_SIDE.toPx(), rtl)
+                    val home = TabBarGeometry.middle(index.toFloat(), HI_TABS.size, size.width, BAR_SIDE.toPx(), rtl)
                     translate(home + (x - home) * held - iconSize / 2f, iconMiddle + (drop - iconMiddle) * held - iconSize / 2f) {
                         with(painter) {
                             draw(Size(iconSize, iconSize), colorFilter = ColorFilter.tint(lerp(restingIcon, circleIcon, held)))
@@ -172,7 +180,7 @@ fun HiBottomNavigationBar(
             .padding(horizontal = BAR_SIDE),
         verticalAlignment = Alignment.Top,
     ) {
-        TABS.forEach { spec ->
+        HI_TABS.forEach { spec ->
             val selected = spec.tab == currentTab
             Column(
                 modifier = Modifier.weight(1f).heightIn(min = 64.dp)

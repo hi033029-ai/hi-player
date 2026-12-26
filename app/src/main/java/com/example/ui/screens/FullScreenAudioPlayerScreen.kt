@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -84,8 +86,10 @@ fun FullScreenAudioPlayerScreen(
     val chipFill = palette.textPrimary.copy(alpha = 0.08f)
     HiPaletteScope(palette) {
     Surface(modifier.fillMaxSize().testTag("full_screen_audio_player"), color = palette.background) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(shades))
+        val sideways = com.example.ui.components.isSidewaysPhone()
+        PlayerPanes(sideways, Modifier.fillMaxSize().background(Brush.verticalGradient(shades))
             .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Column {
             Row(Modifier.fillMaxWidth().testTag("audio_song_header"), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Default.KeyboardArrowDown, "Minimize player", tint = palette.textPrimary)
@@ -96,7 +100,7 @@ fun FullScreenAudioPlayerScreen(
                     Spacer(Modifier.width(10.dp))
                 }
                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                    Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = palette.textPrimary,
+                    Text(track.title, maxLines = if (sideways) 1 else 2, overflow = TextOverflow.Ellipsis, color = palette.textPrimary,
                         fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = palette.textSecondary, fontSize = 12.sp)
@@ -121,7 +125,8 @@ fun FullScreenAudioPlayerScreen(
                     colors = AssistChipDefaults.assistChipColors(containerColor = chipFill, labelColor = palette.textPrimary,
                         leadingIconContentColor = palette.textSecondary))
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 6.dp).testTag("audio_lyrics_area"),
+            }
+            BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 6.dp).testTag("audio_lyrics_area"),
                 contentAlignment = Alignment.Center) {
                 val artSize = minOf(maxWidth, maxHeight, 320.dp)
                 androidx.compose.animation.Crossfade(lyricsEnabled, label = "lyricsMode") { showLyrics ->
@@ -137,6 +142,7 @@ fun FullScreenAudioPlayerScreen(
                     }
                 }
             }
+            Column {
             Column(Modifier.fillMaxWidth()) {
                 var scrub by remember { mutableStateOf<Float?>(null) }
                 NeonSeekBar(
@@ -187,8 +193,37 @@ fun FullScreenAudioPlayerScreen(
                     Icon(Icons.Default.Forward10, "Seek Forward 10s", tint = palette.textPrimary)
                 }
             }
+            }
         }
     }
+    }
+}
+
+/**
+ * The song, the picture or lyrics, and the buttons from top to bottom. When [sideways] the picture
+ * or lyrics stand beside the other two instead, with the window's whole height to themselves.
+ *
+ * It is one layout for both, so turning the phone keeps the lyrics where they were.
+ */
+@Composable
+private fun PlayerPanes(sideways: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { (songMeasurable, pictureMeasurable, buttonsMeasurable), constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val gap = if (sideways) 16.dp.roundToPx() else 0
+        val pictureWidth = if (sideways) (width - gap) * 9 / 20 else width
+        val sideWidth = if (sideways) width - gap - pictureWidth else width
+        val side = Constraints(minWidth = sideWidth, maxWidth = sideWidth, maxHeight = height)
+        val song = songMeasurable.measure(side)
+        val buttons = buttonsMeasurable.measure(side)
+        val pictureHeight = if (sideways) height else (height - song.height - buttons.height).coerceAtLeast(0)
+        val picture = pictureMeasurable.measure(Constraints.fixed(pictureWidth, pictureHeight))
+        layout(width, height) {
+            val sideStart = if (sideways) pictureWidth + gap else 0
+            song.placeRelative(sideStart, 0)
+            picture.placeRelative(0, if (sideways) 0 else song.height)
+            buttons.placeRelative(sideStart, (height - buttons.height).coerceAtLeast(song.height))
+        }
     }
 }
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.LibraryToolbarRow
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.contrastContentColor
+import com.example.ui.theme.hiBarBackground
 import com.example.viewmodel.LibraryNavMode
 import com.example.viewmodel.LibraryViewMode
 import com.example.viewmodel.VideoSortOption
@@ -38,6 +40,8 @@ internal fun VideoLibraryHeaderControls(
     favoriteCount: Int, query: String, onQueryChange: (String) -> Unit,
     viewMode: LibraryViewMode, onToggleView: () -> Unit, onSort: (VideoSortOption) -> Unit,
     onSelect: (LibraryNavMode) -> Unit,
+    /** Puts the search box and the tabs in one row, where the window is wide but short. */
+    sideBySide: Boolean = com.example.ui.components.isSidewaysPhone(),
 ) {
     val palette = LocalHiPalette.current
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -46,7 +50,8 @@ internal fun VideoLibraryHeaderControls(
     val rowState = rememberLazyListState()
     LaunchedEffect(searching) { if (searching) focus.requestFocus() }
     LaunchedEffect(selected) { modes.indexOf(selected).takeIf { it >= 0 }?.let { rowState.animateScrollToItem(it) } }
-    Column(Modifier.fillMaxWidth().testTag("video_library_stable_controls")) {
+    val bar = if (sideBySide) Modifier.background(com.example.ui.theme.hiBarSurfaceColor()).then(Modifier.hiBarBackground()) else Modifier
+    SearchAndTabs(sideBySide, Modifier.fillMaxWidth().then(bar).testTag("video_library_stable_controls")) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
                 .heightIn(min = 56.dp).clickable { searching = true }.testTag("search_video_card"),
@@ -73,6 +78,7 @@ internal fun VideoLibraryHeaderControls(
             }
         }
         if (query.isBlank()) LibraryToolbarRow(
+            drawsBar = !sideBySide,
             categories = { categoryModifier ->
                 LazyRow(state = rowState, modifier = categoryModifier.testTag("video_category_row"),
                     contentPadding = PaddingValues(end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -126,5 +132,31 @@ internal fun VideoLibraryHeaderControls(
                 }
             },
         )
+    }
+}
+
+/**
+ * The search box above the tabs, or beside them when [sideBySide]. It is one layout for both, so
+ * turning the phone keeps the search as it was. Without the tabs the search box has the full width.
+ */
+@Composable
+private fun SearchAndTabs(sideBySide: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val beside = sideBySide && measurables.size > 1
+        val searchWidth = if (beside) width * 2 / 5 else width
+        val placeables = measurables.mapIndexed { index, measurable ->
+            val share = if (index == 0 || !beside) searchWidth else width - searchWidth
+            measurable.measure(constraints.copy(minWidth = share, maxWidth = share, minHeight = 0))
+        }
+        val height = if (beside) placeables.maxOf { it.height } else placeables.sumOf { it.height }
+        layout(width, height) {
+            var x = 0
+            var y = 0
+            placeables.forEach { placeable ->
+                placeable.placeRelative(x, if (beside) (height - placeable.height) / 2 else y)
+                if (beside) x += placeable.width else y += placeable.height
+            }
+        }
     }
 }

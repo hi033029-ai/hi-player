@@ -37,6 +37,24 @@ class MusicNowPlayingLayoutTest {
         compose.onNodeWithText("Playlists").assertDoesNotExist()
         compose.onNodeWithContentDescription("Next Track").assertIsDisplayed()
     }
+    @Test @Config(qualifiers = "w800dp-h360dp")
+    fun sidewaysTheLyricsHaveTheWholeHeightBesideTheButtons() {
+        compose.setContent { HiPlayerTheme { Box(Modifier.size(800.dp, 330.dp)) {
+            FullScreenAudioPlayerScreen(track, true, 10000, 200000, "Flat", null,
+                lyricsEnabled = true, lyricsText = "First lyric line\nSecond lyric line",
+                onTogglePlay = {}, onNext = {}, onPrevious = {}, onSeek = {}, onOpenEq = {},
+                onOpenSubtitleSearch = {}, onBack = {}, onCancel = {})
+        } } }
+        val window = compose.onNodeWithTag("full_screen_audio_player").getUnclippedBoundsInRoot()
+        val lyrics = compose.onNodeWithTag("audio_lyrics_area").getUnclippedBoundsInRoot()
+        val header = compose.onNodeWithTag("audio_song_header").getUnclippedBoundsInRoot()
+        val shuffle = compose.onNodeWithTag("audio_shuffle").getUnclippedBoundsInRoot()
+        val next = compose.onNodeWithContentDescription("Next Track").getUnclippedBoundsInRoot()
+        assertTrue("the lyrics are only $lyrics of $window", lyrics.bottom - lyrics.top >= window.bottom - window.top - 24.dp)
+        listOf(header, shuffle, next).forEach { assertTrue("$it is over the lyrics $lyrics", it.left >= lyrics.right) }
+        assertTrue("$shuffle is over the song $header", header.bottom <= shuffle.top)
+        assertTrue("$next is outside the window", next.bottom <= window.bottom && next.right <= window.right)
+    }
     @Test fun lyricsAndArtworkSitOnThePlayersOwnBackgroundAndTheArrowStillCloses() {
         val lyrics = mutableStateOf(true)
         var closed = false

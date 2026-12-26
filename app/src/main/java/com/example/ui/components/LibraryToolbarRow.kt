@@ -15,8 +15,11 @@ fun LibraryToolbarRow(
     categories: @Composable (Modifier) -> Unit,
     actions: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
+    /** False when the row is part of a wider bar that has already been drawn. */
+    drawsBar: Boolean = true,
 ) {
-    Row(modifier.fillMaxWidth().background(com.example.ui.theme.hiBarSurfaceColor()).then(Modifier.hiBarBackground())
+    val bar = if (drawsBar) Modifier.background(com.example.ui.theme.hiBarSurfaceColor()).then(Modifier.hiBarBackground()) else Modifier
+    Row(modifier.fillMaxWidth().then(bar)
         .heightIn(min = 48.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),

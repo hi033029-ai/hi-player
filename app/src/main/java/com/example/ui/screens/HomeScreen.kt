@@ -157,6 +157,8 @@ fun HomeScreen(
     onSearchRequested: (() -> Unit)? = null,
     onPlaybackQueueSelected: (List<VideoItem>) -> Unit = {},
     onPlayAsAudio: (VideoItem) -> Unit = {},
+    /** The app's title, given here only when it should slide away together with the search box and tabs. */
+    titleBar: @Composable () -> Unit = {},
 ) {
     val activeMode by libraryViewModel.navMode.collectAsStateWithLifecycle()
     val selectedFolder by libraryViewModel.selectedFolder.collectAsStateWithLifecycle()
@@ -189,7 +191,12 @@ fun HomeScreen(
     val visibleFolders = if (canShow) availableFolders else emptyList()
     val favoriteCount = remember(visibleVideos) { visibleVideos.count { it.isFavorite } }
     var selectionToolbar by remember { mutableStateOf<VideoSelectionToolbarState?>(null) }
-    Column(modifier = modifier.fillMaxSize()) {
+    val bars = remember { com.example.ui.components.HidingBarsState() }
+    // Another tab or a selection is something to see, so its bar comes back.
+    LaunchedEffect(pager.currentPage) { bars.show() }
+    LaunchedEffect(selectionToolbar != null) { if (selectionToolbar != null) bars.show() }
+    com.example.ui.components.HidingBars(state = bars, modifier = modifier.fillMaxSize(), bars = {
+        titleBar()
         if (selectedFolder == null && treePath == null) {
             val activeSelection = selectionToolbar
             if (activeSelection != null) {
@@ -211,7 +218,8 @@ fun HomeScreen(
                 )
             }
         }
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    }) {
+    Box(Modifier.fillMaxSize()) {
         androidx.compose.foundation.pager.HorizontalPager(
             state = pager,
             key = { modes[it].name },

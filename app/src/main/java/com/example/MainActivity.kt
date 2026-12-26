@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,6 +64,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
@@ -546,23 +549,47 @@ class MainActivity : FragmentActivity() {
                             else -> {
                                 // The open music player has the whole window, so its colours meet no others.
                                 val musicPlayerFillsWindow = currentTab == NavTab.MUSIC && isAudioFullScreenOpen && currentAudioTrack != null
+                                // A phone held sideways has no height to spare: the tabs move to the side, and the
+                                // title slides away with the rest as each tab scrolls.
+                                val sideways = com.example.ui.components.isSidewaysPhone()
+                                val showSideBar = sideways && !browserPip && currentTab != NavTab.BROWSER && !musicPlayerFillsWindow
+                                val chooseTab: (NavTab) -> Unit = { tab ->
+                                    if (tab != NavTab.MUSIC) musicViewModel.closeFullScreenPlayer()
+                                    navigateTab(tab)
+                                }
+                                val titleBar: @Composable () -> Unit = {
+                                    HiPlayerHeader(
+                                        refreshing = libraryRefreshing,
+                                        onAccountClick = { navigateTab(NavTab.SETTINGS) },
+                                        showSearch = false,
+                                        onSearchClick = null,
+                                        onRefreshClick = {
+                                            libraryViewModel.refreshVideos()
+                                            musicViewModel.loadAudioTracks()
+                                        },
+                                        onStreamClick = { showStreamUrlDialog = true },
+                                    )
+                                }
+                                val slidingTitleBar: @Composable () -> Unit = {
+                                    // The clock's strip is already kept clear above the tabs' content.
+                                    if (sideways) Box(Modifier.consumeWindowInsets(WindowInsets.statusBars)) { titleBar() }
+                                }
+                                Row(Modifier.fillMaxSize()) {
+                                if (showSideBar) com.example.ui.components.HiSideNavigationBar(
+                                    currentTab = currentTab,
+                                    onTabSelected = chooseTab,
+                                    modifier = Modifier.windowInsetsPadding(
+                                        WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
+                                    ),
+                                    slide = tabSlide,
+                                )
                                 Scaffold(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.weight(1f).fillMaxHeight().then(
+                                        if (showSideBar) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
+                                    ),
                                     containerColor = com.example.ui.theme.hiScreenContainerColor(),
                                     topBar = {
-                                        if (currentTab != NavTab.BROWSER && !musicPlayerFillsWindow) {
-                                            HiPlayerHeader(
-                                                refreshing = libraryRefreshing,
-                                                onAccountClick = { navigateTab(NavTab.SETTINGS) },
-                                                showSearch = false,
-                                                onSearchClick = null,
-                                                onRefreshClick = {
-                                                    libraryViewModel.refreshVideos()
-                                                    musicViewModel.loadAudioTracks()
-                                                },
-                                                onStreamClick = { showStreamUrlDialog = true },
-                                            )
-                                        }
+                                        if (!sideways && currentTab != NavTab.BROWSER && !musicPlayerFillsWindow) titleBar()
                                     },
                                     bottomBar = {
                                         if (!browserPip && currentTab != NavTab.BROWSER && !musicPlayerFillsWindow) Column(
@@ -590,12 +617,9 @@ class MainActivity : FragmentActivity() {
                                                     onOpenMusic = { navigateTab(NavTab.MUSIC) },
                                                 )
                                             }
-                                            if (currentTab != NavTab.BROWSER) HiBottomNavigationBar(
+                                            if (!sideways) HiBottomNavigationBar(
                                                 currentTab = currentTab,
-                                                onTabSelected = { tab ->
-                                                    if (tab != NavTab.MUSIC) musicViewModel.closeFullScreenPlayer()
-                                                    navigateTab(tab)
-                                                },
+                                                onTabSelected = chooseTab,
                                                 onOpenHubSheet = {
                                                     showHubBottomSheet = true
                                                 },
@@ -651,7 +675,8 @@ class MainActivity : FragmentActivity() {
                                                     onDeleteVideos = { selectedVideos ->
                                                         mediaDeleteViewModel.deleteVideos(selectedVideos) { libraryViewModel.removeVideoRecords(it) }
                                                     },
-                                                    includeHeader = false
+                                                    includeHeader = false,
+                                                    titleBar = slidingTitleBar,
                                                 )
                                             }
                                             NavTab.MUSIC -> {
@@ -674,7 +699,8 @@ class MainActivity : FragmentActivity() {
                                                     },
                                                     onDeleteAudioBatch = { tracks ->
                                                         mediaDeleteViewModel.deleteAudio(tracks) { musicViewModel.removeTracks(it) }
-                                                    }
+                                                    },
+                                                    titleBar = slidingTitleBar,
                                                 )
                                             }
                                             NavTab.BROWSER -> {
@@ -699,10 +725,7 @@ class MainActivity : FragmentActivity() {
                                                         appNavigation = {
                                                             HiBottomNavigationBar(
                                                                 currentTab = NavTab.BROWSER,
-                                                                onTabSelected = { tab ->
-                                                                    if (tab != NavTab.MUSIC) musicViewModel.closeFullScreenPlayer()
-                                                                    navigateTab(tab)
-                                                                },
+                                                                onTabSelected = chooseTab,
                                                                 onOpenHubSheet = { showHubBottomSheet = true },
                                                                 slide = tabSlide,
                                                             )
@@ -768,7 +791,7 @@ class MainActivity : FragmentActivity() {
                                                     )
                                                 }
                                             }
-                                            NavTab.SETTINGS -> {
+                                            NavTab.SETTINGS -> com.example.ui.components.HidingBars(bars = slidingTitleBar) {
                                                 SettingsScreen(
                                                     libraryViewModel = libraryViewModel,
                                                     discoverViewModel = mediaSourceViewModel,
@@ -789,6 +812,7 @@ class MainActivity : FragmentActivity() {
                                         }
                                         }
                                     }
+                                }
                                 }
 
                                 if (showGlobalSearchDialog) {
