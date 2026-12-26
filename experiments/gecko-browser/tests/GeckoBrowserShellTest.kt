@@ -5,7 +5,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,7 +16,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -83,6 +87,39 @@ class GeckoBrowserShellTest {
             assertEquals(1, reloads)
             coordinator.close()
         }
+    }
+    @Test fun typingStartedBeforeTheEngineGoesOn() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
+        var loaded = ""
+        val coordinator = fakeCoordinator(store) { loaded = it }
+        compose.setContent { HiPlayerTheme {
+            GeckoBrowserShell(coordinator, store, listOf("Google"), "Google", {}, { it }, {}, {},
+                typedSoFar = "https://exam", pageContent = { Text("Gecko page") })
+        } }
+        compose.onNodeWithTag("browser_address_input").assertIsFocused().assertTextEquals("https://exam")
+        compose.onNodeWithTag("browser_address_input").performTextInput("ple.org")
+        compose.onNodeWithTag("browser_address_input").performImeAction()
+        compose.runOnIdle { assertEquals("https://example.org", loaded); coordinator.close() }
+    }
+    @Test fun aTapBeforeTheEngineKeepsTheAddressBarOpenAndNoTapLeavesItAlone() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("hibrowser", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = HiBrowserStore(context)
+        val coordinator = fakeCoordinator(store) { }
+        val typed = androidx.compose.runtime.mutableStateOf<String?>("")
+        compose.setContent { HiPlayerTheme {
+            androidx.compose.runtime.key(typed.value) {
+                GeckoBrowserShell(coordinator, store, listOf("Google"), "Google", {}, { it }, {}, {},
+                    typedSoFar = typed.value, pageContent = { Text("Gecko page") })
+            }
+        } }
+        compose.onNodeWithTag("browser_address_input").assertIsFocused()
+        compose.runOnIdle { typed.value = null }
+        compose.onNodeWithTag("browser_address_input").assertIsNotFocused()
+        compose.onNodeWithContentDescription("Browser home").assertIsDisplayed()
+        compose.runOnIdle { coordinator.close() }
     }
     @Test fun fullscreenHidesBrowserToolbarAndRestoresItOnExit() {
         val context = ApplicationProvider.getApplicationContext<Context>()

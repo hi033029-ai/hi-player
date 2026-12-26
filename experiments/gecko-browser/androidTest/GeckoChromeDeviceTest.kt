@@ -127,6 +127,17 @@ class GeckoChromeDeviceTest {
                     fail("Browser page snapshot did not reach the expected state within ${timeoutMs}ms")
                 }
                 val page = server.root + "/bookmark-page"
+                // Tapped as soon as it shows, before the engine is ready: typing must go on once it is.
+                click("browser_address_input")
+                val engineDeadline = SystemClock.elapsedRealtime() + 30_000
+                fun engineReady(): Boolean {
+                    var ready = false
+                    instrumentation.runOnMainSync { ready = activity.owner.started }
+                    return ready
+                }
+                while (!engineReady() && SystemClock.elapsedRealtime() < engineDeadline) SystemClock.sleep(50)
+                assertTrue("The browser engine did not start", engineReady())
+                control("browser_address_input") { it.config.getOrNull(SemanticsProperties.Focused) == true }
                 submit(page)
                 awaitPage(90_000) { it.url == page && it.title == "Bookmark fixture" && !it.loading }
                 control("browser_address_input") { it.config.getOrNull(SemanticsProperties.Focused) == false }

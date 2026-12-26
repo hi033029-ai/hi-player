@@ -117,12 +117,16 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
     // the engine waits for the tab to finish sliding in, so opening the browser never looks stuck.
     var starting by remember(owner) { mutableStateOf(!owner.started) }
     var openFirst by remember(owner) { mutableStateOf<String?>(null) }
+    // Text in the address bar while it is being typed in, "" when only tapped. Kept in memory only.
+    val typing = remember(owner) { arrayOf<String?>(null) }
+    var typedSoFar by remember(owner) { mutableStateOf<String?>(null) }
     if (starting) {
-        GeckoBrowserStarting(arguments, owner.store, onVisit = { openFirst = it })
+        GeckoBrowserStarting(arguments, owner.store, onVisit = { openFirst = it }, onTyping = { typing[0] = it })
         LaunchedEffect(owner) {
             // A link from another app opens the browser without the slide: one drawn frame is enough.
             if (arguments.externalUrl == null) kotlinx.coroutines.delay(TAB_SLIDE_MILLIS)
             else repeat(2) { androidx.compose.runtime.withFrameNanos {} }
+            typedSoFar = typing[0]
             starting = false
         }
         return
@@ -281,6 +285,8 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
         onDispose { if (fullscreenOrientation != null) activity.requestedOrientation = previous }
     }
     LaunchedEffect(openFirst) { openFirst?.let { openFirst = null; navigate(it) } }
+    // Used once: the address bar must not open again when the browser returns from picture-in-picture.
+    LaunchedEffect(typedSoFar) { typedSoFar = null }
     LaunchedEffect(arguments.externalUrl) { arguments.externalUrl?.let { navigate(it); latest.onExternalUrlConsumed() } }
     BackHandler {
         val activeId = coordinator.activeId
@@ -313,7 +319,7 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
                 providerNames = BrowserSearchProvider.entries.map { it.displayName }, selectedProvider = provider.displayName,
                 onProviderSelect = ::chooseSearchEngine,
                 normalizeAddress = { normalizeBrowserInput(it, provider) },
-                searchUrl = { provider.searchUrl(it) },
+                searchUrl = { provider.searchUrl(it) }, typedSoFar = typedSoFar,
                 onVoiceSearch = {
                     try { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
                     catch (_: Exception) { voiceUnavailable = true }
@@ -382,7 +388,8 @@ private const val TAB_SLIDE_MILLIS = 240L
 
 /** The browser as it will look once the engine is running, drawn from saved data alone. */
 @Composable
-private fun GeckoBrowserStarting(arguments: GeckoBrowserArguments, store: HiBrowserStore, onVisit: (String) -> Unit) {
+private fun GeckoBrowserStarting(arguments: GeckoBrowserArguments, store: HiBrowserStore, onVisit: (String) -> Unit,
+    onTyping: (String?) -> Unit) {
     val tabs = remember(store) { store.savedTabs() }
     val lastTab = remember(store) { tabs.firstOrNull { it.id == store.savedActiveTabId }?.takeUnless { store.openStartPage } }
     val url = remember(lastTab, arguments.externalUrl) { arguments.externalUrl ?: GeckoTabPersistence.safeUrl(lastTab?.url.orEmpty()) }
@@ -403,7 +410,7 @@ private fun GeckoBrowserStarting(arguments: GeckoBrowserArguments, store: HiBrow
                 if (layout == BrowserPlaceholderLayout.NONE) BrowserPageSkeleton() else BrowserSiteSkeleton(layout)
             }
             HiBrowserToolbar(
-                address = url, onAddressChange = {}, onSubmit = onVisit,
+                address = url, onAddressChange = onTyping, onFocusChange = { onTyping(if (it) "" else null) }, onSubmit = onVisit,
                 isPrivate = false, isSecure = false, isLoading = url.isNotBlank(), showReload = url.isNotBlank(),
                 tabCount = tabs.size.coerceAtLeast(1),
                 providers = emptyList(),

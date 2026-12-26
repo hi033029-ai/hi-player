@@ -211,6 +211,8 @@ internal fun HiBrowserToolbar(
     addressFills: Int = 0,
     /** The search engine button, where a keyboard's or remote's focus goes when typing ends. */
     besideAddress: FocusRequester = remember { FocusRequester() },
+    /** Puts the cursor in the address bar, as a tap on it does. */
+    addressFocus: FocusRequester = remember { FocusRequester() },
 ) {
     val palette = LocalHiPalette.current
     val focusManager = LocalFocusManager.current
@@ -357,6 +359,7 @@ internal fun HiBrowserToolbar(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("browser_address_input")
+                    .focusRequester(addressFocus)
                     .onFocusChanged {
                         if (it.isFocused && !focused) {
                             field = TextFieldValue(address, selection = TextRange(0, address.length))

@@ -91,6 +91,8 @@ internal fun GeckoBrowserShell(
     searchUrl: ((String) -> String)? = null,
     /** Predicted searches for (search engine, typed words). Absent: only what is on this phone is suggested. */
     predict: (suspend (String, String) -> List<String>)? = null,
+    /** What was in the address bar when the engine took over from the start page; null when nobody was typing. */
+    typedSoFar: String? = null,
     pageContent: @Composable (GeckoTabController<GeckoView>) -> Unit = { GeckoBrowserSurface(it, Modifier.fillMaxSize()) },
 ) {
     // Observe tab structure and current snapshots independently.
@@ -183,6 +185,14 @@ internal fun GeckoBrowserShell(
     val pageAddress = secureUrl ?: snapshot.url
     val typed = if (address == pageAddress) "" else address.trim()
     var addressFills by remember { mutableIntStateOf(0) }
+    // The address bar was tapped before the engine was ready: typing goes on where it was.
+    val addressFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (typedSoFar != null && !snapshot.fullscreen) {
+            addressFocus.requestFocus()
+            if (typedSoFar.isNotEmpty()) { address = typedSoFar; addressFills++ }
+        }
+    }
     var predictions by remember(activeId) { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(suggesting, typed, selectedProvider) {
         if (!suggesting || predict == null || !store.searchPredictions || !BrowserPredictions.mayAsk(typed, activeTab.privateTab)) {
@@ -336,6 +346,7 @@ internal fun GeckoBrowserShell(
                 onDownloads = onDownloads,
                 extensionsButton = { GeckoExtensionsToolbarButton() },
                 onSwipeTab = ::swipeTab, tabActions = tabActions, addressFills = addressFills, besideAddress = besideAddress,
+                addressFocus = addressFocus,
             ) }
         }
     }
