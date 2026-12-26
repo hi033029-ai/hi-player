@@ -146,6 +146,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         engine.onVideoEnded = { playAdjacentVideo(1) }
         com.example.billing.PremiumStore.init(application)
         startProgressSync()
+        viewModelScope.launch {
+            _currentVideo.collect { com.example.util.VideoThumbnailCache.videoOpen.value = it != null }
+        }
 
         viewModelScope.launch {
             engine.availableAudioTracks.collect { restoreFileAudioTrack(it) }
@@ -273,6 +276,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 startPositionMs = startPos,
                 mediaMimeType = video.mimeType,
                 mediaTitle = video.title,
+                fromKeyFrame = startPositionOverride == null && !asAudio,
             )
             pendingAudioTrack = readFileAudioTrack(video.uri)?.let { video.uri.toString() to it }
             restoreFileAudioTrack(engine.availableAudioTracks.value)
@@ -1005,6 +1009,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         playRequestJob?.cancel()
+        com.example.util.VideoThumbnailCache.videoOpen.value = false
         saveCurrentProgress()
         engine.release()
         super.onCleared()

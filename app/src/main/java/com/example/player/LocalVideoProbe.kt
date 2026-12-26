@@ -14,16 +14,29 @@ internal object LocalVideoProbe {
         LinkedBlockingQueue<Runnable>(1), { task -> Thread(task, "HiPlayer-VideoProbe") }, ThreadPoolExecutor.AbortPolicy())
         .apply { allowCoreThreadTimeOut(true) }
 
-    data class Result(val useMedia3: Boolean = true, val displaySize: Pair<Int, Int> = 0 to 0)
+    /** [keyFramesMs] is only known for Matroska files that list their key frames. */
+    class Result(
+        val useMedia3: Boolean = true,
+        val displaySize: Pair<Int, Int> = 0 to 0,
+        val keyFramesMs: LongArray = LongArray(0),
+    )
 
     fun submit(context: Context, uri: Uri, result: (Result) -> Unit): Boolean = try {
         executor.execute {
+            // The file's own first few bytes usually settle it. Most 4K films (HEVC, AV1, VP9) always
+            // play with Media3, so neither LibVLC nor Android's extractor has to open them first.
+            val header = MatroskaHeader.read(context, uri)
+            val keyFramesMs = header?.keyFramesMs ?: LongArray(0)
+            if (header?.alwaysMedia3 == true) {
+                result(Result(true, header.videoTracks.first().displaySize, keyFramesMs))
+                return@execute
+            }
             // Load LibVLC's libraries here, off the main thread, before routing decides.
             VlcNativeLibraries.ensureLoaded()
             val extractor = MediaExtractor()
             val useMedia3 = try {
                 extractor.setDataSource(context, uri, null)
-                var video = Result()
+                var video = Result(keyFramesMs = keyFramesMs)
                 for (i in 0 until extractor.trackCount) {
                     val format = extractor.getTrackFormat(i)
                     val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
@@ -36,15 +49,21 @@ internal object LocalVideoProbe {
                         val width = Math.round(dimension(MediaFormat.KEY_WIDTH, 0) * sarWidth.toDouble() / sarHeight).toInt()
                         val height = dimension(MediaFormat.KEY_HEIGHT, 0)
                         val size = if (dimension("rotation-degrees", 0) % 180 != 0) height to width else width to height
-                        video = Result(mime != "video/avc" || transfer == 6 || transfer == 7, size)
+                        video = Result(mime != "video/avc" || transfer == 6 || transfer == 7, size, keyFramesMs)
                         break
                     }
                 }
                 video
-            } catch (_: Exception) { Result() }
+            } catch (_: Exception) { Result(keyFramesMs = keyFramesMs) }
               finally { extractor.release() }
             result(useMedia3)
         }
         true
     } catch (_: java.util.concurrent.RejectedExecutionException) { false }
+
+    /** Runs [then] once LibVLC's libraries are loaded, or right away when the probe is busy. */
+    fun afterVlcLoaded(then: () -> Unit) {
+        try { executor.execute { VlcNativeLibraries.ensureLoaded(); then() } }
+        catch (_: java.util.concurrent.RejectedExecutionException) { then() }
+    }
 }

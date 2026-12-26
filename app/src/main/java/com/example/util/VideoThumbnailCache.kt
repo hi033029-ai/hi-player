@@ -15,6 +15,8 @@ import android.util.Size
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -77,10 +79,13 @@ object VideoThumbnailCache {
         }
     }
 
+    /** True while a video is open. Making thumbnails uses the same video decoder and storage. */
+    val videoOpen = MutableStateFlow(false)
+
     /**
      * Makes the library's thumbnails ahead of time, one at a time in the background, so they
      * are ready on disk before the list is scrolled to them. Downloads in progress are skipped:
-     * their picture changes as they grow.
+     * their picture changes as they grow. Waits while a video is open.
      */
     suspend fun prefetch(context: Context, videos: List<com.example.model.VideoItem>) {
         for (video in videos) {
@@ -88,6 +93,7 @@ object VideoThumbnailCache {
             if (video.isPartialDownload || !video.thumbnailUrl.isNullOrEmpty()) continue
             val key = keyFor(video)
             if (get(key) != null || withContext(Dispatchers.IO) { diskFile(context, key).isFile }) continue
+            videoOpen.first { !it }
             loadOrExtract(context, key, video.uri, video.path, keepInMemory = false)
         }
     }

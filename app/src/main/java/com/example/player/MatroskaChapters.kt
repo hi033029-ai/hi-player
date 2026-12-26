@@ -3,7 +3,6 @@ package com.example.player
 import android.content.Context
 import android.net.Uri
 import java.io.FileInputStream
-import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
 /** One chapter mark: where it starts and its name as written in the file. */
@@ -49,7 +48,7 @@ object MatroskaChapters {
     }.getOrDefault(emptyList())
 
     internal fun readChannel(channel: FileChannel): List<VideoChapter> {
-        val reader = Reader(channel)
+        val reader = MatroskaReader(channel)
         val first = reader.element(0L) ?: return emptyList()
         if (first.id != ID_EBML) return emptyList()
         val segment = reader.element(first.end) ?: return emptyList()
@@ -76,7 +75,7 @@ object MatroskaChapters {
         return if (chapters.id == ID_CHAPTERS) parseChapters(reader, chapters) else emptyList()
     }
 
-    private fun seekHeadChapters(reader: Reader, seekHead: Element, segmentData: Long): Long? {
+    private fun seekHeadChapters(reader: MatroskaReader, seekHead: MatroskaElement, segmentData: Long): Long? {
         for (seek in reader.children(seekHead)) {
             if (seek.id != ID_SEEK) continue
             var id: Long? = null
@@ -92,7 +91,7 @@ object MatroskaChapters {
         return null
     }
 
-    private fun parseChapters(reader: Reader, chapters: Element): List<VideoChapter> {
+    private fun parseChapters(reader: MatroskaReader, chapters: MatroskaElement): List<VideoChapter> {
         if (chapters.size < 0 || chapters.size > MAX_CHAPTERS_BYTES) return emptyList()
         val editions = reader.children(chapters).filter { it.id == ID_EDITION }
         // Use the first edition that is not hidden; files almost always have one.
@@ -122,81 +121,5 @@ object MatroskaChapters {
             result += VideoChapter(name, start / 1_000_000L)
         }
         return result.sortedBy { it.startMs }.distinctBy { it.startMs }
-    }
-
-    internal class Element(val id: Long, val dataStart: Long, val size: Long) {
-        /** Unknown-size elements report -1 and have no known end. */
-        val end: Long get() = if (size < 0) Long.MAX_VALUE else dataStart + size
-    }
-
-    private class Reader(private val channel: FileChannel) {
-        private val fileSize = channel.size()
-
-        fun element(position: Long): Element? {
-            if (position < 0 || position >= fileSize) return null
-            val head = read(position, 12) ?: return null
-            val idLength = vintLength(head[0]) ?: return null
-            if (idLength > 4 || head.size < idLength + 1) return null
-            var id = 0L
-            for (i in 0 until idLength) id = (id shl 8) or (head[i].toLong() and 0xFF)
-            val sizeLength = vintLength(head[idLength]) ?: return null
-            if (head.size < idLength + sizeLength) return null
-            var size = (head[idLength].toLong() and 0xFF) and (0xFF shr sizeLength).toLong()
-            var allOnes = size == (0xFF shr sizeLength).toLong()
-            for (i in 1 until sizeLength) {
-                val b = head[idLength + i].toLong() and 0xFF
-                if (b != 0xFFL) allOnes = false
-                size = (size shl 8) or b
-            }
-            val dataStart = position + idLength + sizeLength
-            return Element(id, dataStart, if (allOnes) -1L else size)
-        }
-
-        fun children(parent: Element): List<Element> {
-            if (parent.size < 0) return emptyList()
-            val list = mutableListOf<Element>()
-            var pos = parent.dataStart
-            val end = minOf(parent.end, fileSize)
-            while (pos < end && list.size < 4096) {
-                val child = element(pos) ?: break
-                if (child.size < 0 || child.end > end) break
-                list += child
-                pos = child.end
-            }
-            return list
-        }
-
-        fun uint(element: Element): Long {
-            if (element.size !in 1..8) return 0L
-            val bytes = read(element.dataStart, element.size.toInt()) ?: return 0L
-            var value = 0L
-            for (b in bytes) value = (value shl 8) or (b.toLong() and 0xFF)
-            return value
-        }
-
-        fun string(element: Element): String? {
-            if (element.size !in 0..4096) return null
-            val bytes = read(element.dataStart, element.size.toInt()) ?: return null
-            return String(bytes, Charsets.UTF_8).trimEnd('\u0000')
-        }
-
-        private fun read(position: Long, length: Int): ByteArray? {
-            val available = (fileSize - position).coerceAtMost(length.toLong()).toInt()
-            if (available <= 0) return null
-            val buffer = ByteBuffer.allocate(available)
-            var offset = position
-            while (buffer.hasRemaining()) {
-                val n = channel.read(buffer, offset)
-                if (n <= 0) break
-                offset += n
-            }
-            return buffer.array().copyOf(buffer.position())
-        }
-
-        private fun vintLength(first: Byte): Int? {
-            val b = first.toInt() and 0xFF
-            if (b == 0) return null
-            return Integer.numberOfLeadingZeros(b) - 24 + 1
-        }
     }
 }

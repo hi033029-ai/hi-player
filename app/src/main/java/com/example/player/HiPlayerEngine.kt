@@ -26,10 +26,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -99,6 +97,8 @@ class HiPlayerEngine(
     private companion object {
         const val GROWING_INITIAL_GRACE_MS = 120_000L
         const val BACK_BUFFER_MS = 15_000
+        const val SMALL_HEAP_BACK_BUFFER_MS = 5_000
+        const val SMALL_HEAP_BYTES = 400L * 1024 * 1024
         const val MAX_TARGET_BUFFER_BYTES = 192L * 1024 * 1024
         const val MIN_TARGET_BUFFER_BYTES = 32L * 1024 * 1024
         const val EXTERNAL_SUBTITLE_ID = "hi-loaded-subtitle"
@@ -186,6 +186,9 @@ class HiPlayerEngine(
     private var activeExternalSubtitleMime: String? = null
     private var localProbeUri: Uri? = null
     private var localProbeUsesMedia3 = true
+    private var localKeyFramesMs = LongArray(0)
+    /** The film and place someone continued from; it may begin at the key frame just before. */
+    private var resumeRequest: Pair<Uri, Long>? = null
 
     val vlcSurfaceEngine: VlcPlaybackEngine
         get() = vlcPlayback ?: createVlc().also { vlcPlayback = it; it.setEqualizerAmps(vlcEqualizerAmps()) }
@@ -839,10 +842,13 @@ class HiPlayerEngine(
                     val retryPosition = _currentPositionMs.value
                     val failedRevision = routingRevision
                     val mime = activeMimeType
-                    mainHandler.post {
-                        if (routingRevision != failedRevision || timelineUri != failedUri || _usesVlc.value) return@post
-                        prepareMedia(failedUri, retryPosition, desiredAutoPlay, mediaMimeType = mime,
-                            resetDecoderRetry = false)
+                    // LibVLC isn't loaded for a file that went straight to Media3; load it off the main thread.
+                    LocalVideoProbe.afterVlcLoaded {
+                        mainHandler.post {
+                            if (routingRevision != failedRevision || timelineUri != failedUri || _usesVlc.value) return@post
+                            prepareMedia(failedUri, retryPosition, desiredAutoPlay, mediaMimeType = mime,
+                                resetDecoderRetry = false)
+                        }
                     }
                     return
                 }
@@ -954,42 +960,18 @@ class HiPlayerEngine(
         // causes stutter/rebuffering on big 4K/HDR files. Now a solid buffer
         // is applied by default; the setting simply pushes it further.
         val targetBufferBytes = safeTargetBufferBytes()
-        val loadControl = if (enableRemuxUltraBuffer) {
-            DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    10_000,   // Keep a safety buffer without delaying first frame.
-                    120_000,  // Prefetch up to two minutes for remote forward seeks.
-                    250,      // Start local playback after a short preroll.
-                    1_000     // Recover quickly after a rebuffer.
-                )
-                .setTargetBufferBytes(targetBufferBytes) // Bounded by the app's heap size.
-                // Keep the last few seconds so a 10-second rewind is served from
-                // memory instead of reopening the file or stream.
-                .setBackBuffer(BACK_BUFFER_MS, true)
-                // Stop at either the two-minute target or the memory cap.
-                .setPrioritizeTimeOverSizeThresholds(false)
-                .setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
-                .build()
-        } else {
-            DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    8_000,    // Avoid waiting for a long initial 4K buffer.
-                    120_000,  // Prefetch up to two minutes when bandwidth permits.
-                    250,      // Fast first-frame startup for local media.
-                    1_000     // Quick recovery after a rebuffer.
-                )
-                // Reserve a bounded allocator for high-bitrate local media.
-                // This improves 4K/HDR rebuffering without reading the full
-                // file into memory or changing any UI/player behavior.
-                .setTargetBufferBytes(targetBufferBytes)
-                // Preserve a short range behind the playhead so quick reverse
-                // seeks do not immediately trigger another disk or network read.
-                .setBackBuffer(BACK_BUFFER_MS, true)
-                // Keeps 4K/HDR buffering bounded on memory-constrained phones.
-                .setPrioritizeTimeOverSizeThresholds(false)
-                .setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
-                .build()
-        }
+        val loadControl = com.example.playback.BigFileLoadControl(
+            // Keep a safety buffer without waiting for a long initial 4K buffer.
+            minBufferMs = if (enableRemuxUltraBuffer) 10_000 else 8_000,
+            maxBufferMs = 120_000, // Prefetch up to two minutes, or until the memory cap.
+            startBufferMs = 250, // Fast first frame after a short preroll.
+            restartBufferMs = 1_000, // Quick recovery after a rebuffer.
+            targetBufferBytes = targetBufferBytes, // Bounded by the app's heap size.
+            // Keep the last few seconds so a 10-second rewind is served from
+            // memory instead of reopening the file or stream. Phones that give the app
+            // little memory keep less, or a 4K film has no room left for what comes next.
+            backBufferMs = if (Runtime.getRuntime().maxMemory() < SMALL_HEAP_BYTES) SMALL_HEAP_BACK_BUFFER_MS else BACK_BUFFER_MS,
+        )
 
         trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
@@ -1322,12 +1304,14 @@ class HiPlayerEngine(
         resetDecoderRetry: Boolean = true,
         mediaTitle: String? = null,
         audioFallbackRecovery: Boolean = false,
+        fromKeyFrame: Boolean = false,
     ) {
         if (uri.scheme == null && uri.path?.startsWith("/") == true) {
             prepareMedia(Uri.fromFile(java.io.File(uri.path!!)), startPositionMs, autoPlay,
-                externalSubtitleUri, externalSubtitleMimeType, mediaMimeType, resetDecoderRetry, mediaTitle, audioFallbackRecovery)
+                externalSubtitleUri, externalSubtitleMimeType, mediaMimeType, resetDecoderRetry, mediaTitle, audioFallbackRecovery, fromKeyFrame)
             return
         }
+        if (fromKeyFrame) resumeRequest = uri to startPositionMs else if (resumeRequest?.first != uri) resumeRequest = null
         // A new video, not a decoder retry of this one: the HDR pipeline starts fresh.
         if (resetDecoderRetry) HdrOutputSupport.newStream()
         playbackEnded = false
@@ -1372,6 +1356,7 @@ class HiPlayerEngine(
                 localProbeUri = uri
                 localProbeUsesMedia3 = result.useMedia3
                 probedVideoSize = result.displaySize
+                localKeyFramesMs = result.keyFramesMs
                 prepareMedia(uri, startPositionMs, desiredAutoPlay, externalSubtitleUri,
                     externalSubtitleMimeType, mediaMimeType, resetDecoderRetry, mediaTitle, audioFallbackRecovery)
             }
@@ -1539,7 +1524,10 @@ class HiPlayerEngine(
         exoPlayer?.apply {
             _presentedPlayer.value = null
             stop()
-            val initialPositionMs = startPositionMs.coerceAtLeast(0L)
+            // Continuing a big film in the middle of a long key-frame gap decodes every picture
+            // since the last key frame before the first one shows. Begin at that key frame instead.
+            val initialPositionMs = (if (localProbeUri == uri && resumeRequest == uri to startPositionMs)
+                resumeAtKeyFrame(startPositionMs, localKeyFramesMs) else startPositionMs).coerceAtLeast(0L)
             pendingDecodedSeekRevision = null
             _currentPositionMs.value = initialPositionMs
             val growingSource = if (isGrowingDownloadUri(uri)) {
