@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,11 +12,13 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.example.model.AudioItem
 import com.example.ui.components.FocusedLyricsView
 import com.example.ui.components.NeonSeekBar
@@ -31,7 +35,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.ui.components.AudioTrackThumbnail
+import com.example.player.findActivity
+import com.example.ui.theme.HiPaletteScope
 import com.example.ui.theme.LocalHiPalette
+import com.example.ui.theme.animatedThemePalette
 import com.example.ui.theme.contrastContentColor
 import com.example.ui.theme.HiThemePalette
 import com.example.util.AudioArtworkCache
@@ -56,26 +63,37 @@ fun FullScreenAudioPlayerScreen(
     val basePalette = LocalHiPalette.current
     val appContext = LocalContext.current.applicationContext
     val artworkKey = remember(track) { "${AudioArtworkCache.key(track)}:${track.artworkUrl.orEmpty()}" }
-    var artworkPalette by remember(artworkKey, basePalette) { mutableStateOf<HiThemePalette?>(null) }
+    // The last song's colours stay until the next song's are ready, then fade into them.
+    var artworkPalette by remember(basePalette) { mutableStateOf<HiThemePalette?>(null) }
     LaunchedEffect(artworkKey, basePalette) {
-        artworkPalette = null
         val bitmap = AudioArtworkCache.load(appContext, track)
         artworkPalette = bitmap?.let { sampled ->
             withContext(Dispatchers.Default) { AudioArtworkColor.palette(basePalette, sampled) }
         }
     }
-    val palette = artworkPalette ?: basePalette
+    val target = artworkPalette ?: basePalette
+    val palette = animatedThemePalette(target)
+    PlayerSystemBars(dark = target.isDark)
     val total = duration.takeIf { it > 0 } ?: track.durationMs.coerceAtLeast(0)
     val position = currentPos.coerceIn(0, total.coerceAtLeast(0))
     val progress = if (total > 0) (position.toFloat() / total).coerceIn(0f, 1f) else 0f
     fun clock(ms: Long): String = "%02d:%02d".format(java.util.Locale.US, ms / 60000, ms / 1000 % 60)
     BackHandler(onBack = onBack)
-    CompositionLocalProvider(LocalHiPalette provides palette) {
+    // One background for the whole window, behind the clock and the phone's buttons too.
+    val shades = palette.backgroundGradient ?: listOf(palette.background, palette.background)
+    val chipFill = palette.textPrimary.copy(alpha = 0.08f)
+    HiPaletteScope(palette) {
     Surface(modifier.fillMaxSize().testTag("full_screen_audio_player"), color = palette.background) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(shades))
+            .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth().testTag("audio_song_header"), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Default.KeyboardArrowDown, "Minimize player", tint = palette.textPrimary)
+                }
+                // The words take the middle of the window, so the picture moves up here.
+                if (lyricsEnabled) {
+                    AudioTrackThumbnail(track, Modifier.size(44.dp))
+                    Spacer(Modifier.width(10.dp))
                 }
                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                     Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = palette.textPrimary,
@@ -91,27 +109,30 @@ fun FullScreenAudioPlayerScreen(
                 FilterChip(selected = lyricsEnabled, onClick = onOpenSubtitleSearch,
                     label = { Text(if (lyricsEnabled) "Lyrics on" else "Lyrics") },
                     leadingIcon = { Icon(Icons.Default.Subtitles, null, Modifier.size(16.dp)) },
-                    colors = FilterChipDefaults.filterChipColors(labelColor = palette.textPrimary,
-                        selectedContainerColor = palette.primary,
-                        selectedLabelColor = contrastContentColor(palette.primary, palette.background),
-                        selectedLeadingIconColor = contrastContentColor(palette.primary, palette.background)))
+                    border = null,
+                    colors = FilterChipDefaults.filterChipColors(containerColor = chipFill, labelColor = palette.textPrimary,
+                        iconColor = palette.textSecondary,
+                        selectedContainerColor = palette.primary.copy(alpha = 0.22f),
+                        selectedLabelColor = palette.textPrimary,
+                        selectedLeadingIconColor = palette.primary))
                 AssistChip(onClick = onOpenEq, label = { Text("Equalizer · $eqPreset", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Default.Equalizer, null, Modifier.size(16.dp)) },
-                    modifier = Modifier.weight(1f), colors = AssistChipDefaults.assistChipColors(labelColor = palette.textPrimary,
-                        leadingIconContentColor = palette.textPrimary))
+                    modifier = Modifier.weight(1f), border = null,
+                    colors = AssistChipDefaults.assistChipColors(containerColor = chipFill, labelColor = palette.textPrimary,
+                        leadingIconContentColor = palette.textSecondary))
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 6.dp).testTag("audio_lyrics_area"),
                 contentAlignment = Alignment.Center) {
-                val artSize = minOf(maxWidth, maxHeight, 260.dp)
+                val artSize = minOf(maxWidth, maxHeight, 320.dp)
                 androidx.compose.animation.Crossfade(lyricsEnabled, label = "lyricsMode") { showLyrics ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (showLyrics) {
-                            FocusedLyricsView(track, lyricsText, activeLyricLineIndex, lyricsMessage, lyricsLoading,
+                            FocusedLyricsView(lyricsText, activeLyricLineIndex, lyricsMessage, lyricsLoading,
                                 lyricsRetryable, onRetryLyrics, isPlaying = isPlaying,
                                 offsetMs = lyricsOffsetMs, onOffsetChange = onLyricsOffsetChange)
                         } else {
                             AudioTrackThumbnail(track, modifier = Modifier.size(artSize),
-                                shape = RoundedCornerShape(20.dp))
+                                shape = RoundedCornerShape(20.dp), large = true)
                         }
                     }
                 }
@@ -122,7 +143,7 @@ fun FullScreenAudioPlayerScreen(
                     progress = progress,
                     enabled = total > 0,
                     startColor = palette.primary,
-                    endColor = palette.secondary,
+                    endColor = palette.primary,
                     trackColor = palette.primary.copy(alpha = 0.24f),
                     onScrub = { scrub = it },
                     onSeekFraction = { fraction -> onSeek((fraction * total).toLong()) },
@@ -168,5 +189,31 @@ fun FullScreenAudioPlayerScreen(
             }
         }
     }
+    }
+}
+
+/** The clock and the phone's buttons sit on the player's own background while it is open, then go back as they were. */
+@Suppress("DEPRECATION") // Android 15 ignores the button strip's colour and is see-through already.
+@Composable
+private fun PlayerSystemBars(dark: Boolean) {
+    val view = LocalView.current
+    val window = remember(view) { runCatching { view.context.findActivity().window }.getOrNull() } ?: return
+    DisposableEffect(window, dark) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        val lightClock = bars.isAppearanceLightStatusBars
+        val lightButtons = bars.isAppearanceLightNavigationBars
+        val strip = window.navigationBarColor
+        val veil = Build.VERSION.SDK_INT >= 29 && window.isNavigationBarContrastEnforced
+        bars.isAppearanceLightStatusBars = !dark
+        bars.isAppearanceLightNavigationBars = !dark
+        // Before Android 8 the buttons are always white, so a light player keeps the dark strip behind them.
+        if (dark || Build.VERSION.SDK_INT >= 26) window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        onDispose {
+            bars.isAppearanceLightStatusBars = lightClock
+            bars.isAppearanceLightNavigationBars = lightButtons
+            window.navigationBarColor = strip
+            if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = veil
+        }
     }
 }

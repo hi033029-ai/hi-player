@@ -93,20 +93,22 @@ fun hiScreenContainerColor(): Color =
 fun hiBarSurfaceColor(): Color =
     if (LocalColourfulStyle.current != null) Color.Transparent else LocalHiPalette.current.surface
 
-/** Header, tab strip and bottom bar: nothing added in Simple; a band of the theme's own colours in Colourful. */
+/** A bar's colours from left to right: the plain surface in Simple, a band of the theme's own colours in Colourful. */
 @Composable
-fun Modifier.hiBarBackground(shape: Shape = RectangleShape): Modifier {
+fun hiBarColors(): List<Color> {
     val palette = LocalHiPalette.current
-    val style = LocalColourfulStyle.current ?: return this
+    val style = LocalColourfulStyle.current ?: return listOf(palette.surface, palette.surface)
     val mix = if (palette.isDark) 0.30f else 0.22f
-    return this.background(
-        Brush.horizontalGradient(listOf(
-            lerp(palette.surface, style.first, mix).copy(alpha = 0.85f),
-            lerp(palette.surface, style.second, mix).copy(alpha = 0.85f),
-        )),
-        shape,
+    return listOf(
+        lerp(palette.surface, style.first, mix).copy(alpha = 0.85f),
+        lerp(palette.surface, style.second, mix).copy(alpha = 0.85f),
     )
 }
+
+/** Header and tab strip: nothing added in Simple; the bar's colours in Colourful. */
+@Composable
+fun Modifier.hiBarBackground(shape: Shape = RectangleShape): Modifier =
+    if (LocalColourfulStyle.current == null) this else background(Brush.horizontalGradient(hiBarColors()), shape)
 
 /** Unselected tabs and the search box: the raised surface in Simple, tinted with the theme in Colourful. */
 @Composable

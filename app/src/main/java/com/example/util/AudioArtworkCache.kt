@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Shared bounded/sampled art, rather than a full ID3 decoder per visible Compose row. */
 internal object AudioArtworkCache {
     private const val TARGET = 192
+    /** For the one large picture in the open player. */
+    const val LARGE = 720
     private val budgetKb = ArtworkMemoryPolicy.cacheBudgetKb(Runtime.getRuntime().maxMemory() / 1024, audio = true)
     private val cache = object : LruCache<String, Bitmap>(budgetKb) {
         override fun sizeOf(key: String, value: Bitmap): Int = ((value.byteCount.toLong() + 1023) / 1024).toInt().coerceAtLeast(1)
@@ -41,39 +43,41 @@ internal object AudioArtworkCache {
             }
         })
     }
-    suspend fun load(context: Context, track: AudioItem): Bitmap? = withContext(Dispatchers.IO) {
+    /** [target] is the longest side wanted. Only the small size is kept in memory; a larger one belongs to its caller. */
+    suspend fun load(context: Context, track: AudioItem, target: Int = TARGET): Bitmap? = withContext(Dispatchers.IO) {
         registerTrim(context)
         val key = key(track)
-        get(key)?.let { return@withContext it }
+        val small = target <= TARGET
+        if (small) get(key)?.let { return@withContext it }
         decoder.withLock {
             currentCoroutineContext().ensureActive()
-            get(key)?.let { return@withLock it }
+            if (small) get(key)?.let { return@withLock it }
             if (failures.get(key)?.let { SystemClock.elapsedRealtime() - it < 30_000L } == true) return@withLock null
             var bitmap: Bitmap? = track.albumArtUri?.let { art ->
                 if (art.scheme !in setOf("content", "file")) null else runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     context.contentResolver.openInputStream(art)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                    val options = BitmapFactory.Options().apply { inSampleSize = ArtworkMemoryPolicy.sampleSize(bounds.outWidth, bounds.outHeight, TARGET) }
+                    val options = BitmapFactory.Options().apply { inSampleSize = ArtworkMemoryPolicy.sampleSize(bounds.outWidth, bounds.outHeight, target) }
                     context.contentResolver.openInputStream(art)?.use { BitmapFactory.decodeStream(it, null, options) }
                 }.getOrNull()
             }
-            if (bitmap == null && track.uri.scheme in setOf("content", "file")) bitmap = embedded {
+            if (bitmap == null && track.uri.scheme in setOf("content", "file")) bitmap = embedded(target) {
                 setDataSource(context, track.uri)
             }
-            if (bitmap == null && track.path.startsWith('/')) bitmap = embedded { setDataSource(track.path) }
+            if (bitmap == null && track.path.startsWith('/')) bitmap = embedded(target) { setDataSource(track.path) }
             currentCoroutineContext().ensureActive()
             bitmap?.let { decoded ->
-                val scale = minOf(1f, TARGET.toFloat() / maxOf(decoded.width, decoded.height))
+                val scale = minOf(1f, target.toFloat() / maxOf(decoded.width, decoded.height))
                 val result = if (scale < 1f) Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true) else decoded
                 if (result !== decoded) decoded.recycle()
-                cache.put(key, result)
+                if (small) cache.put(key, result)
                 return@withLock result
             }
             failures.put(key, SystemClock.elapsedRealtime())
             null
         }
     }
-    private fun embedded(source: MediaMetadataRetriever.() -> Unit): Bitmap? {
+    private fun embedded(target: Int, source: MediaMetadataRetriever.() -> Unit): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.source()
@@ -82,7 +86,7 @@ internal object AudioArtworkCache {
             if (data.size > 16 * 1024 * 1024) return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-            val options = BitmapFactory.Options().apply { inSampleSize = ArtworkMemoryPolicy.sampleSize(bounds.outWidth, bounds.outHeight, TARGET) }
+            val options = BitmapFactory.Options().apply { inSampleSize = ArtworkMemoryPolicy.sampleSize(bounds.outWidth, bounds.outHeight, target) }
             BitmapFactory.decodeByteArray(data, 0, data.size, options)
         } catch (_: Exception) { null }
         finally { runCatching { retriever.release() } }

@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.os.Build
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -25,11 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -38,14 +33,14 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lyrics.LyricsText
-import com.example.model.AudioItem
+import com.example.ui.theme.LocalHiPalette
 
 /**
- * Shows the current timed line immediately over the track artwork.
+ * Shows the current timed line straight on the player's own background, in the player's colours.
  */
 @Composable
 fun FocusedLyricsView(
-    track: AudioItem, text: String?, activeIndex: Int, message: String?, loading: Boolean,
+    text: String?, activeIndex: Int, message: String?, loading: Boolean,
     retryable: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier, isPlaying: Boolean = true,
     offsetMs: Long = 0L, onOffsetChange: ((Long) -> Unit)? = null,
 ) {
@@ -58,12 +53,8 @@ fun FocusedLyricsView(
         )
         animated
     } else 0.35f
-    Box(modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).testTag("audio_focused_lyrics")) {
-        AudioTrackThumbnail(track, Modifier.fillMaxSize().then(
-            if (Build.VERSION.SDK_INT >= 31) Modifier.blur(28.dp) else Modifier),
-            shape = RoundedCornerShape(24.dp), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.35f)))))
+    val palette = LocalHiPalette.current
+    Box(modifier.fillMaxSize().testTag("audio_focused_lyrics")) {
         val textStyle = TextStyle(textDirection = TextDirection.ContentOrRtl, textAlign = TextAlign.Center)
         when {
             timed.isNotEmpty() -> {
@@ -72,14 +63,14 @@ fun FocusedLyricsView(
                 val next = timed.getOrNull(index + 1)?.second?.takeIf { it.isNotBlank() }
                 Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(current, color = Color.White, fontSize = 26.sp, lineHeight = 32.sp,
+                    Text(current, color = palette.textPrimary, fontSize = 26.sp, lineHeight = 32.sp,
                         fontWeight = FontWeight.Bold, style = textStyle.copy(shadow = Shadow(
-                            color = Color(0xFF8FEAFF).copy(alpha = pulse),
+                            color = palette.primary.copy(alpha = pulse),
                             offset = Offset.Zero, blurRadius = 18f,
                         )), modifier = Modifier.testTag("audio_lyric_current"))
                     if (next != null) {
                         Spacer(Modifier.height(14.dp))
-                        Text(next, color = Color.White.copy(alpha = 0.5f), fontSize = 16.sp, style = textStyle)
+                        Text(next, color = palette.textSecondary.copy(alpha = 0.75f), fontSize = 16.sp, style = textStyle)
                     }
                 }
                 // If the words run ahead of or behind the singing, nudge them for this song.
@@ -89,19 +80,19 @@ fun FocusedLyricsView(
                 // Without timestamps the current verse is unknown; say so rather than guess.
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("These lyrics aren't time-synced", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                    Text("These lyrics aren't time-synced", color = palette.textSecondary, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
-                    parsed.plain.forEach { Text(it, color = Color.White, fontSize = 16.sp, lineHeight = 24.sp, style = textStyle) }
+                    parsed.plain.forEach { Text(it, color = palette.textPrimary, fontSize = 16.sp, lineHeight = 24.sp, style = textStyle) }
                 }
             }
             else -> Row(Modifier.align(Alignment.Center).padding(20.dp).testTag("audio_lyrics_status"),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (loading) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(18.dp), color = palette.primary, strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(message ?: "No lyrics available", color = Color.White, fontSize = 14.sp, style = textStyle)
-                if (!loading && retryable) IconButton(onClick = onRetry) { Icon(Icons.Default.Refresh, "Retry lyrics", tint = Color.White) }
+                Text(message ?: "No lyrics available", color = palette.textPrimary, fontSize = 14.sp, style = textStyle)
+                if (!loading && retryable) IconButton(onClick = onRetry) { Icon(Icons.Default.Refresh, "Retry lyrics", tint = palette.textPrimary) }
             }
         }
     }
@@ -110,6 +101,8 @@ fun FocusedLyricsView(
 /** Moves timed lyrics a quarter second at a time, for every song (it is kept). */
 @Composable
 private fun LyricsTimingControl(offsetMs: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalHiPalette.current
+    val buttonColors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = palette.textPrimary)
     fun seconds(ms: Long) = (Math.abs(ms) / 1000.0).let { if (it == Math.floor(it * 10) / 10) "%.1f".format(it) else "%.2f".format(it) }
     val label = when {
         offsetMs == 0L -> "Lyrics timing"
@@ -118,15 +111,15 @@ private fun LyricsTimingControl(offsetMs: Long, onChange: (Long) -> Unit, modifi
     }
     Row(modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.TextButton(onClick = { onChange(offsetMs - STEP_MS) }, enabled = offsetMs > -15_000L,
-            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Later") }
-        Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp,
+            colors = buttonColors) { Text("Later") }
+        Text(label, color = palette.textSecondary, fontSize = 12.sp,
             modifier = Modifier.weight(1f, fill = false).padding(horizontal = 2.dp).then(
                 // Tap the changed value to go back to the original timing.
-                if (offsetMs != 0L) Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.12f))
+                if (offsetMs != 0L) Modifier.clip(RoundedCornerShape(8.dp)).background(palette.textPrimary.copy(alpha = 0.12f))
                     .clickable(onClickLabel = "Reset lyrics timing") { onChange(0L) }.padding(horizontal = 8.dp, vertical = 6.dp) else Modifier),
             maxLines = 2, textAlign = TextAlign.Center)
         androidx.compose.material3.TextButton(onClick = { onChange(offsetMs + STEP_MS) }, enabled = offsetMs < 15_000L,
-            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Earlier") }
+            colors = buttonColors) { Text("Earlier") }
     }
 }
 

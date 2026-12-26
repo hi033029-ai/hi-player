@@ -120,11 +120,7 @@ fun FolderItemRow(
     }
 }
 
-/**
- * Grid-shaped folder tile, used when the library's grid/list toggle is set
- * to grid mode (previously the toggle had no effect at all on folder listings).
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** Folder card used when the library's grid/list toggle is set to grid. */
 @Composable
 fun FolderGridCard(
     name: String,
@@ -135,67 +131,14 @@ fun FolderGridCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val palette = LocalHiPalette.current
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(HiCardShape).hiContainerBorder(HiCardShape, selected = isSelected)
-            .background(if (isSelected) palette.selectionSurface else palette.surface)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics { selected = isSelected }
-            .padding(14.dp)
-            .testTag("folder_grid_$name"),
-        horizontalAlignment = Alignment.Start
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .background(palette.selectionSurface, HiThumbnailShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Folder,
-                contentDescription = null,
-                tint = palette.primary,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = name,
-            fontSize = 15.sp,
-            lineHeight = 21.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary,
-            maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
-
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = if (videoCount == 1) "1 video" else "$videoCount videos",
-                fontSize = 12.sp,
-                color = palette.textSecondary
-            )
-            if (hasNewVideo) {
-                Text(
-                    text = "New",
-                    modifier = Modifier
-                        .background(palette.selectionSurface, RoundedCornerShape(5.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.primary
-                )
-            }
-        }
-    }
+    LibraryGridCard(
+        name = name,
+        details = if (videoCount == 1) "1 video" else "$videoCount videos",
+        icon = Icons.Default.Folder,
+        onClick = onClick,
+        modifier = modifier.testTag("folder_grid_$name"),
+        onLongClick = onLongClick,
+        isSelected = isSelected,
+        isNew = hasNewVideo,
+    )
 }

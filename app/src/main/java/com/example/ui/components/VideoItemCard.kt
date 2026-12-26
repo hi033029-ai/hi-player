@@ -475,28 +475,12 @@ fun VideoGridCard(
                         )
                 )
 
-                // Play icon
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .align(Alignment.Center)
-                        .background(Color(0x80000000), RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
                 // 4K / HDR Badge
                 if (video.resolutionBadge == VideoResolutionBadge.UHD_4K || video.isHdr) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(4.dp)
+                            .padding(8.dp)
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(Color(0xFFFFB300), Color(0xFFFF6D00))
@@ -520,7 +504,7 @@ fun VideoGridCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(4.dp)
+                            .padding(8.dp)
                             .background(Color(0xCC0284C7), RoundedCornerShape(3.dp))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
@@ -537,7 +521,7 @@ fun VideoGridCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(4.dp)
+                            .padding(8.dp)
                             .background(Color(0xFF15803D), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -548,137 +532,98 @@ fun VideoGridCard(
                 // Download state is intentionally not rendered in the library.
                 // The title remains the only partial-download identifier here.
                 if (!video.isPartialDownload) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(4.dp)
-                            .background(Color(0xCC000000), RoundedCornerShape(3.dp))
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = video.formattedDuration,
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    GridPictureLabel(video.formattedDuration, Modifier.align(Alignment.BottomEnd).padding(6.dp))
                 }
+                if (reorderHandle != null) Box(Modifier.align(Alignment.BottomStart)) { reorderHandle() }
+                // On the picture's edge, so a started video's card is no taller than the others.
+                if (!video.isPartialDownload && progressFraction > 0f) LinearProgressIndicator(
+                    progress = { progressFraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                    color = palette.primary,
+                    trackColor = Color.White.copy(alpha = 0.35f),
+                )
             }
 
             // Info below thumbnail
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary,
-                    maxLines = 2,
-                    minLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                GridCardText(
+                    name = video.title,
+                    details = if (video.isPartialDownload) "" else
+                        listOf(video.formattedSize, video.codec).filter { it.isNotBlank() }.joinToString(" · "),
+                    modifier = Modifier.weight(1f),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        if (!video.isPartialDownload) {
-                            Text(video.formattedSize, color = palette.textSecondary,
-                                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(video.codec, color = palette.textSecondary,
-                                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-
-                    Box {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            reorderHandle?.invoke()
-                            IconButton(
-                                onClick = { menuExpanded = true },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Options",
-                                    tint = palette.textSecondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            title = video.title,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Play in Background", color = palette.textPrimary, fontSize = 14.sp) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onPlayInBackground()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Play from start", color = palette.textPrimary, fontSize = 14.sp) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onPlayFromStart()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (video.isFavorite) "Remove Favorite" else "Add to Favorite",
-                                        color = palette.textPrimary,
-                                        fontSize = 14.sp
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onFavoriteToggle(video.isFavorite)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Rename", color = palette.textPrimary, fontSize = 14.sp) },
-                                onClick = { menuExpanded = false; onRename() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Delete", color = Color(0xFFEF4444), fontSize = 14.sp) },
-                                onClick = { menuExpanded = false; onDelete() }
-                            )
-                            if (onMoveToPrivate != null) DropdownMenuItem(
-                                text = { Text("Move to private folder", color = palette.textPrimary, fontSize = 12.sp) },
-                                onClick = { menuExpanded = false; onMoveToPrivate() }
-                            )
-                            if (onConvertToMp3 != null) DropdownMenuItem(
-                                text = { Text("Convert to MP3", color = palette.textPrimary, fontSize = 12.sp) },
-                                onClick = { menuExpanded = false; onConvertToMp3() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Properties", color = palette.textPrimary, fontSize = 14.sp) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onShowDetails()
-                                }
-                            )
-                        }
-                    }
-                }
-
-                if (!video.isPartialDownload) {
-                    if (progressFraction > 0f) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { progressFraction.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(3.dp),
-                            color = palette.primary,
-                            trackColor = palette.surfaceBorder,
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(width = 40.dp, height = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Options",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        title = video.title,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Play in Background", color = palette.textPrimary, fontSize = 14.sp) },
+                            onClick = {
+                                menuExpanded = false
+                                onPlayInBackground()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Play from start", color = palette.textPrimary, fontSize = 14.sp) },
+                            onClick = {
+                                menuExpanded = false
+                                onPlayFromStart()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (video.isFavorite) "Remove Favorite" else "Add to Favorite",
+                                    color = palette.textPrimary,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onFavoriteToggle(video.isFavorite)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Rename", color = palette.textPrimary, fontSize = 14.sp) },
+                            onClick = { menuExpanded = false; onRename() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete", color = Color(0xFFEF4444), fontSize = 14.sp) },
+                            onClick = { menuExpanded = false; onDelete() }
+                        )
+                        if (onMoveToPrivate != null) DropdownMenuItem(
+                            text = { Text("Move to private folder", color = palette.textPrimary, fontSize = 12.sp) },
+                            onClick = { menuExpanded = false; onMoveToPrivate() }
+                        )
+                        if (onConvertToMp3 != null) DropdownMenuItem(
+                            text = { Text("Convert to MP3", color = palette.textPrimary, fontSize = 12.sp) },
+                            onClick = { menuExpanded = false; onConvertToMp3() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Properties", color = palette.textPrimary, fontSize = 14.sp) },
+                            onClick = {
+                                menuExpanded = false
+                                onShowDetails()
+                            }
+                        )
+                    }
                 }
             }
         }

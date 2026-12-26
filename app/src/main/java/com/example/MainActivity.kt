@@ -239,6 +239,7 @@ class MainActivity : FragmentActivity() {
                 val currentTab = NavTab.entries.firstOrNull { it.name == tabHistory.last() } ?: NavTab.VIDEOS
                 // Set when a downloaded file is played from the browser, so returning shows the downloads list again.
                 var reopenDownloadsOnReturn by remember { mutableStateOf(false) }
+                val tabSlide = com.example.ui.components.rememberTabSlide(currentTab)
                 fun navigateTab(tab: NavTab) {
                     if (tab != NavTab.BROWSER) reopenDownloadsOnReturn = false
                     tabHistory = ArrayList(com.example.ui.navigation.TabHistory.open(tabHistory, tab.name))
@@ -516,11 +517,13 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
                             else -> {
+                                // The open music player has the whole window, so its colours meet no others.
+                                val musicPlayerFillsWindow = currentTab == NavTab.MUSIC && isAudioFullScreenOpen && currentAudioTrack != null
                                 Scaffold(
                                     modifier = Modifier.fillMaxSize(),
                                     containerColor = com.example.ui.theme.hiScreenContainerColor(),
                                     topBar = {
-                                        if (currentTab != NavTab.BROWSER) {
+                                        if (currentTab != NavTab.BROWSER && !musicPlayerFillsWindow) {
                                             HiPlayerHeader(
                                                 refreshing = libraryRefreshing,
                                                 onAccountClick = { navigateTab(NavTab.SETTINGS) },
@@ -535,7 +538,7 @@ class MainActivity : FragmentActivity() {
                                         }
                                     },
                                     bottomBar = {
-                                        if (!browserPip && currentTab != NavTab.BROWSER) Column(
+                                        if (!browserPip && currentTab != NavTab.BROWSER && !musicPlayerFillsWindow) Column(
                                             modifier = Modifier.windowInsetsPadding(
                                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                                             )
@@ -568,7 +571,8 @@ class MainActivity : FragmentActivity() {
                                                 },
                                                 onOpenHubSheet = {
                                                     showHubBottomSheet = true
-                                                }
+                                                },
+                                                slide = tabSlide,
                                             )
                                         }
                                     }
@@ -576,12 +580,14 @@ class MainActivity : FragmentActivity() {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                                            // Browser mode draws its own bottom bar above the keyboard / system bar.
-                                            .padding(
-                                                top = paddingValues.calculateTopPadding(),
-                                                bottom = if (currentTab == NavTab.BROWSER) 0.dp else paddingValues.calculateBottomPadding(),
-                                            )
+                                            // The music player keeps its own controls clear of the system bars.
+                                            .then(if (musicPlayerFillsWindow) Modifier else Modifier
+                                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                                // Browser mode draws its own bottom bar above the keyboard / system bar.
+                                                .padding(
+                                                    top = paddingValues.calculateTopPadding(),
+                                                    bottom = if (currentTab == NavTab.BROWSER) 0.dp else paddingValues.calculateBottomPadding(),
+                                                ))
                                     ) {
                                         AnimatedContent(
                                             targetState = currentTab,
@@ -671,6 +677,7 @@ class MainActivity : FragmentActivity() {
                                                                     navigateTab(tab)
                                                                 },
                                                                 onOpenHubSheet = { showHubBottomSheet = true },
+                                                                slide = tabSlide,
                                                             )
                                                         },
                                                         onPlayBrowserVideo = { url, mimeType, title ->

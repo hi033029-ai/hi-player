@@ -498,7 +498,8 @@ internal fun VideoLibraryPage(
             // A weighted canvas prevents them from drawing underneath the controls.
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 // Match the adaptive grids using actual content width, padding, and gaps.
-                val folderColumns = ((maxWidth.value - 24f + 10f) / (gridMinSize + 10f))
+                val folderMinSize = com.example.ui.components.LibraryGrid.folderMin(gridMinSize, androidx.compose.ui.platform.LocalDensity.current.fontScale)
+                val folderColumns = ((maxWidth.value - 24f + 10f) / (folderMinSize.value + 10f))
                     .toInt().coerceAtLeast(1)
             Column(Modifier.fillMaxSize()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !hasFullDownloadAccess && allVideos.any { it.isPartialDownload }) {
@@ -545,7 +546,7 @@ internal fun VideoLibraryPage(
                     EmptyState(onBrowse = { filePickerLauncher.launch(arrayOf("video/*")) }, onRefresh = { libraryViewModel.refreshVideos() })
                 } else if (viewMode == LibraryViewMode.GRADLE_GRID) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = gridMinSize.dp),
+                        columns = GridCells.Adaptive(minSize = folderMinSize),
                         state = folderGridState,
                         contentPadding = PaddingValues(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -775,18 +776,10 @@ internal fun VideoLibraryPage(
                                         if (com.example.billing.PremiumStore.premiumExtrasUnlocked()) pendingMp3Video = video
                                         else showPremiumPlans = true
                                     },
-                                    reorderHandle = {
-                                        Icon(
-                                            Icons.Default.DragHandle,
-                                            contentDescription = "Hold to reorder video",
-                                            tint = palette.textSecondary,
-                                            modifier = with(this) {
-                                                Modifier.size(32.dp).then(
-                                                    if (!selectionMode) Modifier.longPressDraggableHandle() else Modifier
-                                                )
-                                            },
-                                        )
-                                    },
+                                    reorderHandle = if (selectionMode) null else (@Composable {
+                                        com.example.ui.components.GridDragHandle(
+                                            "Hold to reorder video", with(this) { Modifier.longPressDraggableHandle() })
+                                    }),
                                     modifier = with(this) {
                                         Modifier
                                             .graphicsLayer {

@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import com.example.ui.components.AudioLyricsPanel
+import com.example.ui.components.GridCardText
+import com.example.ui.components.GridDragHandle
+import com.example.ui.components.GridPictureLabel
 import com.example.ui.theme.hiContainerBorder
 
 import androidx.compose.animation.AnimatedVisibility
@@ -369,56 +372,28 @@ fun MusicScreen(
                     // flat track list sorted by one field. Open a collection to
                     // show only the tracks that belong to it.
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 148.dp),
+                        columns = GridCells.Adaptive(minSize = com.example.ui.components.LibraryGrid.folderMin(
+                            audioGridMinSize, LocalDensity.current.fontScale)),
                         state = collectionGridState,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         gridItems(groupedAudio.entries.toList(), key = { entry -> "audio_collection_${entry.key}" }) { entry ->
-                            Card(
-                                border = androidx.compose.foundation.BorderStroke(0.5.dp, com.example.ui.theme.LocalHiPalette.current.surfaceBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = { if (audioSelectionMode && pageMode == "Folders") toggleAudioFolder(entry.value) else if (!audioSelectionMode) selectedCollection = entry.key },
-                                        onLongClick = if (pageMode == "Folders") ({ toggleAudioFolder(entry.value) }) else null,
-                                    ),
-                                shape = HiCardShape,
-                                colors = CardDefaults.cardColors(containerColor = if (audioSelectionMode && pageMode == "Folders" &&
-                                    entry.value.isNotEmpty() && entry.value.all { audioLibraryKey(it) in selectedAudioKeys })
-                                    palette.selectionSurface else palette.surface),
-                                elevation = CardDefaults.cardElevation(0.dp),
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Icon(
-                                        imageVector = when (pageMode) {
-                                            "Artists" -> Icons.Default.Headphones
-                                            "Albums" -> Icons.Default.Audiotrack
-                                            else -> Icons.Default.MusicNote
-                                        },
-                                        contentDescription = null,
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
-                                        text = entry.key,
-                                        color = palette.textPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = "${entry.value.size} ${if (entry.value.size == 1) "track" else "tracks"}",
-                                        color = palette.textSecondary,
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                            }
+                            com.example.ui.components.LibraryGridCard(
+                                name = entry.key,
+                                details = "${entry.value.size} ${if (entry.value.size == 1) "track" else "tracks"}",
+                                icon = when (pageMode) {
+                                    "Artists" -> Icons.Default.Headphones
+                                    "Albums" -> Icons.Default.Audiotrack
+                                    else -> Icons.Default.MusicNote
+                                },
+                                onClick = { if (audioSelectionMode && pageMode == "Folders") toggleAudioFolder(entry.value) else if (!audioSelectionMode) selectedCollection = entry.key },
+                                onLongClick = if (pageMode == "Folders") ({ toggleAudioFolder(entry.value) }) else null,
+                                isSelected = audioSelectionMode && pageMode == "Folders" &&
+                                    entry.value.isNotEmpty() && entry.value.all { audioLibraryKey(it) in selectedAudioKeys },
+                            )
                         }
                     }
                 } else {
@@ -426,7 +401,7 @@ fun MusicScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = audioGridMinSize.dp),
                             state = trackGridState,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize().then(audioGridGestureModifier)
@@ -454,7 +429,7 @@ fun MusicScreen(
                                             isPlaying = isSelected && isPlaying,
                                             onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
                                         onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, tracks) },
-                                            modifier = Modifier.padding(4.dp),
+                                            inGrid = true,
                                         )
                                     }
                                 }
@@ -469,7 +444,7 @@ fun MusicScreen(
                                         isPlaying = isSelected && isPlaying,
                                         onDelete = if (audioSelectionMode) null else ({ pendingDeleteTrack = track }),
                                         onClick = { if (audioSelectionMode) toggleAudioSelection(track) else musicViewModel.playTrack(track, playbackQueue) },
-                                        modifier = Modifier.padding(4.dp),
+                                        inGrid = true,
                                         showReorderHandle = !audioSelectionMode,
                                         reorderModifier = Modifier.reorderableDrag(
                                                 itemIndex = index,
@@ -670,32 +645,28 @@ fun AudioTrackCard(
     onLongClick: (() -> Unit)? = null,
     showReorderHandle: Boolean = false,
     reorderModifier: Modifier = Modifier,
+    /** Always the picture-on-top card, as tall as every other card in the grid. */
+    inGrid: Boolean = false,
 ) {
     val palette = LocalHiPalette.current
     var menuExpanded by remember(track.id) { mutableStateOf(false) }
-    val actions: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showReorderHandle) {
-                Icon(Icons.Default.DragHandle, "Hold to reorder audio", tint = palette.textSecondary,
-                    modifier = Modifier.size(48.dp).then(reorderModifier).padding(12.dp))
-            }
-            if (onDelete != null && !isMultiSelected) {
-                Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.MoreVert, "Audio options", tint = palette.textSecondary)
-                    }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, title = track.title) {
-                        DropdownMenuItem(text = { Text("Delete") }, onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        })
-                    }
+    val options: @Composable (Modifier) -> Unit = { buttonModifier ->
+        if (onDelete != null && !isMultiSelected) {
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = buttonModifier) {
+                    Icon(Icons.Default.MoreVert, "Audio options", tint = palette.textSecondary, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, title = track.title) {
+                    DropdownMenuItem(text = { Text("Delete") }, onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    })
                 }
             }
         }
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val compact = maxWidth < 240.dp
+        val compact = inGrid || maxWidth < 240.dp
         val artworkSize = with(LocalDensity.current) { 48.sp.toDp().coerceIn(32.dp, 64.dp) }
         val highlighted = isSelected || isMultiSelected
         Column(
@@ -707,13 +678,15 @@ fun AudioTrackCard(
                 .testTag("audio_track_${track.id}"),
         ) {
             if (compact) {
-                AudioCardArtwork(track, isPlaying, Modifier.fillMaxWidth().height(artworkSize * 1.5f), RoundedCornerShape(0.dp))
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    AudioCardDetails(track)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(track.durationFormatted, fontSize = 12.sp, color = palette.textSecondary, modifier = Modifier.weight(1f))
-                        actions()
-                    }
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                    AudioCardArtwork(track, isPlaying, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
+                    if (track.audioFormat.isNotBlank()) GridPictureLabel(track.audioFormat, Modifier.align(Alignment.TopStart).padding(8.dp))
+                    GridPictureLabel(track.durationFormatted, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                    if (showReorderHandle) GridDragHandle("Hold to reorder audio", reorderModifier, Modifier.align(Alignment.BottomStart))
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GridCardText(track.title, trackDetails(track), Modifier.weight(1f).padding(end = if (onDelete == null || isMultiSelected) 10.dp else 0.dp))
+                    options(Modifier.size(width = 40.dp, height = 48.dp))
                 }
             } else {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -722,7 +695,13 @@ fun AudioTrackCard(
                     AudioCardDetails(track, Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     Column(horizontalAlignment = Alignment.End) {
-                        actions()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (showReorderHandle) {
+                                Icon(Icons.Default.DragHandle, "Hold to reorder audio", tint = palette.textSecondary,
+                                    modifier = Modifier.size(48.dp).then(reorderModifier).padding(12.dp))
+                            }
+                            options(Modifier.size(48.dp))
+                        }
                         Text(track.durationFormatted, fontSize = 12.sp, color = palette.textSecondary)
                     }
                 }
@@ -731,13 +710,16 @@ fun AudioTrackCard(
     }
 }
 
+private fun trackDetails(track: AudioItem): String =
+    listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · ")
+
 @Composable
 private fun AudioCardDetails(track: AudioItem, modifier: Modifier = Modifier) {
     val palette = LocalHiPalette.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(track.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · "),
+        Text(trackDetails(track),
             color = palette.textSecondary, fontSize = 11.sp, lineHeight = 15.sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (track.audioFormat.isNotBlank()) {

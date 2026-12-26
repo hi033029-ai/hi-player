@@ -37,6 +37,24 @@ class MusicNowPlayingLayoutTest {
         compose.onNodeWithText("Playlists").assertDoesNotExist()
         compose.onNodeWithContentDescription("Next Track").assertIsDisplayed()
     }
+    @Test fun lyricsAndArtworkSitOnThePlayersOwnBackgroundAndTheArrowStillCloses() {
+        val lyrics = mutableStateOf(true)
+        var closed = false
+        compose.setContent { HiPlayerTheme { Box(Modifier.size(360.dp, 640.dp)) {
+            FullScreenAudioPlayerScreen(track, false, 10000, 200000, "Flat", null,
+                lyricsEnabled = lyrics.value, lyricsText = "[00:01.00]Timed line\n[00:20.00]Line after it", activeLyricLineIndex = 0,
+                onTogglePlay = {}, onNext = {}, onPrevious = {}, onSeek = {}, onOpenEq = {},
+                onOpenSubtitleSearch = { lyrics.value = !lyrics.value }, onBack = { closed = true }, onCancel = {})
+        } } }
+        compose.onNodeWithTag("audio_lyric_current").assertIsDisplayed().assertTextEquals("Timed line")
+        compose.onNodeWithText("Line after it").assertIsDisplayed()
+        compose.onNodeWithText("Lyrics on").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("audio_lyric_current").assertDoesNotExist()
+        compose.onNodeWithText("Current song").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Minimize player").performClick()
+        compose.runOnIdle { assertTrue(closed) }
+    }
     @Test fun miniPlayerBodyAndArrowExpandWhileTransportDoesNotExpand() {
         var expanded = 0; var played = false
         compose.setContent { HiPlayerTheme {

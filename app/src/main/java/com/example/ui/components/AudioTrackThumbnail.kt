@@ -49,7 +49,9 @@ fun AudioTrackThumbnail(
     track: AudioItem,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(10.dp),
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    /** Loads a sharp picture for large sizes, after showing the small one at once. */
+    large: Boolean = false,
 ) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
@@ -75,8 +77,12 @@ fun AudioTrackThumbnail(
         return
     }
 
-    LaunchedEffect(artworkKey) {
+    LaunchedEffect(artworkKey, large) {
         if (embeddedBitmap == null) embeddedBitmap = com.example.util.AudioArtworkCache.load(context.applicationContext, track)
+        if (large && embeddedBitmap != null) {
+            com.example.util.AudioArtworkCache.load(context.applicationContext, track, com.example.util.AudioArtworkCache.LARGE)
+                ?.let { embeddedBitmap = it }
+        }
     }
 
     Box(

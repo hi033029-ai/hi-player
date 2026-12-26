@@ -23,13 +23,15 @@ internal object AudioArtworkColor {
         val surface = color(0.145f, saturation * 0.70f)
         val elevated = color(0.195f, saturation * 0.66f)
         val border = color(0.31f, saturation * 0.58f)
+        // The top of the player's background; it fades down into [background] in the same hue.
+        val glow = color(0.30f, saturation * 0.78f)
         val accent = color(0.92f, maxOf(0.52f, saturation))
         val secondary = Color(AndroidColor.HSVToColor(
             floatArrayOf((hue + 24f) % 360f, maxOf(0.40f, saturation * 0.82f), 0.82f)
         ))
         return base.copy(
             background = background,
-            backgroundGradient = listOf(background, surface),
+            backgroundGradient = listOf(glow, background),
             surface = surface,
             surfaceElevated = elevated,
             surfaceBorder = border,
