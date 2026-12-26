@@ -343,7 +343,8 @@ fun MusicScreen(
                 }
                 com.example.ui.components.FolderPanes(
                     rows = besideSongs?.let { musicPaneRows(it, pageMode, audioSelectionMode, isCollectionTicked) },
-                    openKey = collection,
+                    // While folders are being ticked, only the ticked ones stand out.
+                    openKey = collection.takeIf { !audioSelectionMode },
                     onOpen = { name ->
                         if (audioSelectionMode) {
                             if (pageMode == "Folders") besideSongs?.get(name)?.let { toggleAudioFolder(it) }

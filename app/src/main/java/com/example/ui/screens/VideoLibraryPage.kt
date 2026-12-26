@@ -572,7 +572,8 @@ internal fun VideoLibraryPage(
                     details = if (folder.videoCount == 1) "1 video" else "${folder.videoCount} videos",
                     icon = Icons.Default.Folder, isNew = folder.hasNewVideo, isTicked = folder.key in selectedFolderKeys,
                 ) },
-                openKey = openFolder,
+                // While folders are being ticked, only the ticked ones stand out.
+                openKey = openFolder.takeIf { !selectionMode },
                 onOpen = { key -> if (selectionMode) toggleFolderSelection(key) else openBeside(key) },
                 onLongPress = { toggleFolderSelection(it) },
                 modifier = Modifier.fillMaxSize(),

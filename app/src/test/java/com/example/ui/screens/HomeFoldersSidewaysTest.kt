@@ -178,6 +178,7 @@ class HomeFoldersSidewaysTest {
         back()
         compose.onNodeWithTag("search_video_card").assertIsDisplayed()
         folder(trip).assertIsNotSelected()
+        folder(camera).assertIsSelected()
     }
 
     @Test fun aSearchLooksInEveryFolderUntilOneIsTapped() {
