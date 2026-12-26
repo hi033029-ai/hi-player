@@ -4,12 +4,21 @@ on:
   push:
     branches: [ 'feat/geckoview-browser-migration' ]
   workflow_dispatch:
+    inputs:
+      repeat_test:
+        description: Only run this one test class many times (for example com.example.ui.screens.HomeFoldersSidewaysTest)
+        required: false
+        default: ''
+      repeat_ref:
+        description: With repeat_test, the commit to test instead of this branch
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: gecko-validation-${{ github.ref }}
+  group: gecko-validation-${{ github.ref }}-${{ inputs.repeat_test }}-${{ inputs.repeat_ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,6 +43,7 @@ jobs:
 
   regression:
     name: Legacy browser and player regressions
+    if: ${{ !inputs.repeat_test }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -94,6 +104,7 @@ jobs:
 
   gecko:
     name: Compile integrated Gecko browser and run migration regressions
+    if: ${{ !inputs.repeat_test }}
     needs: decoders
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -154,7 +165,7 @@ jobs:
               for case in E.parse(path).getroot().iter('testcase'):
                   for failure in case.findall('failure'):
                       print('WHY', case.get('classname').split('.')[-1], case.get('name'))
-                      print('\n'.join('    ' + line[:300] for line in (failure.text or '').splitlines()[:14]))
+                      print('\n'.join('    ' + line[:300] for line in (failure.text or '').splitlines()[:60]))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
@@ -169,6 +180,7 @@ jobs:
   # No list of names here, so a new test file can never be left out by mistake.
   every-test:
     name: Run every app test
+    if: ${{ !inputs.repeat_test }}
     needs: decoders
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -201,7 +213,7 @@ jobs:
               for case in suite.iter('testcase'):
                   for failure in case.findall('failure') + case.findall('error'):
                       print('WHY', case.get('classname').split('.')[-1], case.get('name'))
-                      print('\n'.join('    ' + line[:300] for line in (failure.text or '').splitlines()[:14]))
+                      print('\n'.join('    ' + line[:300] for line in (failure.text or '').splitlines()[:60]))
           print('TOTAL', total, 'failed', failed, 'skipped', skipped)
           PY
       - uses: actions/upload-artifact@v4
@@ -213,3 +225,53 @@ jobs:
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore
           retention-days: 7
+
+  # Tells a test that fails now and then from one that a change broke.
+  repeat-test:
+    name: Repeat one test (${{ matrix.part }})
+    if: ${{ inputs.repeat_test }}
+    needs: decoders
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      REPEAT_TEST: ${{ inputs.repeat_test }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.repeat_ref || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+      - uses: actions/download-artifact@v4
+        with:
+          name: gecko-matching-media3-decoders
+          path: build/gecko-decoders
+      - name: Run it ten times
+        run: |
+          failed=0
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            rm -rf app/build/test-results/testDebugUnitTest
+            gradle :app:testDebugUnitTest --rerun --max-workers=2 -PHI_PLAYER_GECKO_ENABLED=true --tests "$REPEAT_TEST" > round.log 2>&1 || failed=$((failed + 1))
+            if ! ls app/build/test-results/testDebugUnitTest/*.xml > /dev/null 2>&1; then tail -40 round.log; exit 1; fi
+            python3 - "$round" <<'PY'
+          import glob, sys, xml.etree.ElementTree as E
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+              suite = E.parse(path).getroot()
+              bad = int(suite.get('failures')) + int(suite.get('errors'))
+              print('ROUND', sys.argv[1], suite.get('name').split('.')[-1], suite.get('tests'), 'failed', bad)
+              for case in suite.iter('testcase'):
+                  for failure in case.findall('failure') + case.findall('error'):
+                      print('WHY', case.get('name'))
+                      print('\n'.join('    ' + line[:300] for line in (failure.text or '').splitlines()[:160]))
+          PY
+          done
+          echo "ROUNDS FAILED $failed of 10"
+          test "$failed" = 0
