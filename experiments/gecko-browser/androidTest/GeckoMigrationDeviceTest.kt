@@ -53,6 +53,9 @@ internal class FixtureServer(private val context: Context) : AutoCloseable {
                             path.startsWith("/script-report?") -> { scriptReport.set(path.substringAfter('?')); ByteArray(0) }
                             path == "/allowed.js" -> { mime = "application/javascript"; "window.allowedFixture=true".toByteArray() }
                             path == "/video.mp4" -> { mime = "video/mp4"; context.assets.open("gecko_test.mp4").use { it.readBytes() } }
+                            path == "/watch" -> WebVideoFixture.PAGE.toByteArray()
+                            path == "/spot.webm" -> { mime = "video/webm"; WebVideoFixture.spot() }
+                            path == "/longer.webm" -> { mime = "video/webm"; WebVideoFixture.longer() }
                             path == "/set-cookie" -> { extra = "Set-Cookie: hi_gecko_fixture=normal; Path=/; HttpOnly\r\n"; "<title>Cookie set</title>".toByteArray() }
                             path == "/check-cookie" -> "<title>cookie:${if (headers["cookie"].orEmpty().contains("hi_gecko_fixture=normal")) "present" else "missing"}</title>".toByteArray()
                             path == "/download" -> { downloadHits.incrementAndGet(); mime = "application/octet-stream"; extra = "Content-Disposition: attachment; filename=gecko-device-test.bin\r\n"; "gecko-stream-body".toByteArray() }

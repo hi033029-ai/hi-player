@@ -102,6 +102,7 @@ case "$api" in
     }
     run_gecko_suite com.example.browser.gecko.GeckoMigrationDeviceTest gecko-integration 6m
     run_gecko_suite com.example.browser.gecko.GeckoChromeDeviceTest gecko-chrome 4m
+    run_gecko_suite com.example.browser.gecko.GeckoWebVideoDeviceTest gecko-website-video 4m
     run_gecko_suite "$suites" playback-and-app 12m
     exit "$result"
     ;;

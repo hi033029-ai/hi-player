@@ -59,7 +59,9 @@ const popup = control("Open link", { href: "/next", target: "_blank" });
 const submit = control("Continue", {}, "submit");
 const next = control("Continue", { href: "/next" });
 const { context, delays } = loadPage("Please wait 15 seconds", [generate, getLink, download, popup, submit, next]);
-for (const element of [generate, getLink, download, popup, submit]) assert.equal(element.clicks, 0);
+for (const element of [generate, download, popup, submit]) assert.equal(element.clicks, 0);
+// "Get your link" ends the countdown on link-generator pages, so it is continued like "Continue".
+assert.equal(getLink.clicks, 1);
 assert.equal(next.clicks, 1);
 context.setInterval(() => {}, 900);
 assert.equal(delays.at(-1), 30);

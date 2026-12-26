@@ -17,6 +17,7 @@ const browser = {
     onHeadersReceived: {addListener(listener, filter, options) { if (options.includes('blocking')) beforeRequest = listener; }}
   },
   scripting: {executeScript: async () => []},
+  storage: {local: {get: async () => ({}), set: async () => {}}},
   tabs: {sendMessage: async () => {}}
 };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../experiments/gecko-browser/assets/hi-gecko/background.js"), "utf8"), {browser,URL,setTimeout,clearTimeout});

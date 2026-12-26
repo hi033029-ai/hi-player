@@ -15,7 +15,8 @@ class GeckoChromeTestActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { HiPlayerTheme {
-            HiBrowserScreen(onBack = { finish() },onPlayDirectMedia = { playedUrl = it })
+            HiBrowserScreen(onBack = { finish() },onPlayDirectMedia = { playedUrl = it },
+                onPlayBrowserVideo = { url, _, _ -> playedUrl = url })
         } }
     }
 }
