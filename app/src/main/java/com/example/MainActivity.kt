@@ -917,8 +917,10 @@ class MainActivity : FragmentActivity() {
         }
         if (incoming.action == com.example.downloads.BrowserDownloads.ACTION_PLAY_DOWNLOAD) {
             // Only an id: the file played is looked up in HiOne's own downloads list.
-            incoming.getLongExtra("id", -1L).takeIf { it >= 0 }?.let { pendingPlayDownload.value = it }
-            com.example.downloads.BrowserDownloadService.dismissCompletion(this)
+            incoming.getLongExtra("id", -1L).takeIf { it >= 0 }?.let {
+                pendingPlayDownload.value = it
+                com.example.downloads.BrowserDownloadService.dismissFile(this, it)
+            }
             return
         }
         if (incoming.action == HI_BROWSER_ACTION_OPEN_URL) {

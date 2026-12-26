@@ -53,8 +53,8 @@ class ActiveDownloadLibraryTest {
             assertTrue(BrowserDownloads.libraryVideoItems(context).any { it.id == id && it.isPartialDownload })
             command(BrowserDownloads.ACTION_CANCEL)
             assertFalse(BrowserDownloads.libraryVideoItems(context).any { it.id == id })
-            assertNull("Cancelling says nothing about finished downloads",
-                DownloadSummary.of(BrowserDownloads.downloads.value.filter { it.id == id }, BrowserDownloads.takeEnded()))
+            assertTrue("A cancelled download gets no notification",
+                DownloadNotice.forEnded(BrowserDownloads.downloads.value, BrowserDownloads.takeEnded()).none { it.fileId == id })
         } finally {
             if (id > 0) command(BrowserDownloads.ACTION_CANCEL)
             server.stop(0); executor.shutdownNow()

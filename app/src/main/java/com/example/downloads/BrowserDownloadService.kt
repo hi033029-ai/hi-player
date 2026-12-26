@@ -62,10 +62,7 @@ class BrowserDownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         idleStop = false
-        // Resume / Retry replaces the earlier "failed" or "paused" summary with live progress.
-        if (intent?.action == BrowserDownloads.ACTION_RESUME || intent?.action == BrowserDownloads.ACTION_RESUME_ALL) {
-            notifications.cancel(COMPLETION_NOTIFICATION_ID)
-        }
+        dismissOutdated(intent)
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Preparing downloads", false,
             card = com.example.notifications.NotificationCards.Card("Preparing downloads", "Starting…", null, com.example.notifications.NotificationCards.State.ACTIVE)).build(),
             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
@@ -76,7 +73,9 @@ class BrowserDownloadService : Service() {
                 if (observer?.isActive != true) observer = scope.launch {
                     while (true) {
                         delay(750)
+                        announceEnded()
                         val items = BrowserDownloads.downloads.value
+                        dismissRestarted(items)
                         val running = items.filter { it.status == BrowserDownloadStatus.RUNNING }
                         val queued = items.count { it.status == BrowserDownloadStatus.QUEUED }
                         val finalizing = items.filter { it.status == BrowserDownloadStatus.RUNNING && it.finalizing }
@@ -97,26 +96,22 @@ class BrowserDownloadService : Service() {
                             continue
                         }
                         if (running.isEmpty() && finalizing.isEmpty() && queued == 0 && !BrowserDownloads.hasPendingCommands()) {
-                            // Nothing to tell after a cancelled download: its progress just goes away.
-                            val summary = DownloadSummary.of(items, BrowserDownloads.takeEnded())
-                            // Posted after the service leaves the foreground: system background.
-                            val note = summary?.let {
-                                notification(it.text, false, resume = it.resume, controlId = it.controlId, retryId = it.retryId,
-                                    retryLabel = it.retryLabel, card = it.card, colorized = false, playId = it.playId).build()
-                            }
                             idleStop = true
                             releaseCpu()
                             stopForeground(STOP_FOREGROUND_REMOVE)
                             notifications.cancel(NOTIFICATION_ID)
-                            if (note != null) runCatching { notifications.notify(COMPLETION_NOTIFICATION_ID, note) }
+                            // One may have ended since the look above.
+                            announceEnded()
+                            val paused = DownloadNotice.forPaused(items)
+                            if (paused == null) notifications.cancel(PAUSED_NOTIFICATION_ID)
+                            else runCatching { notifications.notify(PAUSED_NOTIFICATION_ID, noticeNotification(paused)) }
                             stopSelf(lastStartId)
                             break
                         }
                         keepCpuAwake()
                         val bytes = running.sumOf { it.speedBytesPerSecond }
                         val text = when {
-                            finalizing.size == 1 -> "Saving ${finalizing.first().fileName}…"
-                            finalizing.isNotEmpty() -> "Saving ${finalizing.size} downloaded files…"
+                            finalizing.isNotEmpty() -> "Saving ${finalizing.joinToString { it.fileName }}…"
                             running.size == 1 -> running.first().fileName
                             else -> "${running.size} downloading • $queued queued"
                         }
@@ -128,7 +123,7 @@ class BrowserDownloadService : Service() {
                             else -> null
                         }
                         val card = when {
-                            finalizing.isNotEmpty() -> com.example.notifications.NotificationCards.Card(finalizing.singleOrNull()?.fileName ?: "${finalizing.size} files",
+                            finalizing.isNotEmpty() -> com.example.notifications.NotificationCards.Card(finalizing.joinToString { it.fileName },
                                 "Saving to your device…", percent, com.example.notifications.NotificationCards.State.ACTIVE)
                             // A row waiting to reconnect says so instead of showing 0 B/s.
                             single != null -> com.example.notifications.NotificationCards.Card(single.fileName, (single.error?.let {
@@ -160,6 +155,43 @@ class BrowserDownloadService : Service() {
         }
         // Interrupted transfers are recovered as paused from the private journal, not silently restarted.
         return START_NOT_STICKY
+    }
+
+    /** Each finished or failed download gets a notification of its own, at once, with its name. */
+    private fun announceEnded() {
+        val ended = BrowserDownloads.takeEnded()
+        if (ended.isEmpty()) return
+        DownloadNotice.forEnded(BrowserDownloads.downloads.value, ended).forEach { notice ->
+            runCatching { notifications.notify(fileTag(notice.fileId), FILE_NOTIFICATION_ID, noticeNotification(notice)) }
+        }
+    }
+
+    private fun noticeNotification(notice: DownloadNotice): android.app.Notification =
+        notification("${notice.card.title} · ${notice.card.detail}", false, resume = notice.resume,
+            controlId = notice.fileId.takeIf { notice.resume }, retryId = notice.fileId.takeIf { notice.retryLabel != null },
+            retryLabel = notice.retryLabel ?: "Retry", card = notice.card, colorized = false,
+            playId = notice.fileId.takeIf { notice.playable })
+            // Several notifications are bundled by Android, which then shows only these two lines.
+            .setContentTitle(notice.card.title).setContentText(notice.card.detail).build()
+
+    private var activeIds = emptySet<Long>()
+    /** A file that runs again, also when resumed inside the app, no longer says it failed. */
+    private fun dismissRestarted(items: List<BrowserDownload>) {
+        val active = items.filter { it.isActive }.mapTo(mutableSetOf()) { it.id }
+        (active - activeIds).forEach { dismissFile(this, it) }
+        activeIds = active
+    }
+
+    /** Removes what a tapped button makes untrue, before its result is shown. */
+    private fun dismissOutdated(intent: Intent?) {
+        val files = BrowserDownloads.downloads.value
+        when (intent?.action) {
+            BrowserDownloads.ACTION_RESUME, BrowserDownloads.ACTION_CANCEL, BrowserDownloads.ACTION_REMOVE ->
+                dismissFile(this, intent.getLongExtra("id", -1L))
+            BrowserDownloads.ACTION_CLEAR -> files.filter { !it.isActive }.forEach { dismissFile(this, it.id) }
+        }
+        if (intent?.action == BrowserDownloads.ACTION_RESUME || intent?.action == BrowserDownloads.ACTION_RESUME_ALL)
+            notifications.cancel(PAUSED_NOTIFICATION_ID)
     }
 
     private fun notification(text: String, ongoing: Boolean, resume: Boolean = false, controlId: Long? = null, retryId: Long? = null,
@@ -214,6 +246,8 @@ class BrowserDownloadService : Service() {
         if (playId != null) {
             // Opens HiOne's player; MainActivity looks the id up in its own downloads list.
             val playIntent = Intent(this, MainActivity::class.java).setAction(BrowserDownloads.ACTION_PLAY_DOWNLOAD)
+                // The address keeps the Play buttons of several notifications apart.
+                .setData(android.net.Uri.parse("hiplayer-download:play/$playId"))
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("id", playId)
             val play = PendingIntent.getActivity(this, 705, playIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             builder.addAction(android.R.drawable.ic_media_play, "Play", play)
@@ -252,13 +286,16 @@ class BrowserDownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        /** Removes the "download complete" notification once its Play was used. */
-        internal fun dismissCompletion(context: android.content.Context) {
-            runCatching { context.getSystemService(NotificationManager::class.java).cancel(COMPLETION_NOTIFICATION_ID) }
+        /** Removes a file's "Download complete" or "Failed" notification, for example once its Play was used. */
+        internal fun dismissFile(context: android.content.Context, id: Long) {
+            runCatching { context.getSystemService(NotificationManager::class.java).cancel(fileTag(id), FILE_NOTIFICATION_ID) }
         }
+        private fun fileTag(id: Long?) = "download-$id"
         private const val CHANNEL = "hi_browser_native_downloads"
         private const val NOTIFICATION_ID = 4601
-        private const val COMPLETION_NOTIFICATION_ID = 4602
+        private const val PAUSED_NOTIFICATION_ID = 4602
+        /** With [fileTag]: one notification per file. */
+        private const val FILE_NOTIFICATION_ID = 4603
         private fun formatSize(bytes: Long) = when {
             bytes >= 1024L * 1024 * 1024 -> "%.2f GB".format(bytes / 1073741824.0)
             bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1048576.0)
