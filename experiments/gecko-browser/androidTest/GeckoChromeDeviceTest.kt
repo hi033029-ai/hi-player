@@ -120,12 +120,32 @@ class GeckoChromeDeviceTest {
                 click("Browser menu")
                 click("Add bookmark")
                 click("Open tabs, 1 tab")
+                // The tab card shows the page itself, not an empty card.
+                val pictureDeadline = SystemClock.elapsedRealtime() + 10_000
+                fun pictured(): Boolean {
+                    var found = false
+                    instrumentation.runOnMainSync {
+                        val tab = activity.owner.acquire()?.coordinator?.activeId
+                        found = tab != null && com.example.ui.screens.WebPagePreviews.forTab(tab, page) != null
+                    }
+                    return found
+                }
+                while (!pictured() && SystemClock.elapsedRealtime() < pictureDeadline) SystemClock.sleep(100)
+                assertTrue("The open page has no picture in the tab list", pictured())
                 click("New tab")
                 control("HiBrowser") { true }
                 click("Open tabs, 2 tabs")
                 click("browser_tab_1")
                 awaitPage(20_000) { it.url == page }
                 click("Browser home")
+                click("browser_bookmark_0")
+                awaitPage(20_000) { it.url == page }
+                // Back leaves the page, never the tab.
+                instrumentation.runOnMainSync { activity.onBackPressedDispatcher.onBackPressed() }
+                awaitPage(10_000) { it.url.isBlank() }
+                var openTabs = 0
+                instrumentation.runOnMainSync { openTabs = activity.owner.acquire()?.coordinator?.tabs?.size ?: 0 }
+                assertEquals(2, openTabs)
                 click("browser_bookmark_0")
                 awaitPage(20_000) { it.url == page }
                 submit(server.root + "/video.mp4")

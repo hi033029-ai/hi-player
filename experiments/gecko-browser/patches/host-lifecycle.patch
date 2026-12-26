@@ -53,7 +53,7 @@ diff --git a/experiments/gecko-browser/GeckoBrowserServices.kt b/experiments/gec
              )
              contextActions = GeckoContextActions(
 @@ -94,10 +97,10 @@
-                 openTab = { privateTab, url -> if (coordinator.open(privateTab)) { coordinator.load(url); true } else false },
+                 openTab = { privateTab, url -> if (coordinator.open(privateTab, fromPage = true)) { coordinator.load(url); true } else false },
                  copy = { url ->
 -                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 +                    val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

@@ -59,40 +59,57 @@ internal object WebPagePreviews {
     fun save(url: String, image: ImageBitmap) {
         order.remove(url)
         order.add(url)
-        if (order.size > 24) order.first().let { order.remove(it); pages.remove(it) }
+        // Two names per picture (its address and its tab), and pages visited in one tab must not
+        // push out the pictures of the other open tabs.
+        if (order.size > 60) order.first().let { order.remove(it); pages.remove(it) }
         pages[url] = image
     }
+
+    /**
+     * The tab's own latest picture on this site. Sites often change a page's address after it was
+     * pictured (search results do on every load), which would leave the card empty.
+     */
+    private fun tabKey(tabId: Int, url: String): String? =
+        runCatching { Uri.parse(url).host }.getOrNull()?.takeIf { it.isNotBlank() }?.let { "tab:$tabId:$it" }
+
+    /** The picture for a tab's card: of this exact page, else the tab's latest one on the same site. */
+    fun forTab(tabId: Int, url: String): ImageBitmap? = pages[url] ?: tabKey(tabId, url)?.let { pages[it] }
 
     /**
      * Also keeps a small JPEG in the app cache so tab cards still show their page
      * after the app restarts. Callers never pass private tabs. Files are named by
      * a hash, never by the address.
      */
-    fun store(context: Context, url: String, bitmap: Bitmap) {
-        save(url, bitmap.asImageBitmap())
+    fun store(context: Context, tabId: Int, url: String, bitmap: Bitmap) {
+        val names = listOfNotNull(url, tabKey(tabId, url))
+        val image = bitmap.asImageBitmap()
+        names.forEach { save(it, image) }
         val dir = directory(context)
         io.execute {
             runCatching {
                 dir.mkdirs()
-                val target = File(dir, fileName(url))
-                val temp = File(dir, target.name + ".tmp")
-                temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 72, it) }
-                if (!temp.renameTo(target)) temp.delete()
-                dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(48)?.forEach { it.delete() }
+                for (name in names) {
+                    val target = File(dir, fileName(name))
+                    val temp = File(dir, target.name + ".tmp")
+                    temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 72, it) }
+                    if (!temp.renameTo(target)) temp.delete()
+                }
+                dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(200)?.forEach { it.delete() }
             }
         }
     }
 
-    /** Loads saved previews for [urls] that are not in memory yet. */
-    fun loadSaved(context: Context, urls: Collection<String>) {
-        val missing = urls.filter { it.isNotBlank() && it !in pages }.distinct()
+    /** Loads saved previews for [tabs] (tab number to address) that are not in memory yet. */
+    fun loadSaved(context: Context, tabs: Collection<Pair<Int, String>>) {
+        val missing = tabs.filter { (id, url) -> url.isNotBlank() && forTab(id, url) == null }.distinct()
         if (missing.isEmpty()) return
         val dir = directory(context)
         io.execute {
-            for (url in missing) {
-                val file = File(dir, fileName(url))
-                val bitmap = if (file.isFile) runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() else null
-                if (bitmap != null) main.post { if (url !in pages) save(url, bitmap.asImageBitmap()) }
+            for ((id, url) in missing) for (name in listOfNotNull(url, tabKey(id, url))) {
+                val file = File(dir, fileName(name))
+                val bitmap = (if (file.isFile) runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() else null) ?: continue
+                main.post { if (name !in pages) save(name, bitmap.asImageBitmap()) }
+                break
             }
         }
     }

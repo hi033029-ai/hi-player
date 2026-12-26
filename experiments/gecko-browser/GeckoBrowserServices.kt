@@ -91,7 +91,7 @@ internal class GeckoBrowserServices(
             )
             contextActions = GeckoContextActions(
                 activeTab = { coordinator.tabs.firstOrNull { it.id == coordinator.activeId }?.let { it.id to it.privateTab } },
-                openTab = { privateTab, url -> if (coordinator.open(privateTab)) { coordinator.load(url); true } else false },
+                openTab = { privateTab, url -> if (coordinator.open(privateTab, fromPage = true)) { coordinator.load(url); true } else false },
                 copy = { url ->
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("Link", url)); true

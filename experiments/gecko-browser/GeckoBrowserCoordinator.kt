@@ -64,6 +64,12 @@ internal class GeckoBrowserCoordinator<View : Any>(
     private val pendingPopups = mutableSetOf<Int>()
     private val popupForward = mutableMapOf<Int, Int>()
     private val popupIds = mutableSetOf<Int>()
+    /** Tabs opened from another tab since the browser started: Back on their start page returns there. */
+    private val openedHere = mutableSetOf<Int>()
+    /** Tabs that began on a page another tab opened: their first page has nothing before it but that tab. */
+    private val openedOnPage = mutableSetOf<Int>()
+    /** Addresses to go back to once a tab's own history runs out, oldest first. In memory only. */
+    private val earlierPages = mutableMapOf<Int, List<String>>()
     private val suppressHistoryUntilNextLoad = mutableSetOf<Int>()
     private val generations = mutableMapOf<Int, Long>()
     private var nextGeneration = 0L
@@ -134,15 +140,34 @@ internal class GeckoBrowserCoordinator<View : Any>(
         if (ready && (previous.url != snapshot.url || previous.title != snapshot.title)) persist()
     }
 
-    fun open(privateTab: Boolean): Boolean {
+    /** [fromPage]: the caller loads a link of the current page in the new tab straight away. */
+    fun open(privateTab: Boolean, fromPage: Boolean = false): Boolean {
         check(!closed)
         val before = controller.tabs.map { it.id }.toSet()
         try { controller.open(privateTab) } catch (error: Exception) {
             snapshots.keys.filter { it !in before }.toList().forEach { snapshots.remove(it); generations.remove(it) }
             throw error
         } ?: return false
+        openedHere.add(activeId)
+        if (fromPage) openedOnPage.add(activeId)
         revision++
         persist()
+        return true
+    }
+    /** The active tab's [earlierPages]. */
+    val inheritedPages: List<String> get() = earlierPages[activeId].orEmpty()
+    /** The tab whose page opened the active one, while Back would still return to it. */
+    val openerOfPage: Int? get() = if (activeId in openedOnPage) popupOpener() else null
+    /**
+     * Shows the last of [pages], oldest first, in a new tab while the current tab keeps playing its
+     * video. Back then goes through the others, as it would have in the video's tab.
+     */
+    fun openBehindVideo(privateTab: Boolean, pages: List<String>): Boolean {
+        if (!open(privateTab)) return false
+        // Back must not lead to the video again: it is still on screen, in its floating window.
+        openedHere.remove(activeId)
+        if (pages.size > 1) earlierPages[activeId] = pages.dropLast(1)
+        pages.lastOrNull()?.let(::load)
         return true
     }
     /** Reserves an unopened background child. The factory must not open or load it. */
@@ -172,6 +197,8 @@ internal class GeckoBrowserCoordinator<View : Any>(
             desktop[reserved.first.id] = true
         }
         popupIds.add(reserved.first.id)
+        openedHere.add(reserved.first.id)
+        openedOnPage.add(reserved.first.id)
         pendingPopups.add(reserved.first.id)
         revision++
         persist()
@@ -206,6 +233,9 @@ internal class GeckoBrowserCoordinator<View : Any>(
         popupForward.remove(id)
         popupForward.values.removeAll { it == id }
         popupIds.remove(id)
+        openedHere.remove(id)
+        openedOnPage.remove(id)
+        earlierPages.remove(id)
         suppressHistoryUntilNextLoad.remove(id)
         generations.remove(id)
         revision++
@@ -236,6 +266,8 @@ internal class GeckoBrowserCoordinator<View : Any>(
         }
         controller.setDesktop(desktop[tab.id] ?: false)
         lastRecordedUrl.remove(tab.id)
+        openedOnPage.remove(tab.id)
+        earlierPages.remove(tab.id)
         snapshots[tab.id] = GeckoTabSnapshot(tab.id, tab.privateTab)
         revision++
         persist()
@@ -248,12 +280,17 @@ internal class GeckoBrowserCoordinator<View : Any>(
         suppressHistoryUntilNextLoad.addAll(controller.tabs.map { it.id })
         lastRecordedUrl.clear()
         closedPages.clear()
+        earlierPages.clear()
         store.clearHistory(completion)
     }
     fun removeHistory(url: String, completion: (Boolean) -> Unit) {
         check(!closed)
         snapshots.values.filter { it.url == url }.forEach { suppressHistoryUntilNextLoad.add(it.id); lastRecordedUrl.remove(it.id) }
         closedPages.removeAll { it == url }
+        earlierPages.keys.toList().forEach { id ->
+            val left = earlierPages.getValue(id).filterNot { it == url }
+            if (left.isEmpty()) earlierPages.remove(id) else earlierPages[id] = left
+        }
         store.removeHistory(url, completion)
     }
     fun load(url: String) {
@@ -265,20 +302,28 @@ internal class GeckoBrowserCoordinator<View : Any>(
     fun stop() { check(!closed); controller.stop() }
     private fun openerOf(id: Int): Int? = tabs.firstOrNull { it.id == id }?.openerId
     private fun popupOpener(): Int? = openerOf(activeId)
-    /** Back is available while there is page history or another tab to return to. */
-    val canGoBack get() = activeSnapshot.canGoBack || popupOpener() != null || tabs.size > 1
+    /** Closing the active tab is the way back: a link's tab on its first page, or a new tab still empty. */
+    private val backClosesTab get() = popupOpener() != null &&
+        (activeId in openedOnPage || (activeId in openedHere && activeSnapshot.url.isBlank()))
+    /** An earlier page or tab to return to. Without one, Back on a page still leads to the start page. */
+    val canGoBack get() = activeSnapshot.canGoBack || earlierPages[activeId] != null || backClosesTab
     val canGoForward get() = activeSnapshot.canGoForward || popupForward.containsKey(activeId)
 
     fun back() {
         check(!closed)
-        if (activeSnapshot.canGoBack) {
-            controller.back()
-        } else if (tabs.size > 1) {
-            // No earlier page in this tab: close it instead of keeping it in the tab
-            // list. The registry returns to the tab that opened it, else the last used.
-            closeTab(activeId)
-        } else {
-            home()
+        val earlier = inheritedPages
+        when {
+            activeSnapshot.canGoBack -> controller.back()
+            earlier.isNotEmpty() -> {
+                val id = activeId
+                // A fresh session, so the page being left isn't "back" from the one before it.
+                home()
+                if (earlier.size > 1) earlierPages[id] = earlier.dropLast(1)
+                load(earlier.last())
+            }
+            backClosesTab -> closeTab(activeId)
+            // The tab's first page was opened from its start page. Never close a tab the user opened.
+            else -> home()
         }
     }
 

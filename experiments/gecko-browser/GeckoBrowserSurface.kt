@@ -10,18 +10,53 @@ import org.mozilla.geckoview.GeckoView
 
 internal object GeckoTabPreviews {
     val views = java.util.WeakHashMap<GeckoTabController<GeckoView>, java.lang.ref.WeakReference<GeckoView>>()
-    fun capture(controller: GeckoTabController<GeckoView>, url: String, currentUrl: () -> String) {
+
+    /**
+     * Pictures the page on screen for its tab card. Gecko refuses while the page's window isn't
+     * ready, and gives an empty picture before the page is drawn, so a failed try is repeated
+     * [retries] times for as long as that page stays on screen.
+     */
+    fun capture(controller: GeckoTabController<GeckoView>, url: String, retries: Int = 3, urlOf: (Int) -> String?) {
         val view = views[controller]?.get() ?: return
         val id = controller.activeId
-        if (view.width <= 0 || view.height <= 0 || !com.example.ui.screens.BrowserHistoryPolicy.isWebUrl(url) ||
-            controller.tabs.none { it.id == id && !it.privateTab }) return
-        runCatching { view.capturePixels().accept({ bitmap ->
-            if (bitmap != null && controller.activeId == id && currentUrl() == url && view.isAttachedToWindow) {
-                val width = minOf(360, bitmap.width)
-                val height = (bitmap.height.toLong() * width / bitmap.width).toInt().coerceIn(1, 640)
-                com.example.ui.screens.WebPagePreviews.store(view.context, url, android.graphics.Bitmap.createScaledBitmap(bitmap, width, height, true))
-            }
-        }, { }) }
+        if (!isWebPage(url) || urlOf(id) != url || controller.tabs.none { it.id == id && !it.privateTab }) return
+        fun again() {
+            if (retries > 0) view.postDelayed({
+                if (controller.activeId == id) capture(controller, url, retries - 1, urlOf)
+            }, 500)
+        }
+        if (view.width <= 0 || view.height <= 0 || !view.isAttachedToWindow) return again()
+        runCatching {
+            view.capturePixels().accept({ bitmap ->
+                val picture = bitmap?.let { runCatching { shrink(it) }.getOrNull() }
+                // The tab may no longer be the one on screen: the picture is still of its page.
+                if (picture == null) again()
+                else if (urlOf(id) == url) com.example.ui.screens.WebPagePreviews.store(view.context, id, url, picture)
+            }, { again() })
+        }.onFailure { again() }
+    }
+
+    /** Any address of a website without a sign-in in it. Stricter checks refuse ones that sites really use. */
+    fun isWebPage(url: String) = (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)) &&
+        '@' !in url.substringAfter("://").substringBefore('/')
+
+    /** A card-sized copy, or null when nothing was drawn yet. */
+    private fun shrink(full: android.graphics.Bitmap): android.graphics.Bitmap? {
+        // The page fills the picture; a see-through copy would leave the card looking empty.
+        full.setHasAlpha(false)
+        val width = minOf(360, full.width)
+        val height = (full.height.toLong() * width / full.width).toInt().coerceIn(1, 800)
+        val small = android.graphics.Bitmap.createScaledBitmap(full, width, height, true)
+        if (small !== full) full.recycle()
+        val row = IntArray(width)
+        val rows = (0 until height).asSequence().map { y -> small.getPixels(row, 0, width, 0, y, width, 1); row }
+        return small.takeUnless { isPlain(rows) }
+    }
+
+    /** One colour all over: a page that hasn't drawn anything. */
+    fun isPlain(rows: Sequence<IntArray>): Boolean {
+        var first: Int? = null
+        return rows.all { row -> row.all { pixel -> pixel == (first ?: pixel.also { first = it }) } }
     }
 }
 

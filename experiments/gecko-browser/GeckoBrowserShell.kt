@@ -98,9 +98,10 @@ internal fun GeckoBrowserShell(
     val activeId = coordinator.activeId
     val activeTab = coordinator.tabs.single { it.id == activeId }
     val snapshot = coordinator.activeSnapshot
-    fun capturePage() = GeckoTabPreviews.capture(coordinator.controller, snapshot.url) { coordinator.activeSnapshot.url }
+    fun capturePage() = GeckoTabPreviews.capture(coordinator.controller, snapshot.url) { coordinator.snapshots[it]?.url }
     LaunchedEffect(activeId, snapshot.url, snapshot.loading, snapshot.awaitingFirstPaint) {
-        if (!snapshot.loading && !snapshot.awaitingFirstPaint && snapshot.error == null && !activeTab.privateTab) {
+        // Some pages never finish loading; what they show is worth a picture as soon as it is drawn.
+        if (!snapshot.awaitingFirstPaint && snapshot.error == null && !activeTab.privateTab) {
             kotlinx.coroutines.delay(350)
             capturePage()
             // Pages keep drawing (images, fonts) after load; refresh the tab card once more.
@@ -149,14 +150,11 @@ internal fun GeckoBrowserShell(
     }
     BackHandler(enabled = find?.visible == true) { find?.dismiss() }
     BackHandler(enabled = find?.visible != true && secureUrl != null) { secureRouting?.leaveTab(activeId) }
-    // Back: page history first, otherwise close this tab and return to the one that
-    // opened it. Only the last tab leaves the browser.
-    BackHandler(enabled = find?.visible != true && secureUrl == null &&
-        ((!home && (snapshot.fullscreen || coordinator.canGoBack || (snapshot.videoPlaying && onVideoBack != null))) ||
-            coordinator.tabs.size > 1)) {
+    // Back: the page before this one, then the page that opened this tab, else the start page.
+    // On a start page with nothing before it, the caller leaves the browser and the tabs stay open.
+    BackHandler(enabled = find?.visible != true && secureUrl == null && (!home || coordinator.canGoBack)) {
         if (snapshot.videoPlaying && onVideoBack?.invoke() == true) return@BackHandler
-        if (snapshot.fullscreen) coordinator.exitFullScreen()
-        else if (coordinator.canGoBack) coordinator.back() else coordinator.home()
+        if (snapshot.fullscreen) coordinator.exitFullScreen() else coordinator.back()
     }
 
     // Editing is the topmost local state, before page history or browser exit.
@@ -232,7 +230,7 @@ internal fun GeckoBrowserShell(
             secureRouting?.leaveTab(coordinator.activeId)
             val current = coordinator.activeSnapshot.url
             if (current.isNotBlank() && current.substringBefore('#') != "about:blank") {
-                if (runCatching { coordinator.open(false) }.getOrDefault(false) != true) return@open
+                if (runCatching { coordinator.open(false, fromPage = true) }.getOrDefault(false) != true) return@open
             }
             latestNavigate?.invoke(url) ?: coordinator.load(url)
         }
@@ -367,13 +365,13 @@ internal fun GeckoBrowserShell(
     val previewContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(showTabs) {
         if (showTabs) com.example.ui.screens.WebPagePreviews.loadSaved(previewContext,
-            coordinator.tabs.filterNot { it.privateTab }.mapNotNull { coordinator.snapshots[it.id]?.url })
+            coordinator.tabs.filterNot { it.privateTab }.mapNotNull { tab -> coordinator.snapshots[tab.id]?.let { tab.id to it.url } })
     }
     if (showTabs && permissionUi?.request == null) {
         HiBrowserTabSwitcher(
             tabs = coordinator.tabs.map { tab ->
                 val state = coordinator.snapshots[tab.id] ?: GeckoTabSnapshot(tab.id, tab.privateTab)
-                HiBrowserTabCard(tab.id, state.title, state.url, tab.privateTab, thumbnail = if (tab.privateTab) null else com.example.ui.screens.WebPagePreviews.pages[state.url])
+                HiBrowserTabCard(tab.id, state.title, state.url, tab.privateTab, thumbnail = if (tab.privateTab) null else com.example.ui.screens.WebPagePreviews.forTab(tab.id, state.url))
             },
             activeTabId = activeId,
             startPrivate = activeTab.privateTab,

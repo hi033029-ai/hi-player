@@ -152,14 +152,17 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
     LaunchedEffect(activeSession, snapshot.url, snapshot.loading) { GeckoAddons.setActiveTab(activeSession) }
     var mini by remember(activeSession, snapshot.url) { mutableStateOf(false) }
     // Back on a playing video keeps it playing in a floating window and opens the page before it
-    // in a new tab. Each tab's recent pages are remembered in memory only, to find that page.
+    // in a new tab. Each session's pages are remembered in memory only, to find that page and the
+    // ones before it. Home gives a tab a new session, so pages from before it don't count.
     var floating by remember { mutableStateOf<GeckoManagedTab?>(null) }
-    val trails = remember { mutableMapOf<Int, MutableList<Pair<String, Boolean>>>() }
-    LaunchedEffect(coordinator.activeId, snapshot.url, snapshot.videoPlaying) {
+    val trails = remember { java.util.WeakHashMap<org.mozilla.geckoview.GeckoSession, MutableList<Pair<String, Boolean>>>() }
+    LaunchedEffect(activeSession, snapshot.url, snapshot.videoPlaying) {
         val url = snapshot.url
-        if (url.isBlank()) return@LaunchedEffect
-        val trail = trails.getOrPut(coordinator.activeId) { mutableListOf() }
-        if (trail.lastOrNull()?.first != url) { trail.add(url to false); if (trail.size > 20) trail.removeAt(0) }
+        if (url.isBlank() || activeSession == null) return@LaunchedEffect
+        val trail = trails.getOrPut(activeSession) { mutableListOf() }
+        // Going back removes the page that was left.
+        if (trail.size > 1 && trail[trail.lastIndex - 1].first == url) trail.removeAt(trail.lastIndex)
+        else if (trail.lastOrNull()?.first != url) { trail.add(url to false); if (trail.size > 20) trail.removeAt(0) }
         if (snapshot.videoPlaying) trail[trail.lastIndex] = url to true
     }
     fun closeFloating(tab: GeckoManagedTab) {
@@ -170,18 +173,24 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
     }
     fun floatVideo(): Boolean {
         val tab = coordinator.controller.activeSession() as? GeckoManagedTab ?: return false
-        val trail = trails[tab.tab.id].orEmpty()
+        val trail = trails[tab.engine.session].orEmpty()
         val current = coordinator.activeSnapshot.url
-        // The latest earlier page that was not itself a video, so the new tab doesn't start one.
-        val previous = trail.dropLast(1).lastOrNull { (url, video) -> !video && url != current }?.first
+        // Earlier pages that were not themselves videos, so the new tab doesn't start one.
+        val pages = coordinator.inheritedPages + trail.dropLast(1).filter { (url, video) -> !video && url != current }.map { it.first }
+        val opener = coordinator.openerOfPage
         floating?.let { old -> closeFloating(old) }
-        if (!coordinator.open(tab.tab.privateTab)) return false
-        previous?.let { coordinator.load(it) }
+        // A video a page opened in its own tab: the page before it is still open in the other one.
+        if (pages.isEmpty() && opener != null && coordinator.select(opener)) { floating = tab; return true }
+        if (!coordinator.openBehindVideo(tab.tab.privateTab, pages)) return false
         floating = tab
         return true
     }
     DisposableEffect(activeSession, snapshot.url) {
         onDispose { activeSession?.let { GeckoFeatureBridge.mediaCommand(it, "mini-exit") } }
+    }
+    // The floating window goes with the browser; its tab stays, showing its normal page again.
+    DisposableEffect(Unit) {
+        onDispose { floating?.let { GeckoFeatureBridge.mediaCommand(it.engine.session, "float-exit") } }
     }
     val backgroundEnabled by remember(application) {
         PlayerPreferencesRepository(application).settingsFlow.map { it.backgroundPlayEnabled }.distinctUntilChanged()
@@ -289,7 +298,11 @@ internal fun GeckoBrowserEntry(arguments: GeckoBrowserArguments) {
                 services.secureRouting.leaveTab(activeId)
                 coordinator.home()
             }
-            BrowserTabBackPolicy.BackAction.EXIT_BROWSER -> latest.onBack()
+            BrowserTabBackPolicy.BackAction.EXIT_BROWSER -> {
+                // Leaving takes the floating window away, so its video doesn't play on unseen.
+                if (!backgroundEnabled) floating?.let { GeckoFeatureBridge.mediaCommand(it.engine.session, "media-pause") }
+                latest.onBack()
+            }
         }
     }
     BrowserNavigationHost(modifier = arguments.modifier.fillMaxSize(), enabled = !fullscreen && !arguments.isInPictureInPicture, navigation = arguments.appNavigation,

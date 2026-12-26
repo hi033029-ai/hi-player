@@ -128,12 +128,89 @@ class GeckoBrowserCoordinatorTest {
         assertEquals(child, coordinator.activeId)
         assertTrue(coordinator.desktopMode())
         assertTrue(coordinator.canGoBack)
-        // A tab with no earlier page closes on Back and returns to its opener.
+        // The page before this one is in the tab that opened it, so Back returns there.
         coordinator.back()
         assertEquals(opener, coordinator.activeId)
         assertEquals(1, coordinator.tabs.size)
         assertTrue(popup.closed)
         assertFalse(coordinator.canGoForward)
+        coordinator.close()
+    }
+
+    @Test fun backOnTheFirstPageOfAnOwnTabShowsItsStartPageAndKeepsEveryTab() {
+        val coordinator = GeckoBrowserCoordinator<Any>(Store(), ::Fake)
+        val first = coordinator.activeId
+        coordinator.load("https://example.org/first")
+        assertTrue(coordinator.open(false))
+        val second = coordinator.activeId
+        coordinator.load("https://example.org/second")
+        assertFalse(coordinator.canGoBack)
+        coordinator.back()
+        assertEquals(second, coordinator.activeId)
+        assertEquals("", coordinator.activeSnapshot.url)
+        assertEquals(listOf(first, second), coordinator.tabs.map { it.id })
+        // An empty new tab has nothing to lose: Back returns to the page it was opened from.
+        assertTrue(coordinator.canGoBack)
+        coordinator.back()
+        assertEquals(first, coordinator.activeId)
+        assertEquals("https://example.org/first", coordinator.activeSnapshot.url)
+        coordinator.close()
+    }
+
+    @Test fun backNeverClosesTabsRestoredFromLastTime() {
+        val store = Store(listOf(HiBrowserSavedTab(1, "https://example.org/a", "A", false), HiBrowserSavedTab(2, "https://example.org/b", "B", false)), 2)
+        val coordinator = GeckoBrowserCoordinator<Any>(store, ::Fake)
+        coordinator.back()
+        assertEquals(2, coordinator.activeId)
+        assertEquals("", coordinator.activeSnapshot.url)
+        assertFalse(coordinator.canGoBack)
+        assertEquals(listOf(1, 2), coordinator.tabs.map { it.id })
+        coordinator.close()
+    }
+
+    @Test fun backOnALinkOpenedInANewTabReturnsToThePageWithTheLink() {
+        val coordinator = GeckoBrowserCoordinator<Any>(Store(), ::Fake)
+        val page = coordinator.activeId
+        coordinator.load("https://example.org/list")
+        assertTrue(coordinator.open(false, fromPage = true))
+        coordinator.load("https://example.org/item")
+        assertEquals(page, coordinator.openerOfPage)
+        assertTrue(coordinator.canGoBack)
+        coordinator.back()
+        assertEquals(page, coordinator.activeId)
+        assertEquals("https://example.org/list", coordinator.activeSnapshot.url)
+        coordinator.close()
+    }
+
+    @Test fun backBehindAFloatingVideoGoesThroughTheEarlierPagesAndKeepsTheVideoTab() {
+        val coordinator = GeckoBrowserCoordinator<Any>(Store(), ::Fake)
+        val video = coordinator.activeId
+        coordinator.load("https://example.org/watch")
+        assertTrue(coordinator.openBehindVideo(false, listOf("https://example.org/one", "https://example.org/two", "https://example.org/three")))
+        val behind = coordinator.activeId
+        assertEquals("https://example.org/three", coordinator.activeSnapshot.url)
+        for (page in listOf("https://example.org/two", "https://example.org/one")) {
+            assertTrue(coordinator.canGoBack)
+            coordinator.back()
+            assertEquals(page, coordinator.activeSnapshot.url)
+        }
+        assertFalse(coordinator.canGoBack)
+        coordinator.back()
+        assertEquals("", coordinator.activeSnapshot.url)
+        assertFalse(coordinator.canGoBack)
+        assertEquals(behind, coordinator.activeId)
+        assertEquals(listOf(video, behind), coordinator.tabs.map { it.id })
+        coordinator.close()
+    }
+
+    @Test fun clearedHistoryIsNotReachableWithBack() {
+        val coordinator = GeckoBrowserCoordinator<Any>(Store(), ::Fake)
+        coordinator.load("https://example.org/watch")
+        assertTrue(coordinator.openBehindVideo(false, listOf("https://example.org/one", "https://example.org/two", "https://example.org/three")))
+        coordinator.removeHistory("https://example.org/two") { }
+        assertEquals(listOf("https://example.org/one"), coordinator.inheritedPages)
+        coordinator.clearHistory { }
+        assertTrue(coordinator.inheritedPages.isEmpty())
         coordinator.close()
     }
 
