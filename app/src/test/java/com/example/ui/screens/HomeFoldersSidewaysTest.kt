@@ -37,10 +37,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowEnvironment
 import org.robolectric.shadows.StorageVolumeBuilder
 
 /** The Home tab with two real folders: Camera holds videos 1 and 2, Trip holds video 3. */
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w800dp-h360dp")
 class HomeFoldersSidewaysTest {
@@ -76,6 +79,8 @@ class HomeFoldersSidewaysTest {
             StorageVolumeBuilder("emulated", java.io.File("/storage/emulated/0"), "Internal storage",
                 android.os.Process.myUserHandle(), android.os.Environment.MEDIA_MOUNTED)
                 .setIsPrimary(true).setIsEmulated(true).build())
+        // Asking about all-files access looks at the first storage folder, so there has to be one.
+        ShadowEnvironment.addExternalDir("emulated")
         val media = PhoneMedia(listOf("$camera/Beach.mp4", "$camera/Birthday.mp4", "$trip/Lake.mp4"))
         media.attachInfo(app, ProviderInfo().apply { authority = "media" })
         ShadowContentResolver.registerProviderInternal("media", media)
