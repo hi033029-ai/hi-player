@@ -62,11 +62,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.billing.PremiumStore
+import com.example.ui.components.PrivacyPolicyDialog
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.contrastContentColor
-
-private const val PRIVACY_POLICY_URL =
-    "https://github.com/hi033029-ai/hi-player/blob/fix/popup-confirmation-source-only/docs/privacy.md"
 
 /**
  * Full-screen Premium page: a header card, three plans to choose from (monthly, every 3 months,
@@ -83,6 +81,8 @@ internal fun PremiumPlansScreen(onDismiss: () -> Unit) {
     val prices by PremiumStore.prices.collectAsState()
     val message by PremiumStore.message.collectAsState()
     val opening by PremiumStore.purchaseInProgress.collectAsState()
+    val subscription by PremiumStore.subscription.collectAsState()
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var selectedName by rememberSaveable { mutableStateOf(PremiumStore.Plan.QUARTERLY.name) }
     val selected = PremiumStore.Plan.valueOf(selectedName)
     LaunchedEffect(Unit) { PremiumStore.refresh(context) }
@@ -238,14 +238,19 @@ internal fun PremiumPlansScreen(onDismiss: () -> Unit) {
                         }
                         Text("·", color = palette.textSecondary)
                     }
-                    TextButton(onClick = {
-                        runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) }
-                            .onFailure { Toast.makeText(context, "Could not open privacy policy.", Toast.LENGTH_SHORT).show() }
-                    }) { Text("Privacy policy", color = palette.textPrimary) }
+                    subscription?.let { plan ->
+                        TextButton(onClick = {
+                            runCatching { uriHandler.openUri(PremiumStore.manageSubscriptionUrl(context, plan)) }
+                                .onFailure { Toast.makeText(context, "Open Google Play, then Payments & subscriptions, to manage or cancel.", Toast.LENGTH_LONG).show() }
+                        }) { Text("Manage or cancel", color = palette.textPrimary) }
+                        Text("·", color = palette.textSecondary)
+                    }
+                    TextButton(onClick = { showPrivacy = true }) { Text("Privacy policy", color = palette.textPrimary) }
                 }
             }
         }
     }
+    if (showPrivacy) PrivacyPolicyDialog(onClose = { showPrivacy = false })
 }
 
 /** A rough per-month figure for a plan billed every [months] months, in Play's own currency text. */

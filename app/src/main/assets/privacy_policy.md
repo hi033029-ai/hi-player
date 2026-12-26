@@ -1,0 +1,13 @@
+# HiOne privacy policy
+
+HiOne uses Android media permissions and folders you select to index, play and manage files. Library metadata, playback progress, downloads, settings, bookmarks, browsing history and cookies can be stored on the device. HiOne is not included in Android's automatic cloud backup. If you copy your data to a new phone with Android's own transfer, website sign-ins, server passwords and the private folder are left out.
+
+Videos and music you move to the private folder are kept in HiOne's own storage, where other apps can't open them, and are shown after your PIN, fingerprint or screen lock. They are not separately encrypted by HiOne, so someone with full control of the phone's system (a rooted phone) could still reach them. Their names and pictures are not shown in notifications or on the lock screen, and are not sent to lyrics providers. App lock, which you can turn on in Settings, asks Android to check your fingerprint or screen lock; HiOne never receives either.
+
+Google and Firebase Authentication process your Google sign-in and provide HiOne with an account identifier, name, email address and profile picture. Connecting Google Drive separately grants read access so you can browse and play your files. HiOne keeps Drive access tokens in memory. You can revoke access through your Google account settings.
+
+When you use the browser or downloader, the sites and servers you choose receive your requests. While you type in the browser's address bar, the search engine you chose (Google, Bing or DuckDuckGo) receives the words you type so it can suggest searches. Full web addresses are not sent, private tabs send nothing, and you can turn this off with **Search suggestions** in the browser's settings. Online lyrics providers can receive the track and artist you search for. Connecting cloud storage or a personal media server sends requests and the credentials required for that connection to the chosen provider. Those services can receive network information such as your IP address.
+
+If you buy HiOne Premium, Google Play handles the payment. HiOne receives a proof of purchase with the plan and an order number, keeps it on your device, and never sees your card or bank details.
+
+You can clear browser data or remove downloads in HiOne. Clearing Android app storage removes private local app data. Shared media and downloaded files can remain on the device. To delete your HiOne sign-in profile, choose **Delete account** in the account settings, or email us from the address on your HiOne account and ask for its deletion. For privacy or deletion requests, contact [HiOne support](mailto:hi033029@gmail.com).

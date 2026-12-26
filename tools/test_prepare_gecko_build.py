@@ -26,5 +26,10 @@ class PatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.replace_once("x", "a", "b", "marker")
 
+class PrivacyPolicyTests(unittest.TestCase):
+    def test_app_carries_the_published_policy(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual((root / "docs/privacy.md").read_text(), (root / "app/src/main/assets/privacy_policy.md").read_text())
+
 if __name__ == "__main__":
     unittest.main()

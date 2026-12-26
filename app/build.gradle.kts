@@ -24,6 +24,13 @@ val dropboxAppKey = providers.gradleProperty("HI_PLAYER_DROPBOX_APP_KEY")
 // Empty means song recognition shows as not set up; it is never invented.
 val acoustIdClientKey = providers.gradleProperty("HI_PLAYER_ACOUSTID_KEY")
   .orElse(providers.environmentVariable("HI_PLAYER_ACOUSTID_KEY")).orNull.orEmpty().trim().filter { it.isLetterOrDigit() }
+// Google Play's public licensing key for this app (Play Console > Monetization setup). HiOne uses
+// it to check Google's signature on Premium purchases. Empty means not set up; it is never invented.
+val playLicenseKey = providers.gradleProperty("HI_PLAYER_PLAY_LICENSE_KEY")
+  .orElse(providers.environmentVariable("HI_PLAYER_PLAY_LICENSE_KEY")).orNull.orEmpty()
+  .filter { it.isLetterOrDigit() || it in "+/=" }
+// Premium can't be bought in a test APK, so test builds open its extras to try them out.
+val premiumOpenForTesting = providers.gradleProperty("HI_PLAYER_PREMIUM_OPEN_FOR_TESTING").orNull == "true"
 val packagedAbis = providers.gradleProperty("HI_PLAYER_ABI_FILTERS").orNull
   ?.split(',')
   ?.map { it.trim() }
@@ -44,6 +51,9 @@ val releaseBuildRequested = gradle.startParameter.taskNames.any {
 if (releaseBuildRequested) {
   require(packagedAbis.all { it in setOf("arm64-v8a", "armeabi-v7a") }) {
     "Release builds may package arm64-v8a and armeabi-v7a only"
+  }
+  require(!premiumOpenForTesting || System.getenv("KEYSTORE_PATH").orEmpty().endsWith("debug.keystore")) {
+    "Only a test-signed build may open Premium without a Google Play purchase"
   }
 }
 val bundleBuildRequested = gradle.startParameter.taskNames.any {
@@ -69,6 +79,8 @@ android {
     buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
     buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
     buildConfigField("String", "ACOUSTID_CLIENT_KEY", "\"$acoustIdClientKey\"")
+    buildConfigField("String", "PLAY_LICENSE_KEY", "\"$playLicenseKey\"")
+    buildConfigField("boolean", "PREMIUM_OPEN_FOR_TESTING", premiumOpenForTesting.toString())
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   installation {

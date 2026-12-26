@@ -207,7 +207,7 @@ fun SettingsScreen(
             ) {
                 AppLockSetting()
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.surfaceBorder.copy(alpha = 0.55f))
-                Text(if (com.example.billing.PremiumStore.PRIVATE_FOLDER_OPEN_FOR_TESTING) "Private folder (open to everyone for now)"
+                Text(if (com.example.billing.PremiumStore.OPEN_FOR_TESTING) "Private folder (free in this test version)"
                     else "Private folder (Premium)",
                     color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))

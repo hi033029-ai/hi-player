@@ -24,6 +24,8 @@ jobs:
       KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
       KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
       HI_PLAYER_ACOUSTID_KEY: ${{ secrets.ACOUSTID_CLIENT_KEY }}
+      # Not a password: the public half of the key Google Play signs purchases with.
+      HI_PLAYER_PLAY_LICENSE_KEY: ${{ secrets.PLAY_LICENSE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -49,6 +51,14 @@ jobs:
           if [[ "$fingerprint" == 'D5476AB29CC741FCC49D65A7C39A2FB7062DFE80C1A68A336E6F81E7915D5F68' ]]; then
             echo 'The public test signing key must not be used for a Play release.' >&2; exit 1
           fi
+      - name: Validate Google Play licensing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${HI_PLAYER_PLAY_LICENSE_KEY:-}" ]]; then
+            echo 'Missing PLAY_LICENSE_KEY: Premium purchases could not be checked.' >&2; exit 1
+          fi
+          printf '%s' "$HI_PLAYER_PLAY_LICENSE_KEY" | tr -d '[:space:]' | base64 --decode | openssl pkey -pubin -inform DER -noout
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest -PHI_PLAYER_DRIVE_ENABLED=true --max-workers=2
       - name: Build release bundle with existing features

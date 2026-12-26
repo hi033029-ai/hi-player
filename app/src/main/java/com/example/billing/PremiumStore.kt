@@ -26,8 +26,10 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * The price is set in Play Console, never in code. Premium is granted only from a purchase
  * that Google Play reports as PURCHASED; a pending payment is shown as pending, not owned.
- * The cached flag only lets the app start without waiting for Play; it is replaced by what
- * Play reports on the next refresh, so a refunded purchase loses Premium.
+ * Every purchase must also carry Google Play's own signature ([PlayPurchaseProof]) once the app's
+ * licensing key is set up. The saved purchase only lets the app start without waiting for Play; it
+ * is checked the same way and replaced by what Play reports on the next refresh, so a refunded
+ * purchase loses Premium.
  */
 object PremiumStore {
     /** Lifetime plan. Create this one-time product in Play Console (Monetize > Products > In-app products). */
@@ -68,6 +70,8 @@ object PremiumStore {
     private const val TAG = "PremiumStore"
     private const val PREFS = "hione_premium"
     private const val KEY_OWNED = "owned"
+    private const val KEY_PROOF = "purchase"
+    private const val KEY_PROOF_SIGNATURE = "purchase_signature"
 
     private var client: BillingClient? = null
     private var appContext: Context? = null
@@ -85,6 +89,10 @@ object PremiumStore {
     private val _isPremium = MutableStateFlow(false)
     /** Ads and early-access features read this. */
     val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
+
+    private val _subscription = MutableStateFlow<Plan?>(null)
+    /** The subscription Google Play is renewing, so the Premium screen can offer to manage or cancel it. */
+    val subscription: StateFlow<Plan?> = _subscription.asStateFlow()
 
     /** One short, user-facing line after a purchase attempt, or null. */
     private val _message = MutableStateFlow<String?>(null)
@@ -155,26 +163,27 @@ object PremiumStore {
 
     fun clearMessage() { _message.value = null }
 
+    /** Google Play's own page for changing or cancelling [plan]. */
+    fun manageSubscriptionUrl(context: Context, plan: Plan): String =
+        "https://play.google.com/store/account/subscriptions?sku=${plan.productId}&package=${context.packageName}"
+
     /**
      * Premium-only features check this. Builds not made for Google Play (the debug test APK)
      * unlock them so they can be tried before Premium is on sale.
      */
     fun featuresUnlocked(): Boolean = _isPremium.value || !com.example.BuildConfig.PLAY_STORE_BUILD
 
-    /** For now the private folder is open to everyone so it can be tried on real phones. Set to false to make it Premium again. */
-    const val PRIVATE_FOLDER_OPEN_FOR_TESTING = true
-
-    fun privateFolderUnlocked(): Boolean = PRIVATE_FOLDER_OPEN_FOR_TESTING || featuresUnlocked()
-
     /**
-     * For now the MP3 converter, the video and music equalizers and Colourful themes are open to
-     * everyone, so they can be tried on real phones in the test APK (Premium can't be bought there).
-     * Set to false before the Play release to make them Premium-only.
+     * True only in the test APK, where Premium can't be bought, so the private folder, MP3 converter,
+     * equalizers and Colourful themes can be tried on real phones. The build refuses to turn this on
+     * for a Google Play release, where only a Google Play purchase unlocks them.
      */
-    const val PREMIUM_EXTRAS_OPEN_FOR_TESTING = true
+    val OPEN_FOR_TESTING: Boolean = com.example.BuildConfig.PREMIUM_OPEN_FOR_TESTING
+
+    fun privateFolderUnlocked(): Boolean = OPEN_FOR_TESTING || featuresUnlocked()
 
     /** MP3 converter, equalizers and Colourful themes check this. */
-    fun premiumExtrasUnlocked(): Boolean = PREMIUM_EXTRAS_OPEN_FOR_TESTING || featuresUnlocked()
+    fun premiumExtrasUnlocked(): Boolean = OPEN_FOR_TESTING || featuresUnlocked()
 
     private val _premiumRequested = MutableStateFlow(false)
 
@@ -196,9 +205,18 @@ object PremiumStore {
         if (client != null) return
         val app = context.applicationContext
         appContext = app
-        val cachedOwned = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_OWNED, false)
+        val saved = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val savedPurchase = saved.getString(KEY_PROOF, null)?.let { json ->
+            runCatching { Purchase(json, saved.getString(KEY_PROOF_SIGNATURE, null).orEmpty()) }.getOrNull()
+        }
+        // With the licensing key set up, an edited "owned" flag is worth nothing without Google's signature.
+        val cachedOwned = if (com.example.BuildConfig.PLAY_LICENSE_KEY.isEmpty()) saved.getBoolean(KEY_OWNED, false)
+            else savedPurchase != null && isPaidPremium(savedPurchase) && isGenuine(savedPurchase)
         _isPremium.value = cachedOwned
-        if (cachedOwned) _state.value = State.Owned
+        if (cachedOwned) {
+            _state.value = State.Owned
+            _subscription.value = subscriptionIn(listOfNotNull(savedPurchase))
+        }
         client = BillingClient.newBuilder(app)
             .setListener(purchasesListener)
             .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
@@ -274,23 +292,30 @@ object PremiumStore {
     }
 
     private fun handlePurchases(purchases: List<Purchase>, fromPurchaseFlow: Boolean) {
-        val premium = purchases.filter { p -> p.products.any { it in premiumProductIds } }
-        val owned = premium.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-        val pending = premium.any { it.purchaseState == Purchase.PurchaseState.PENDING }
+        val paid = purchases.filter(::isPaidPremium)
+        val genuine = paid.filter(::isGenuine)
+        if (genuine.size < paid.size) Log.w(TAG, "A purchase didn't carry Google Play's signature")
+        val owned = genuine.firstOrNull { PRODUCT_ID in it.products } ?: genuine.firstOrNull()
+        val pending = purchases.any { p ->
+            p.purchaseState == Purchase.PurchaseState.PENDING && p.products.any { it in premiumProductIds }
+        }
         when {
             owned != null -> {
-                setOwned(true)
+                setOwned(owned)
+                _subscription.value = subscriptionIn(genuine)
                 if (fromPurchaseFlow) _message.value = "Premium is on. Thank you for supporting HiOne."
-                if (!owned.isAcknowledged) acknowledge(owned)
+                genuine.filterNot { it.isAcknowledged }.forEach(::acknowledge)
             }
+            fromPurchaseFlow && paid.isNotEmpty() ->
+                _message.value = "HiOne couldn't confirm this purchase with Google Play. Tap Restore purchase to check again."
             pending -> {
-                setOwned(false)
+                setOwned(null)
                 _state.value = State.Pending
                 if (fromPurchaseFlow) _message.value = "Your payment is pending. Premium turns on once Google Play confirms it."
             }
             !fromPurchaseFlow -> {
                 // Play reports no Premium purchase (never bought, or refunded).
-                setOwned(false)
+                setOwned(null)
                 val price = lowestPrice()
                 if (_state.value is State.Owned || _state.value is State.Pending) {
                     _state.value = if (price != null) State.ForSale(price) else State.NotSetUp
@@ -298,6 +323,18 @@ object PremiumStore {
             }
         }
     }
+
+    private fun isPaidPremium(purchase: Purchase): Boolean =
+        purchase.purchaseState == Purchase.PurchaseState.PURCHASED && purchase.products.any { it in premiumProductIds }
+
+    /** Until the licensing key is set up there is nothing to check against, so Play's own answer is used. */
+    private fun isGenuine(purchase: Purchase): Boolean {
+        val key = com.example.BuildConfig.PLAY_LICENSE_KEY
+        return key.isEmpty() || PlayPurchaseProof.isFromGooglePlay(purchase.originalJson, purchase.signature, key)
+    }
+
+    private fun subscriptionIn(purchases: List<Purchase>): Plan? =
+        Plan.entries.firstOrNull { plan -> plan.subscription && purchases.any { plan.productId in it.products } }
 
     private fun acknowledge(purchase: Purchase) {
         val billing = client ?: return
@@ -310,9 +347,14 @@ object PremiumStore {
         }
     }
 
-    private fun setOwned(owned: Boolean) {
-        _isPremium.value = owned
-        if (owned) _state.value = State.Owned
-        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean(KEY_OWNED, owned)?.apply()
+    /** Turns Premium on for [purchase], or off when it is null, and saves it for the next start. */
+    private fun setOwned(purchase: Purchase?) {
+        _isPremium.value = purchase != null
+        if (purchase != null) _state.value = State.Owned else _subscription.value = null
+        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
+            ?.putBoolean(KEY_OWNED, purchase != null)
+            ?.putString(KEY_PROOF, purchase?.originalJson)
+            ?.putString(KEY_PROOF_SIGNATURE, purchase?.signature)
+            ?.apply()
     }
 }

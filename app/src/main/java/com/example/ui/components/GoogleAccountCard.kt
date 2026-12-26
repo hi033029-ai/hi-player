@@ -142,7 +142,8 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
             } else {
                 Text("Signed in to HiOne. Your session is managed by Firebase Authentication.", color = palette.textSecondary)
             }
-            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            var showPrivacy by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            if (showPrivacy) PrivacyPolicyDialog(onClose = { showPrivacy = false })
             // One swipeable row of small buttons; each keeps what it did before.
             val rowButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -158,10 +159,7 @@ internal fun GoogleAccountCard(onPlayDriveMedia: (com.example.model.VideoItem) -
                         Text("Delete account", fontSize = 13.sp, maxLines = 1)
                     }
                 }
-                OutlinedButton(onClick = {
-                    runCatching { uriHandler.openUri("https://github.com/hi033029-ai/hi-player/blob/fix/popup-confirmation-source-only/docs/privacy.md") }
-                        .onFailure { Toast.makeText(context, "Could not open privacy policy.", Toast.LENGTH_SHORT).show() }
-                }, contentPadding = rowButtonPadding) { Text("Privacy policy", fontSize = 13.sp, maxLines = 1) }
+                OutlinedButton(onClick = { showPrivacy = true }, contentPadding = rowButtonPadding) { Text("Privacy policy", fontSize = 13.sp, maxLines = 1) }
                 // Independent of HiOne sign-in, so it stays usable while sign-in is in progress.
                 OutlinedButton(onClick = {
                     if (!openDeviceGoogleAccounts(context)) Toast.makeText(context, "Open Android Settings > Accounts to add a Google account.", Toast.LENGTH_LONG).show()
