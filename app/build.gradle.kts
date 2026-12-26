@@ -69,8 +69,8 @@ android {
     targetSdk = 36
     // The shown version restarted at 1.0.1 after 1.0.208. This code must still go up with
     // every build: Android refuses to install a lower one over the app.
-    versionCode = 215
-    versionName = "1.0.6"
+    versionCode = 216
+    versionName = "1.0.7"
     // AGP rejects NDK filters together with APK ABI split filters. Bundle tasks use
     // NDK filters; APK tasks are restricted by the split configuration below.
     if (bundleBuildRequested) ndk { abiFilters.addAll(packagedAbis) }
