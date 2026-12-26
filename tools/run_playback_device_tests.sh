@@ -43,6 +43,16 @@ library_diagnostics() {
   adb exec-out run-as com.hiOne.og cat files/library-state.txt > "$reports/library-state.txt" || true
   adb shell dumpsys activity activities > "$reports/library-activities.txt" || true
   adb logcat -d > "$reports/library-logcat.txt" || true
+  # The job log is readable where the uploaded report is not. Only the emulator's own screen and test files show here.
+  echo "::group::What the library showed"
+  cat "$reports/library-state.txt" || true
+  grep -E "HiLibrary|AndroidRuntime|HiPlayer|ActivityTaskManager: (START|Displayed)" "$reports/library-logcat.txt" | tail -60 || true
+  echo "::endgroup::"
+  echo "::group::Library screen as text"
+  if [[ $(stat -c %s "$reports/library-screen.png" 2>/dev/null || echo 9999999) -lt 1500000 ]]; then
+    echo "SCREEN-BEGIN"; base64 -w 3000 "$reports/library-screen.png"; echo "SCREEN-END"
+  fi
+  echo "::endgroup::"
 }
 trap library_diagnostics ERR
 timeout 4m adb shell am instrument -w -r -e class com.example.player.LibraryPlaybackDeviceTest "$runner" \
