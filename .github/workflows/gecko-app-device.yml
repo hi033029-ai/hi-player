@@ -2,15 +2,53 @@ name: Gecko app device validation
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Only install this published test release (for example v1.0.6-test) over the older one
+        default: ''
+      older_tag:
+        description: The release to install it over
+        default: ''
 permissions:
   contents: read
 concurrency:
   group: gecko-app-device-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  install-release:
+    if: ${{ inputs.release_tag }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the published APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ inputs.release_tag }}
+          OLD: ${{ inputs.older_tag }}
+        run: |
+          gh release download "$OLD" --pattern '*.apk' --output older.apk
+          gh release download "$NEW" --pattern '*.apk' --output new.apk
+          sha256sum older.apk new.apk
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -memory 3072 -partition-size 4096 -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none
+          script: bash tools/check_release_install.sh older.apk new.apk
   decoders:
+    if: ${{ !inputs.release_tag }}
     uses: ./.github/workflows/gecko-decoders.yml
   fixtures:
+    if: ${{ !inputs.release_tag }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
