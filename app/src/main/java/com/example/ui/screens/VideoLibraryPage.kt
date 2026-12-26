@@ -717,7 +717,7 @@ internal fun VideoLibraryPage(
                 // above both layouts so it never disappears when switching modes.
                 if (viewMode == LibraryViewMode.GRADLE_GRID) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = gridMinSize.dp),
+                        columns = com.example.ui.components.PictureGridCells(gridMinSize.dp),
                         state = videoGridState,
                         contentPadding = PaddingValues(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

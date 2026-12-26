@@ -38,6 +38,19 @@ class GeckoLoadingStateTest {
         assertNull(next.error)
         assertTrue(next.loading)
     }
+    @Test fun aLinkThatBecomesADownloadLeavesTheTabOnItsPage() {
+        val page = initial.copy(url = "https://films.example/page", title = "Films", secure = true, progress = 100)
+        val opening = GeckoLoadingState.start(page, "https://files.example/film.mkv")
+        val after = GeckoLoadingState.download(opening, page)
+        assertEquals("Reload must not ask for the file again", "https://films.example/page", after.url)
+        assertEquals("Films", after.title)
+        assertTrue(after.secure)
+        assertFalse(after.loading)
+        assertNull(after.error)
+        // A file pasted into an empty tab leaves the start page; one from inside a page changes nothing.
+        assertEquals("", GeckoLoadingState.download(GeckoLoadingState.start(initial, "https://files.example/film.mkv"), initial).url)
+        assertEquals("https://films.example/page", GeckoLoadingState.download(page, null).url)
+    }
     @Test fun interceptedNavigationStopsTheLoadingIndicator() {
         val state = GeckoLoadingState.cancel(GeckoLoadingState.start(initial, "https://example.org"))
         assertFalse(state.loading)

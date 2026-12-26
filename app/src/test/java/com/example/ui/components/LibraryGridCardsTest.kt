@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.model.AudioItem
 import com.example.ui.screens.AudioTrackCard
@@ -58,6 +59,18 @@ class LibraryGridCardsTest {
         compose.onNodeWithContentDescription("Audio options").performClick()
         compose.onNodeWithText("Delete").performClick()
         compose.runOnIdle { assertTrue(deleted) }
+    }
+
+    @Test fun aPictureGridNeverHasOneCardAcross() {
+        fun widths(screen: Int, min: Int) = with(PictureGridCells(min.dp)) {
+            with(Density(1f)) { calculateCrossAxisCellSizes(screen - 24, 10) }
+        }
+        // Pinched to the largest cards on an ordinary phone: this used to leave one, like the list.
+        assertEquals(listOf(180, 179), widths(393, 240))
+        assertEquals(2, widths(320, 240).size)
+        assertEquals(2, widths(393, 160).size)
+        assertEquals(3, widths(393, 110).size)
+        assertEquals(800 - 24, widths(800, 160).sum() + 10 * (widths(800, 160).size - 1))
     }
 
     @Test fun threeFoldersFitAcrossAPhoneAndLargerTextGetsWiderCards() {

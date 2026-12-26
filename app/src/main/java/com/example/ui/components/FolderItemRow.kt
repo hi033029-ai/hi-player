@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -36,7 +37,6 @@ import com.example.ui.theme.HiCardShape
 import com.example.ui.theme.HiThumbnailShape
 import com.example.viewmodel.VideoFolder
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderItemRow(
     folder: VideoFolder,
@@ -45,6 +45,33 @@ fun FolderItemRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+) {
+    LibraryListRow(
+        name = folder.name,
+        details = if (folder.videoCount == 1) "1 video" else "${folder.videoCount} videos",
+        icon = Icons.Default.Folder,
+        onClick = onClick,
+        modifier = modifier,
+        onLongClick = onLongClick,
+        isSelected = isSelected,
+        isNew = hasNewVideo,
+        tag = "folder_item_${folder.name}",
+    )
+}
+
+/** A folder, artist, album or playlist in a list: the row that [LibraryGridCard] is in a grid. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun LibraryListRow(
+    name: String,
+    details: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    isSelected: Boolean = false,
+    isNew: Boolean = false,
+    tag: String = "library_row_$name",
 ) {
     val palette = LocalHiPalette.current
 
@@ -57,7 +84,7 @@ fun FolderItemRow(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { selected = isSelected }
             .padding(horizontal = 10.dp, vertical = 5.dp)
-            .testTag("folder_item_${folder.name}"),
+            .testTag(tag),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -67,7 +94,7 @@ fun FolderItemRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Folder,
+                imageVector = icon,
                 contentDescription = null,
                 tint = palette.primary,
                 modifier = Modifier.size(20.dp)
@@ -76,12 +103,12 @@ fun FolderItemRow(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Folder Name and Video Count
+        // Name and count
         Column(
             modifier = Modifier.weight(1f)
         ) {
             Text(
-                text = folder.name,
+                text = name,
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -97,14 +124,13 @@ fun FolderItemRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val countText = if (folder.videoCount == 1) "1 video" else "${folder.videoCount} videos"
                 Text(
-                    text = countText,
+                    text = details,
                     fontSize = 12.sp,
                     color = palette.textSecondary,
                     fontWeight = FontWeight.Normal
                 )
-                if (hasNewVideo) {
+                if (isNew) {
                     Text(
                         text = "New",
                         modifier = Modifier

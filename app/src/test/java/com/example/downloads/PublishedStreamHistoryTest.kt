@@ -37,6 +37,8 @@ class PublishedStreamHistoryTest {
         assertEquals(uri.toString(), complete.savedUri)
         assertFalse(complete.ephemeral)
         assertTrue(complete.isVideo)
+        assertTrue("A finished download is news once", id in BrowserDownloads.takeEnded())
+        assertFalse(id in BrowserDownloads.takeEnded())
         val json = JSONArray(journal.readText())
         assertTrue((0 until json.length()).any { json.getJSONObject(it).optLong("id") == id })
     }

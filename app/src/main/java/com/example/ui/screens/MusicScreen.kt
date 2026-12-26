@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -45,7 +44,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Subtitles
@@ -55,7 +53,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -310,6 +307,7 @@ fun MusicScreen(
                 val trackListState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val trackGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                 val collectionGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                val collectionListState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val filteredList = presentation?.tracks.orEmpty()
                 val groupedAudio = presentation?.groups.orEmpty()
                 val playbackQueue = if (groupedAudio.isNotEmpty()) groupedAudio.values.flatten() else filteredList
@@ -371,35 +369,22 @@ fun MusicScreen(
                     // Artists, albums, and folders are collections, not simply a
                     // flat track list sorted by one field. Open a collection to
                     // show only the tracks that belong to it.
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = com.example.ui.components.LibraryGrid.folderMin(
-                            audioGridMinSize, LocalDensity.current.fontScale)),
-                        state = collectionGridState,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        gridItems(groupedAudio.entries.toList(), key = { entry -> "audio_collection_${entry.key}" }) { entry ->
-                            com.example.ui.components.LibraryGridCard(
-                                name = entry.key,
-                                details = "${entry.value.size} ${if (entry.value.size == 1) "track" else "tracks"}",
-                                icon = when (pageMode) {
-                                    "Artists" -> Icons.Default.Headphones
-                                    "Albums" -> Icons.Default.Audiotrack
-                                    else -> Icons.Default.MusicNote
-                                },
-                                onClick = { if (audioSelectionMode && pageMode == "Folders") toggleAudioFolder(entry.value) else if (!audioSelectionMode) selectedCollection = entry.key },
-                                onLongClick = if (pageMode == "Folders") ({ toggleAudioFolder(entry.value) }) else null,
-                                isSelected = audioSelectionMode && pageMode == "Folders" &&
-                                    entry.value.isNotEmpty() && entry.value.all { audioLibraryKey(it) in selectedAudioKeys },
-                            )
-                        }
-                    }
+                    MusicCollections(
+                        groups = groupedAudio,
+                        mode = pageMode,
+                        grid = compactAudioView,
+                        gridMinSize = audioGridMinSize,
+                        gridState = collectionGridState,
+                        listState = collectionListState,
+                        isSelected = { tracks -> audioSelectionMode && pageMode == "Folders" &&
+                            tracks.isNotEmpty() && tracks.all { audioLibraryKey(it) in selectedAudioKeys } },
+                        onClick = { name, tracks -> if (audioSelectionMode && pageMode == "Folders") toggleAudioFolder(tracks) else if (!audioSelectionMode) selectedCollection = name },
+                        onLongClick = if (pageMode == "Folders") ({ tracks -> toggleAudioFolder(tracks) }) else null,
+                    )
                 } else {
                     if (compactAudioView) {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = audioGridMinSize.dp),
+                            columns = com.example.ui.components.PictureGridCells(audioGridMinSize.dp),
                             state = trackGridState,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),

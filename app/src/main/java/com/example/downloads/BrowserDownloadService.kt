@@ -97,49 +97,18 @@ class BrowserDownloadService : Service() {
                             continue
                         }
                         if (running.isEmpty() && finalizing.isEmpty() && queued == 0 && !BrowserDownloads.hasPendingCommands()) {
-                            val pausedEntries = items.filter { it.status == BrowserDownloadStatus.PAUSED }
-                            val paused = pausedEntries.size
-                            val failedEntries = items.filter { it.status == BrowserDownloadStatus.FAILED }
-                            // HiBrowser (Gecko) rows can continue when the engine still has them.
-                            val retryable = failedEntries.firstOrNull { !it.ephemeral || it.resumable }
-                            val retryLabel = if (retryable != null && retryable.ephemeral && retryable.downloadedBytes > 0) "Resume" else "Retry"
-                            val failed = failedEntries.size
-                            val complete = items.count { it.status == BrowserDownloadStatus.COMPLETED }
-                            val completedNames = items.filter { it.status == BrowserDownloadStatus.COMPLETED }
-                                .takeLast(3).joinToString { it.fileName }
-                            val text = when {
-                                paused > 0 -> "$paused paused • tap Resume to continue"
-                                retryable != null -> "$failed failed • tap $retryLabel"
-                                failed > 0 -> "$failed failed • reopen the download in HiBrowser"
-                                complete == 1 && completedNames.isNotBlank() -> "File downloaded: $completedNames"
-                                else -> "$complete files downloaded"
-                            }
-                            val stoppedAt = failedEntries.singleOrNull()?.takeIf { it.totalBytes > 0 && it.downloadedBytes > 0 }?.let {
-                                ((it.downloadedBytes.toDouble() / it.totalBytes) * 100).toInt().coerceIn(0, 100)
-                            }
-                            val card = when {
-                                paused > 0 -> com.example.notifications.NotificationCards.Card(pausedEntries.singleOrNull()?.fileName ?: "$paused downloads paused",
-                                    "Paused · tap Resume to continue", null, com.example.notifications.NotificationCards.State.PAUSED)
-                                failed > 0 -> com.example.notifications.NotificationCards.Card(failedEntries.singleOrNull()?.fileName ?: "$failed downloads failed",
-                                    when {
-                                        retryable == null -> "Failed · reopen it in HiBrowser"
-                                        retryLabel == "Resume" -> "Stopped${stoppedAt?.let { " at $it%" }.orEmpty()} · tap Resume to continue"
-                                        else -> "Failed · tap Retry"
-                                    }, stoppedAt, com.example.notifications.NotificationCards.State.FAILED)
-                                complete == 1 && completedNames.isNotBlank() -> com.example.notifications.NotificationCards.Card(completedNames, "Download complete", 100, com.example.notifications.NotificationCards.State.DONE)
-                                else -> com.example.notifications.NotificationCards.Card("$complete files downloaded", "Downloads complete", 100, com.example.notifications.NotificationCards.State.DONE)
-                            }
-                            // One finished video or song can be played straight from the notification.
-                            val playable = if (paused == 0 && failed == 0 && complete == 1) items.lastOrNull { it.status == BrowserDownloadStatus.COMPLETED }
-                                ?.takeIf { it.savedUri != null && (it.isVideo || DownloadFileResolver.isAudioFile(it.fileName, it.mimeType)) } else null
+                            // Nothing to tell after a cancelled download: its progress just goes away.
+                            val summary = DownloadSummary.of(items, BrowserDownloads.takeEnded())
                             // Posted after the service leaves the foreground: system background.
-                            val note = notification(text, false, resume = paused > 0, controlId = pausedEntries.singleOrNull()?.id,
-                                retryId = retryable?.id, retryLabel = retryLabel, card = card, colorized = false, playId = playable?.id).build()
+                            val note = summary?.let {
+                                notification(it.text, false, resume = it.resume, controlId = it.controlId, retryId = it.retryId,
+                                    retryLabel = it.retryLabel, card = it.card, colorized = false, playId = it.playId).build()
+                            }
                             idleStop = true
                             releaseCpu()
                             stopForeground(STOP_FOREGROUND_REMOVE)
                             notifications.cancel(NOTIFICATION_ID)
-                            runCatching { notifications.notify(COMPLETION_NOTIFICATION_ID, note) }
+                            if (note != null) runCatching { notifications.notify(COMPLETION_NOTIFICATION_ID, note) }
                             stopSelf(lastStartId)
                             break
                         }

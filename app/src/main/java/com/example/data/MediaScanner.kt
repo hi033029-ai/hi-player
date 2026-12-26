@@ -217,14 +217,9 @@ object MediaScanner {
             videoList += scanKnownMessengerVideos(indexedPathsAfterMediaStore)
 
             // Own downloads remain visible even if the platform index is delayed or permission-limited.
-            BrowserDownloads.libraryVideoItems(context).forEach { downloaded ->
-                val duplicate = videoList.any { indexed ->
-                    indexed.path == downloaded.path || indexed.uri == downloaded.uri ||
-                        (indexed.uri.authority == MediaStore.AUTHORITY && downloaded.uri.authority == MediaStore.AUTHORITY && indexed.id == downloaded.id)
-                }
-                if (!duplicate) videoList += downloaded
-            }
-
+            val merged = withOwnDownloads(videoList, BrowserDownloads.libraryVideoItems(context))
+            videoList.clear()
+            videoList += merged
         }
 
         // An empty library is empty. Never insert remote demos as discovered local files.

@@ -147,7 +147,16 @@ internal object BrowserDownloads {
         return saved
     }
 
-    private fun replaceLocked(value: BrowserDownload) { _downloads.value = _downloads.value.map { if (it.id == value.id) value else it } }
+    private fun replaceLocked(value: BrowserDownload) {
+        if (find(value.id)?.status != value.status) noteEndedLocked(value)
+        _downloads.value = _downloads.value.map { if (it.id == value.id) value else it }
+    }
+    private val ended = mutableSetOf<Long>()
+    private fun noteEndedLocked(value: BrowserDownload) {
+        if (value.status == BrowserDownloadStatus.COMPLETED || value.status == BrowserDownloadStatus.FAILED) ended += value.id
+    }
+    /** Downloads that finished or failed since the last call: news for the notification, unlike the rest of the list. */
+    fun takeEnded(): Set<Long> = synchronized(lock) { ended.toSet().also { ended.clear() } }
     private fun find(id: Long) = _downloads.value.firstOrNull { it.id == id }
     private fun toast(context: Context, text: String) {
         android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
@@ -337,7 +346,7 @@ internal object BrowserDownloads {
                     }
                 }
             }.getOrDefault(false)
-            if (saved) true else { _downloads.value = previous; false }
+            if (saved) { noteEndedLocked(entry); true } else { _downloads.value = previous; false }
         }
     }
 

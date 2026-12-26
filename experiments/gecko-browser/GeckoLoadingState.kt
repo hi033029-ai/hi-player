@@ -17,6 +17,14 @@ internal object GeckoLoadingState {
     fun progress(state: GeckoTabSnapshot, progress: Int): GeckoTabSnapshot =
         if (state.loading) state.copy(progress = progress.coerceIn(0, 100)) else state
     fun cancel(state: GeckoTabSnapshot): GeckoTabSnapshot = state.copy(loading = false, progress = 0, awaitingFirstPaint = false)
+    /**
+     * The address being opened turned out to be a file. [openPage] is still the page on screen, so
+     * the tab keeps its address: with the file's, Reload and reopening the browser asked the
+     * website for the file again, and links that work once answered with an error page.
+     */
+    fun download(state: GeckoTabSnapshot, openPage: GeckoTabSnapshot?): GeckoTabSnapshot =
+        cancel(if (openPage == null) state.copy(error = null)
+            else state.copy(url = openPage.url, title = openPage.title, secure = openPage.secure, error = null))
     fun error(state: GeckoTabSnapshot, error: GeckoPageError): GeckoTabSnapshot =
         state.copy(loading = false, error = error, secure = false, awaitingFirstPaint = false)
     fun stop(state: GeckoTabSnapshot, success: Boolean, userCancelled: Boolean = false): GeckoTabSnapshot = when {

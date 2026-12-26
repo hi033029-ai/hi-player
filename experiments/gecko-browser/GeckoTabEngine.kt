@@ -71,6 +71,8 @@ internal class GeckoTabEngine(
     }
 
     private var userRequestedStop = false
+    /** The page on screen while another address is being opened; null once that one has replaced it. */
+    private var openPage: GeckoTabSnapshot? = null
 
     init {
         checkMain()
@@ -106,6 +108,7 @@ internal class GeckoTabEngine(
                 windowGesture = null
                 GeckoFeatureBridge.clearDownloadClick(session)
                 userRequestedStop = false
+                if (openPage == null) openPage = snapshot
                 update(GeckoLoadingState.start(snapshot, url))
             }
             override fun onProgressChange(session: GeckoSession, progress: Int) {
@@ -116,6 +119,7 @@ internal class GeckoTabEngine(
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 if (!success && !userRequestedStop && snapshot.error == null) onFailedDocument(snapshot.url)
+                if (success) openPage = null
                 update(GeckoLoadingState.stop(snapshot, success, userCancelled = userRequestedStop))
             }
         }
@@ -158,6 +162,7 @@ internal class GeckoTabEngine(
                 perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean,
             ) {
+                openPage = null
                 if (!isAppPromotionLink(url, snapshot.url)) update(GeckoLoadingState.location(snapshot, url))
             }
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
@@ -207,8 +212,9 @@ internal class GeckoTabEngine(
                 // The download controller owns the result and any HTTP error message.
                 userRequestedStop = true
                 if (snapshot.error != GeckoPageError.SECURITY) {
-                    update(GeckoLoadingState.cancel(snapshot.copy(error = null)))
+                    update(GeckoLoadingState.download(snapshot, openPage))
                 }
+                openPage = null
                 val offer = GeckoDownloadOffer(response)
                 if (onExternalResponse == null) runCatching { offer.close() } else {
                     try { onExternalResponse.invoke(offer) } catch (_: Exception) { runCatching { offer.close() } }
@@ -253,6 +259,7 @@ internal class GeckoTabEngine(
         checkMain(); check(!closed)
         if (isAppPromotionLink(url, snapshot.url)) return
         userRequestedStop = false
+        if (openPage == null) openPage = snapshot
         update(GeckoLoadingState.start(snapshot, url))
         try { session.loadUri(url) } catch (error: Exception) {
             update(GeckoLoadingState.error(snapshot, GeckoPageError.CONTENT))
@@ -268,6 +275,7 @@ internal class GeckoTabEngine(
                 return
             }
             userRequestedStop = false
+            if (openPage == null) openPage = snapshot
             update(GeckoLoadingState.start(snapshot, snapshot.url))
             session.reload()
         }

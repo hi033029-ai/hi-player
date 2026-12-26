@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,18 @@ internal object LibraryGrid {
     val NAME_LINE = 18.sp
     val DETAIL_SIZE = 11.sp
     val DETAIL_LINE = 15.sp
+}
+
+/**
+ * As many cards across as fit at [min] wide, but always two or more: with one card across, a
+ * grid looks like the list view it was switched from.
+ */
+internal data class PictureGridCells(private val min: Dp) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val count = ((availableSize + spacing) / (min.roundToPx() + spacing)).coerceAtLeast(2)
+        val width = (availableSize - spacing * (count - 1)).coerceAtLeast(0)
+        return List(count) { index -> width / count + if (index < width % count) 1 else 0 }
+    }
 }
 
 /** A name of up to two lines with one line of details, always the same height. */
