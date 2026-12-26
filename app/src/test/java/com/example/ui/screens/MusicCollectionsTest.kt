@@ -49,4 +49,17 @@ class MusicCollectionsTest {
         compose.onNodeWithText("Music").performClick()
         compose.runOnIdle { assertEquals(2, held); assertEquals("Music", opened) }
     }
+
+    @Test fun besideTheSongsTheFirstLineShowsThemAllAndEachFolderItsOwn() {
+        val groups = linkedMapOf("Music" to listOf(song(1)), "WhatsApp Audio" to listOf(song(2), song(3)))
+        val rows = musicPaneRows(groups, "Folders", 3, selecting = false) { it.size == 2 }
+        assertEquals(listOf(null, "Music", "WhatsApp Audio"), rows.map { it.key })
+        assertEquals(listOf("All folders", "Music", "WhatsApp Audio"), rows.map { it.name })
+        assertEquals(listOf("3 tracks", "1 track", "2 tracks"), rows.map { it.details })
+        assertEquals(listOf(false, false, true), rows.map { it.isTicked })
+        assertTrue(rows.all { it.enabled })
+        // Folders can be ticked together with songs; albums, artists and playlists cannot.
+        assertEquals(listOf(false, true, true), musicPaneRows(groups, "Folders", 3, selecting = true) { false }.map { it.enabled })
+        assertEquals(listOf(false, false, false), musicPaneRows(groups, "Albums", 3, selecting = true) { false }.map { it.enabled })
+    }
 }

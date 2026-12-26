@@ -575,17 +575,9 @@ class MainActivity : FragmentActivity() {
                                     if (sideways) Box(Modifier.consumeWindowInsets(WindowInsets.statusBars)) { titleBar() }
                                 }
                                 Row(Modifier.fillMaxSize()) {
-                                if (showSideBar) com.example.ui.components.HiSideNavigationBar(
-                                    currentTab = currentTab,
-                                    onTabSelected = chooseTab,
-                                    modifier = Modifier.windowInsetsPadding(
-                                        WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
-                                    ),
-                                    slide = tabSlide,
-                                )
                                 Scaffold(
                                     modifier = Modifier.weight(1f).fillMaxHeight().then(
-                                        if (showSideBar) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
+                                        if (showSideBar) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)) else Modifier
                                     ),
                                     containerColor = com.example.ui.theme.hiScreenContainerColor(),
                                     topBar = {
@@ -813,6 +805,14 @@ class MainActivity : FragmentActivity() {
                                         }
                                     }
                                 }
+                                if (showSideBar) com.example.ui.components.HiSideNavigationBar(
+                                    currentTab = currentTab,
+                                    onTabSelected = chooseTab,
+                                    modifier = Modifier.windowInsetsPadding(
+                                        WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)
+                                    ),
+                                    slide = tabSlide,
+                                )
                                 }
 
                                 if (showGlobalSearchDialog) {

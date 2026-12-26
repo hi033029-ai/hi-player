@@ -277,7 +277,7 @@ fun MusicScreen(
             com.example.ui.components.InlineSelectionToolbar(
                 count = selectedAudio.size, height = 48.dp,
                 onClose = { exitAudioSelection() },
-                onSelectAll = { selectedAudioKeys = selectionCandidates.map(::audioLibraryKey).toSet() },
+                onSelectAll = { selectedAudioKeys = selectedAudioKeys + selectionCandidates.map(::audioLibraryKey) },
                 onClear = { selectedAudioKeys = emptySet() },
                 onProperties = { showAudioProperties = true },
                 onDelete = { pendingDeleteTracks = selectedAudio },
@@ -320,10 +320,19 @@ fun MusicScreen(
                 val collectionListState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val filteredList = presentation?.tracks.orEmpty()
                 val groupedAudio = presentation?.groups.orEmpty()
+                // On a phone held sideways the folders, albums or artists stand beside the songs of the open one.
+                val sideways = com.example.ui.components.isSidewaysPhone()
+                val besideSongs = basePresentation?.groups?.takeIf { sideways && it.isNotEmpty() }
+                LaunchedEffect(besideSongs, collection) {
+                    // Its last song was deleted or moved, so the open one is gone from the list.
+                    if (besideSongs != null && collection != null && collection !in besideSongs) selectedCollection = null
+                }
+                val isCollectionTicked: (List<AudioItem>) -> Boolean = { tracks -> audioSelectionMode && pageMode == "Folders" &&
+                    tracks.isNotEmpty() && tracks.all { audioLibraryKey(it) in selectedAudioKeys } }
                 val playbackQueue = if (groupedAudio.isNotEmpty()) groupedAudio.values.flatten() else filteredList
                 androidx.compose.runtime.SideEffect { if (pager.settledPage == page) selectionCandidates = playbackQueue }
                 Column(Modifier.fillMaxSize()) {
-                if (selectedCollection != null) {
+                if (selectedCollection != null && besideSongs == null) {
                     TextButton(onClick = { selectedCollection = null }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -335,7 +344,22 @@ fun MusicScreen(
                         Text("All ${pageMode.lowercase()}", color = palette.textPrimary)
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                com.example.ui.components.FolderPanes(
+                    rows = besideSongs?.let { musicPaneRows(it, pageMode, basePresentation?.tracks.orEmpty().size, audioSelectionMode, isCollectionTicked) },
+                    openKey = selectedCollection,
+                    onOpen = { name ->
+                        if (audioSelectionMode) {
+                            if (name != null && pageMode == "Folders") besideSongs?.get(name)?.let { toggleAudioFolder(it) }
+                        } else if (name != selectedCollection) {
+                            // Another one is read from its first song.
+                            trackListState.requestScrollToItem(0)
+                            trackGridState.requestScrollToItem(0)
+                            selectedCollection = name
+                        }
+                    },
+                    onLongPress = if (pageMode == "Folders") ({ name -> besideSongs?.get(name)?.let { toggleAudioFolder(it) } }) else null,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
                 if (!mediaAccess.granted) {
                     com.example.ui.components.LibraryPermissionPanel(audio = true, onOpenSettings = mediaAccess.openSettings, error = mediaAccess.error)
                 } else if (showScanFeedback && scanStatus == com.example.ui.components.LibraryScanStatus.SCANNING && audioList.isEmpty()) {
@@ -375,7 +399,7 @@ fun MusicScreen(
                             }) { Text(if (audioList.isEmpty()) "Scan music" else "Show all music") }
                         }
                     }
-                } else if (groupedAudio.isNotEmpty() && selectedCollection == null) {
+                } else if (groupedAudio.isNotEmpty() && selectedCollection == null && besideSongs == null) {
                     // Artists, albums, and folders are collections, not simply a
                     // flat track list sorted by one field. Open a collection to
                     // show only the tracks that belong to it.
@@ -386,8 +410,7 @@ fun MusicScreen(
                         gridMinSize = audioGridMinSize,
                         gridState = collectionGridState,
                         listState = collectionListState,
-                        isSelected = { tracks -> audioSelectionMode && pageMode == "Folders" &&
-                            tracks.isNotEmpty() && tracks.all { audioLibraryKey(it) in selectedAudioKeys } },
+                        isSelected = isCollectionTicked,
                         onClick = { name, tracks -> if (audioSelectionMode && pageMode == "Folders") toggleAudioFolder(tracks) else if (!audioSelectionMode) selectedCollection = name },
                         onLongClick = if (pageMode == "Folders") ({ tracks -> toggleAudioFolder(tracks) }) else null,
                     )

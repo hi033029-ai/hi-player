@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewList
 import com.example.ui.theme.AppAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -183,6 +184,9 @@ internal fun VideoLibraryPage(
     var showSelectionProperties by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val selectionMode = isVideoSelectionMode
+    // On a phone held sideways the folders stand beside the videos of the open one.
+    val folderPanes = com.example.ui.components.isSidewaysPhone() && navMode == LibraryNavMode.FOLDERS &&
+        searchQuery.isBlank() && folders.isNotEmpty()
     androidx.compose.runtime.SideEffect {
         if (isActive) {
             onSelectionChanged(selectionMode || inspectVideo != null || renameTarget != null || pendingDeleteVideos != null || showSelectionProperties)
@@ -260,9 +264,17 @@ internal fun VideoLibraryPage(
     val folderListState = rememberLazyListState()
     val folderGridState = rememberLazyGridState()
     val treeListState = rememberLazyListState()
+    fun isTicked(video: VideoItem) = videoKey(video) in selectedVideoPaths || video.folderKey in selectedFolderKeys
+
     fun toggleVideoSelection(video: VideoItem) {
         val key = videoKey(video)
-        selectedVideoPaths = if (key in selectedVideoPaths) selectedVideoPaths - key else selectedVideoPaths + key
+        if (video.folderKey in selectedFolderKeys) {
+            // One video less than the whole folder: the others stay ticked, one by one.
+            selectedVideoPaths = selectedVideoPaths + allVideos.filter { it.folderKey == video.folderKey }.map(::videoKey) - key
+            selectedFolderKeys = selectedFolderKeys - video.folderKey
+        } else {
+            selectedVideoPaths = if (key in selectedVideoPaths) selectedVideoPaths - key else selectedVideoPaths + key
+        }
         isVideoSelectionMode = true
     }
 
@@ -294,9 +306,17 @@ internal fun VideoLibraryPage(
     val palette = LocalHiPalette.current
     val uiMetrics = LocalHiUiMetrics.current
 
+    // Beside the folder list, another folder is read from its first video.
+    fun openBeside(key: String?) {
+        if (key == selectedFolder) return
+        videoListState.requestScrollToItem(0)
+        videoGridState.requestScrollToItem(0)
+        libraryViewModel.selectFolder(key)
+    }
+
     // Back handler to navigate back to folder directory when inside a folder
     BackHandler(enabled = isActive && selectedFolder != null) {
-        libraryViewModel.selectFolder(null)
+        if (folderPanes) openBeside(null) else libraryViewModel.selectFolder(null)
     }
 
     // Back handler for Tree Folders: step up one directory level at a time
@@ -315,13 +335,20 @@ internal fun VideoLibraryPage(
             libraryViewModel.setSearchQuery("")
         }
     }
+    LaunchedEffect(folderPanes, folders, selectedFolder) {
+        // Its last video was deleted or moved, so the open folder is gone from the list.
+        if (folderPanes && isActive && selectedFolder != null && folders.none { it.key == selectedFolder }) libraryViewModel.selectFolder(null)
+    }
     val selectionCandidates = if (navMode == LibraryNavMode.TREE_FOLDERS) currentTreeNode?.directVideos.orEmpty() else filteredVideos
     LaunchedEffect(selectedFolder, treeCurrentPath, navMode) { exitVideoSelectionMode() }
-    val toolbarState = remember(selectionMode, selectedVideos, selectionCandidates, selectedFolderKeys, folders, currentTreeNode, selectedFolder, navMode, searchQuery) {
+    val toolbarState = remember(selectionMode, selectedVideos, selectionCandidates, selectedFolderKeys, folders, currentTreeNode, selectedFolder, navMode, searchQuery, folderPanes) {
         if (!selectionMode) null else VideoSelectionToolbarState(
             count = selectedVideos.size,
             onClose = { exitVideoSelectionMode() },
-            onSelectAll = {
+            onSelectAll = if (folderPanes) ({
+                // Everything in view, together with what is ticked in the folder list.
+                selectedVideoPaths = selectedVideoPaths + selectionCandidates.map(::videoKey)
+            }) else ({
                 val folderOverview = navMode == LibraryNavMode.FOLDERS && selectedFolder == null && searchQuery.isBlank()
                 selectedVideoPaths = if (folderOverview) emptySet() else selectionCandidates.map(::videoKey).toSet()
                 selectedFolderKeys = when {
@@ -329,7 +356,7 @@ internal fun VideoLibraryPage(
                     navMode == LibraryNavMode.TREE_FOLDERS -> currentTreeNode?.childFolders.orEmpty().map { "path:${it.dirPath}" }.toSet()
                     else -> emptySet()
                 }
-            },
+            }),
             onClear = { selectedVideoPaths = emptySet(); selectedFolderKeys = emptySet() },
             onProperties = { showSelectionProperties = true },
             onDelete = { pendingDeleteVideos = selectedVideos },
@@ -342,7 +369,7 @@ internal fun VideoLibraryPage(
     // content. The shared search/category toolbar remains outside the pager.
     val libraryControls: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (selectedFolder != null || (navMode == LibraryNavMode.TREE_FOLDERS && treeCurrentPath != null)) {
+            if ((selectedFolder != null && !folderPanes) || (navMode == LibraryNavMode.TREE_FOLDERS && treeCurrentPath != null)) {
                 Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.CenterStart) {
                     run {
                         // 3. FOLDER NAVIGATION BREADCRUMB & STATUS BAR
@@ -532,6 +559,21 @@ internal fun VideoLibraryPage(
             if (!mediaAccess.granted || (showScanFeedback && scanStatus == com.example.ui.components.LibraryScanStatus.SCANNING && allVideos.isEmpty())) {
                 libraryControls()
             }
+            com.example.ui.components.FolderPanes(
+                rows = if (!folderPanes) null else listOf(com.example.ui.components.FolderPaneRow(
+                    key = null, name = "All videos", count = allVideos.size,
+                    details = if (allVideos.size == 1) "1 video" else "${allVideos.size} videos",
+                    icon = Icons.Default.VideoLibrary, enabled = !selectionMode,
+                )) + folders.map { folder -> com.example.ui.components.FolderPaneRow(
+                    key = folder.key, name = folder.name, count = folder.videoCount,
+                    details = if (folder.videoCount == 1) "1 video" else "${folder.videoCount} videos",
+                    icon = Icons.Default.Folder, isNew = folder.hasNewVideo, isTicked = folder.key in selectedFolderKeys,
+                ) },
+                openKey = selectedFolder,
+                onOpen = { key -> if (!selectionMode) openBeside(key) else if (key != null) toggleFolderSelection(key) },
+                onLongPress = { toggleFolderSelection(it) },
+                modifier = Modifier.fillMaxSize(),
+            ) {
             if (!mediaAccess.granted) {
                 com.example.ui.components.LibraryPermissionPanel(audio = false, onOpenSettings = mediaAccess.openSettings, error = mediaAccess.error)
             } else if (showScanFeedback && scanStatus == com.example.ui.components.LibraryScanStatus.SCANNING && allVideos.isEmpty()) {
@@ -539,7 +581,8 @@ internal fun VideoLibraryPage(
             } else if (
                 navMode == LibraryNavMode.FOLDERS &&
                     selectedFolder == null &&
-                    searchQuery.isBlank()
+                    searchQuery.isBlank() &&
+                    !folderPanes
             ) {
                 // CLEAN FOLDER SYSTEM VIEW (Matching User's Reference Image)
                 if (folders.isEmpty()) {
@@ -696,7 +739,7 @@ internal fun VideoLibraryPage(
                                 VideoItemCard(
                                     video = video.copy(isFavorite = record?.isFavorite ?: false),
                                     progressFraction = progressFraction,
-                                    isSelected = selectedVideoPaths.contains(videoKey(video)),
+                                    isSelected = isTicked(video),
                                     onClick = { if (selectionMode) toggleVideoSelection(video) else onVideoSelected(video) },
                                     onLongClick = { toggleVideoSelection(video) },
                                     onFavoriteToggle = { isFav ->
@@ -751,7 +794,7 @@ internal fun VideoLibraryPage(
                                 VideoGridCard(
                                     video = video.copy(isFavorite = record?.isFavorite ?: false),
                                     progressFraction = progressFraction,
-                                    isSelected = selectedVideoPaths.contains(videoKey(video)),
+                                    isSelected = isTicked(video),
                                     onClick = { if (selectionMode) toggleVideoSelection(video) else onVideoSelected(video) },
                                     onLongClick = { toggleVideoSelection(video) },
                                     onFavoriteToggle = { isFav -> libraryViewModel.toggleFavorite(video, isFav) },
@@ -828,7 +871,7 @@ internal fun VideoLibraryPage(
                                 VideoItemCard(
                                     video = video.copy(isFavorite = record?.isFavorite ?: false),
                                     progressFraction = progressFraction,
-                                    isSelected = selectedVideoPaths.contains(videoKey(video)),
+                                    isSelected = isTicked(video),
                                     onClick = { if (selectionMode) toggleVideoSelection(video) else onVideoSelected(video) },
                                     onLongClick = { toggleVideoSelection(video) },
                                     onFavoriteToggle = { isFav -> libraryViewModel.toggleFavorite(video, isFav) },
@@ -879,7 +922,8 @@ internal fun VideoLibraryPage(
                 }
             }
             }
-            if (selectionMode && (selectedFolder != null || treeCurrentPath != null)) {
+            }
+            if (selectionMode && ((selectedFolder != null && !folderPanes) || treeCurrentPath != null)) {
                 Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(palette.surface)) {
                     videoSelectionActions()
                 }

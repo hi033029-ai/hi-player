@@ -83,7 +83,7 @@ fun HiSideNavigationBar(
     }
 
     Column(
-        modifier = modifier.fillMaxHeight().padding(start = 8.dp, top = 6.dp, bottom = 8.dp)
+        modifier = modifier.fillMaxHeight().padding(end = 8.dp, top = 6.dp, bottom = 8.dp)
             .testTag("hi_side_navigation_bar")
             .width(IntrinsicSize.Max)
             .clip(BAR_SHAPE)

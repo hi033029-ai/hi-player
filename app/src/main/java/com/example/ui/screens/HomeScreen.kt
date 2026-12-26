@@ -163,6 +163,8 @@ fun HomeScreen(
     val activeMode by libraryViewModel.navMode.collectAsStateWithLifecycle()
     val selectedFolder by libraryViewModel.selectedFolder.collectAsStateWithLifecycle()
     val treePath by libraryViewModel.treeCurrentPath.collectAsStateWithLifecycle()
+    // Sideways, the folders stay in view beside the open one, and so do the search box and tabs.
+    val insideFolder = treePath != null || (selectedFolder != null && !com.example.ui.components.isSidewaysPhone())
     val modes = LibraryNavMode.videoTabs
     val pager = androidx.compose.foundation.pager.rememberPagerState(
         initialPage = modes.indexOf(activeMode).coerceAtLeast(0), pageCount = { modes.size })
@@ -197,7 +199,7 @@ fun HomeScreen(
     LaunchedEffect(selectionToolbar != null) { if (selectionToolbar != null) bars.show() }
     com.example.ui.components.HidingBars(state = bars, modifier = modifier.fillMaxSize(), bars = {
         titleBar()
-        if (selectedFolder == null && treePath == null) {
+        if (!insideFolder) {
             val activeSelection = selectionToolbar
             if (activeSelection != null) {
                 Box(Modifier.fillMaxWidth().background(LocalHiPalette.current.surface)) {
@@ -208,7 +210,11 @@ fun HomeScreen(
                     modes = modes, selected = modes[pager.currentPage], folderCount = visibleFolders.size,
                     videoCount = visibleVideos.size,
                     favoriteCount = favoriteCount, query = searchQuery,
-                    onQueryChange = { if (!selectionActive) libraryViewModel.setSearchQuery(it) }, viewMode = viewMode,
+                    onQueryChange = { if (!selectionActive) {
+                        // A search looks through every folder.
+                        if (it.isNotBlank()) libraryViewModel.selectFolder(null)
+                        libraryViewModel.setSearchQuery(it)
+                    } }, viewMode = viewMode,
                     onToggleView = { if (!selectionActive) libraryViewModel.toggleViewMode() },
                     onSort = { if (!selectionActive) libraryViewModel.setSortOption(it) },
                     onSelect = { mode -> if (!selectionActive) { libraryViewModel.selectFolder(null); scope.launch {
@@ -226,7 +232,7 @@ fun HomeScreen(
             beyondViewportPageCount = 2,
             flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager,
                 snapAnimationSpec = androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
-            userScrollEnabled = !selectionActive && selectedFolder == null && treePath == null,
+            userScrollEnabled = !selectionActive && !insideFolder,
             modifier = Modifier.fillMaxSize().testTag("video_library_pager"),
         ) { page ->
             VideoLibraryPage(
@@ -240,7 +246,7 @@ fun HomeScreen(
             )
         }
         // First use: a hand shows that swiping moves between Folders, Videos and Favorites.
-        if (mediaAccess.granted && selectedFolder == null && treePath == null && !selectionActive) {
+        if (mediaAccess.granted && !insideFolder && !selectionActive) {
             com.example.ui.components.LibrarySwipeCoach(swipeTip,
                 "Swipe left or right to move between Folders, Videos and Favorites")
         }
