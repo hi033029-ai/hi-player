@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.LibraryToolbarRow
 import com.example.ui.theme.LocalHiPalette
 import com.example.ui.theme.contrastContentColor
-import com.example.ui.theme.hiBarBackground
 import com.example.viewmodel.LibraryNavMode
 import com.example.viewmodel.LibraryViewMode
 import com.example.viewmodel.VideoSortOption
@@ -40,21 +38,21 @@ internal fun VideoLibraryHeaderControls(
     favoriteCount: Int, query: String, onQueryChange: (String) -> Unit,
     viewMode: LibraryViewMode, onToggleView: () -> Unit, onSort: (VideoSortOption) -> Unit,
     onSelect: (LibraryNavMode) -> Unit,
-    /** Puts the search box and the tabs in one row, where the window is wide but short. */
-    sideBySide: Boolean = com.example.ui.components.isSidewaysPhone(),
+    /** Whether the search box is being typed in; kept by the caller, so turning the phone does not close it. */
+    searchOpen: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
+    /** One short row without the tabs: on a phone held sideways the folders are always in view. */
+    sideways: Boolean = com.example.ui.components.isSidewaysPhone(),
 ) {
     val palette = LocalHiPalette.current
-    var searching by rememberSaveable { mutableStateOf(false) }
+    var searching by searchOpen
     var sortOpen by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val rowState = rememberLazyListState()
     LaunchedEffect(searching) { if (searching) focus.requestFocus() }
     LaunchedEffect(selected) { modes.indexOf(selected).takeIf { it >= 0 }?.let { rowState.animateScrollToItem(it) } }
-    val bar = if (sideBySide) Modifier.background(com.example.ui.theme.hiBarSurfaceColor()).then(Modifier.hiBarBackground()) else Modifier
-    SearchAndTabs(sideBySide, Modifier.fillMaxWidth().then(bar).testTag("video_library_stable_controls")) {
+    val searchBox: @Composable (Modifier) -> Unit = { boxModifier ->
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-                .heightIn(min = 56.dp).clickable { searching = true }.testTag("search_video_card"),
+            modifier = boxModifier.heightIn(min = 56.dp).clickable { searching = true }.testTag("search_video_card"),
             shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.hiChipColor()),
             border = androidx.compose.foundation.BorderStroke(1.dp, palette.surfaceBorder),
         ) {
@@ -77,8 +75,31 @@ internal fun VideoLibraryHeaderControls(
                 Text(if (query.isBlank()) "Search video here" else query, color = palette.textSecondary, fontSize = 14.sp)
             }
         }
+    }
+    val viewButtons: @Composable RowScope.() -> Unit = {
+        IconButton(onClick = onToggleView, modifier = Modifier.size(48.dp).testTag("view_mode_toggle")) {
+            Icon(if (viewMode == LibraryViewMode.LAYER_LIST) Icons.Default.GridView else Icons.Default.ViewList,
+                "Toggle view", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+        }
+        Box {
+            IconButton(onClick = { sortOpen = true }, modifier = Modifier.size(48.dp).testTag("sort_by_button")) {
+                Icon(Icons.Default.Sort, "Sort videos", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+            }
+            DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }, title = "Sort videos") {
+                VideoSortOption.entries.forEach { option ->
+                    DropdownMenuItem(text = { Text(option.displayName, color = palette.textPrimary, fontSize = 14.sp) },
+                        onClick = { sortOpen = false; onSort(option) })
+                }
+            }
+        }
+    }
+    if (sideways) Row(Modifier.fillMaxWidth().testTag("video_library_stable_controls"), verticalAlignment = Alignment.CenterVertically) {
+        searchBox(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 3.dp))
+        // Typing needs the width more than these do.
+        if (query.isBlank() && !searching) viewButtons()
+    } else Column(Modifier.fillMaxWidth().testTag("video_library_stable_controls")) {
+        searchBox(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         if (query.isBlank()) LibraryToolbarRow(
-            drawsBar = !sideBySide,
             categories = { categoryModifier ->
                 LazyRow(state = rowState, modifier = categoryModifier.testTag("video_category_row"),
                     contentPadding = PaddingValues(end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -114,49 +135,7 @@ internal fun VideoLibraryHeaderControls(
                     }
                 }
             },
-            actions = {
-                IconButton(onClick = onToggleView, modifier = Modifier.size(48.dp).testTag("view_mode_toggle")) {
-                    Icon(if (viewMode == LibraryViewMode.LAYER_LIST) Icons.Default.GridView else Icons.Default.ViewList,
-                        "Toggle view", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                }
-                Box {
-                    IconButton(onClick = { sortOpen = true }, modifier = Modifier.size(48.dp).testTag("sort_by_button")) {
-                        Icon(Icons.Default.Sort, "Sort videos", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                    }
-                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }, title = "Sort videos") {
-                        VideoSortOption.entries.forEach { option ->
-                            DropdownMenuItem(text = { Text(option.displayName, color = palette.textPrimary, fontSize = 14.sp) },
-                                onClick = { sortOpen = false; onSort(option) })
-                        }
-                    }
-                }
-            },
+            actions = viewButtons,
         )
-    }
-}
-
-/**
- * The search box above the tabs, or beside them when [sideBySide]. It is one layout for both, so
- * turning the phone keeps the search as it was. Without the tabs the search box has the full width.
- */
-@Composable
-private fun SearchAndTabs(sideBySide: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val beside = sideBySide && measurables.size > 1
-        val searchWidth = if (beside) width * 2 / 5 else width
-        val placeables = measurables.mapIndexed { index, measurable ->
-            val share = if (index == 0 || !beside) searchWidth else width - searchWidth
-            measurable.measure(constraints.copy(minWidth = share, maxWidth = share, minHeight = 0))
-        }
-        val height = if (beside) placeables.maxOf { it.height } else placeables.sumOf { it.height }
-        layout(width, height) {
-            var x = 0
-            var y = 0
-            placeables.forEach { placeable ->
-                placeable.placeRelative(x, if (beside) (height - placeable.height) / 2 else y)
-                if (beside) x += placeable.width else y += placeable.height
-            }
-        }
     }
 }

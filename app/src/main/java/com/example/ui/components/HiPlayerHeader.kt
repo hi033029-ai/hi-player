@@ -38,6 +38,10 @@ fun HiPlayerHeader(
     testTag: String = "hi_player_header",
     onAccountClick: (() -> Unit)? = null,
     extraActions: @Composable (() -> Unit)? = null,
+    /** On a phone held sideways: the search box and such, in the one row there is room for. The title is then as wide as the folders below it. */
+    middle: @Composable (() -> Unit)? = null,
+    /** False while [middle] needs the room of the buttons as well. */
+    showActions: Boolean = true,
 ) {
     val palette = LocalHiPalette.current
     val metrics = LocalHiUiMetrics.current
@@ -56,6 +60,33 @@ fun HiPlayerHeader(
         extraActions?.invoke()
         onAccountClick?.let { GoogleAccountAvatar(onClick = it) }
     }
+    val brand: @Composable RowScope.() -> Unit = {
+        HiPlayerLogoBadge(size = metrics.logoSize)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            fontSize = metrics.titleTextSize,
+            fontWeight = FontWeight.Bold,
+            color = palette.primary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (middle != null) {
+        // Nothing scrolls under this row, so it needs no band of its own.
+        Row(modifier.fillMaxWidth().statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).testTag(testTag)
+            .heightIn(min = metrics.headerHeight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.folderPaneWidth().padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { brand() }
+            Box(Modifier.weight(1f)) { middle() }
+            if (showActions) Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+        }
+        return
+    }
     Surface(modifier.fillMaxWidth().statusBarsPadding()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).testTag(testTag).hiBarBackground(), color = com.example.ui.theme.hiBarSurfaceColor()) {
         Row(
@@ -65,18 +96,7 @@ fun HiPlayerHeader(
         ) {
             // The badge, brand and all controls share one vertical center. Never
             // put controls in a second row simply because the phone is narrow.
-            HiPlayerLogoBadge(size = metrics.logoSize)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                title,
-                modifier = Modifier.weight(1f),
-                fontSize = metrics.titleTextSize,
-                fontWeight = FontWeight.Bold,
-                color = palette.primary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+            brand()
             Spacer(Modifier.width(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) { actions() }
         }

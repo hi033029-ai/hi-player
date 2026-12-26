@@ -43,7 +43,7 @@ class VideoLibraryHeaderControlsTest {
     }
 
     @Test @Config(qualifiers = "w800dp-h360dp")
-    fun sidewaysTheSearchBoxStandsBesideTheTabsUntilSomethingIsTyped() {
+    fun sidewaysThereIsOnlyTheSearchBoxWithTheViewButtonsUntilItIsTappedToType() {
         val query = mutableStateOf("")
         compose.setContent { HiPlayerTheme { Box(Modifier.width(700.dp)) {
             VideoLibraryHeaderControls(
@@ -53,13 +53,15 @@ class VideoLibraryHeaderControlsTest {
                 onToggleView = {}, onSort = {}, onSelect = {},
             )
         } } }
+        compose.onNodeWithTag("video_category_row").assertDoesNotExist()
         val search = compose.onNodeWithTag("search_video_card").getUnclippedBoundsInRoot()
-        val tabs = compose.onNodeWithTag("video_category_row").getUnclippedBoundsInRoot()
+        val view = compose.onNodeWithTag("view_mode_toggle").getUnclippedBoundsInRoot()
         val sort = compose.onNodeWithTag("sort_by_button").getUnclippedBoundsInRoot()
-        assertTrue("$search and $tabs share a place", search.right <= tabs.left)
-        assertTrue("$search and $tabs are not in one row", search.top < tabs.bottom && tabs.top < search.bottom)
+        assertTrue("$search and $view share a place", search.right <= view.left)
+        assertTrue("$search and $view are not in one row", search.top < view.bottom && view.top < search.bottom)
         assertTrue("sorting is outside the window: $sort", sort.right <= 700.dp)
         compose.onNodeWithTag("search_video_card").performClick()
+        compose.onNodeWithTag("sort_by_button").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput("cat")
         compose.runOnIdle { assertEquals("cat", query.value) }
         compose.onNodeWithTag("video_category_row").assertDoesNotExist()

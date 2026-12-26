@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewList
 import com.example.ui.theme.AppAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -135,7 +134,7 @@ internal fun VideoLibraryPage(
     val context = LocalContext.current
     val availableVideos by libraryViewModel.allVideos.collectAsStateWithLifecycle()
     val pageVideos = remember(libraryViewModel, pageMode) { libraryViewModel.videosForMode(pageMode) }
-    val filteredVideos by pageVideos.collectAsStateWithLifecycle()
+    val libraryVideos by pageVideos.collectAsStateWithLifecycle()
     val availableFolders by libraryViewModel.folders.collectAsStateWithLifecycle()
     val navMode = pageMode
     val viewMode by libraryViewModel.viewMode.collectAsStateWithLifecycle()
@@ -185,8 +184,14 @@ internal fun VideoLibraryPage(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val selectionMode = isVideoSelectionMode
     // On a phone held sideways the folders stand beside the videos of the open one.
-    val folderPanes = com.example.ui.components.isSidewaysPhone() && navMode == LibraryNavMode.FOLDERS &&
-        searchQuery.isBlank() && folders.isNotEmpty()
+    val folderPanes = com.example.ui.components.isSidewaysPhone() && navMode == LibraryNavMode.FOLDERS && folders.isNotEmpty()
+    // The first folder is open there until another is chosen. A search looks through all of them.
+    val openFolder = selectedFolder ?: if (folderPanes && searchQuery.isBlank()) folders.first().key else null
+    val filteredVideos = remember(libraryVideos, openFolder, folderPanes) {
+        // Until the library has caught up with a newly chosen folder, the list stays as it was.
+        if (!folderPanes || openFolder == null) libraryVideos
+        else libraryVideos.filter { it.folderKey == openFolder }.ifEmpty { libraryVideos }
+    }
     androidx.compose.runtime.SideEffect {
         if (isActive) {
             onSelectionChanged(selectionMode || inspectVideo != null || renameTarget != null || pendingDeleteVideos != null || showSelectionProperties)
@@ -232,7 +237,7 @@ internal fun VideoLibraryPage(
         libraryViewModel.refreshVideos(silent = true)
     }
     val showContinueWatching = searchQuery.isBlank() &&
-        selectedFolder == null &&
+        openFolder == null &&
         (navMode != LibraryNavMode.TREE_FOLDERS || treeCurrentPath == null) &&
         continueWatchingVideos.isNotEmpty()
     // The controls item remains mounted during selection, keeping row indices stable.
@@ -308,14 +313,16 @@ internal fun VideoLibraryPage(
 
     // Beside the folder list, another folder is read from its first video.
     fun openBeside(key: String?) {
-        if (key == selectedFolder) return
-        videoListState.requestScrollToItem(0)
-        videoGridState.requestScrollToItem(0)
+        if ((key ?: folders.firstOrNull()?.key) != openFolder) {
+            videoListState.requestScrollToItem(0)
+            videoGridState.requestScrollToItem(0)
+        }
         libraryViewModel.selectFolder(key)
     }
 
-    // Back handler to navigate back to folder directory when inside a folder
-    BackHandler(enabled = isActive && selectedFolder != null) {
+    // Back handler to navigate back to folder directory when inside a folder. Beside the folder
+    // list that is the first folder, where it started, and from there Back leaves as usual.
+    BackHandler(enabled = isActive && selectedFolder != null && !(folderPanes && selectedFolder == folders.first().key)) {
         if (folderPanes) openBeside(null) else libraryViewModel.selectFolder(null)
     }
 
@@ -560,17 +567,13 @@ internal fun VideoLibraryPage(
                 libraryControls()
             }
             com.example.ui.components.FolderPanes(
-                rows = if (!folderPanes) null else listOf(com.example.ui.components.FolderPaneRow(
-                    key = null, name = "All videos", count = allVideos.size,
-                    details = if (allVideos.size == 1) "1 video" else "${allVideos.size} videos",
-                    icon = Icons.Default.VideoLibrary, enabled = !selectionMode,
-                )) + folders.map { folder -> com.example.ui.components.FolderPaneRow(
-                    key = folder.key, name = folder.name, count = folder.videoCount,
+                rows = if (!folderPanes) null else folders.map { folder -> com.example.ui.components.FolderPaneRow(
+                    key = folder.key, name = folder.name,
                     details = if (folder.videoCount == 1) "1 video" else "${folder.videoCount} videos",
                     icon = Icons.Default.Folder, isNew = folder.hasNewVideo, isTicked = folder.key in selectedFolderKeys,
                 ) },
-                openKey = selectedFolder,
-                onOpen = { key -> if (!selectionMode) openBeside(key) else if (key != null) toggleFolderSelection(key) },
+                openKey = openFolder,
+                onOpen = { key -> if (selectionMode) toggleFolderSelection(key) else openBeside(key) },
                 onLongPress = { toggleFolderSelection(it) },
                 modifier = Modifier.fillMaxSize(),
             ) {

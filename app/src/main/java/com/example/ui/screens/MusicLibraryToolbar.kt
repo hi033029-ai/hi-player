@@ -32,6 +32,8 @@ internal fun MusicLibraryToolbar(
     selected: String, onCategory: (String) -> Unit,
     grid: Boolean, onGridChange: (Boolean) -> Unit,
     sort: String, onSort: (String) -> Unit,
+    /** False beside the app's title, where the row is not a bar of its own. */
+    drawsBar: Boolean = true,
 ) {
     val palette = LocalHiPalette.current
     var sortMenu by remember { mutableStateOf(false) }
@@ -41,6 +43,7 @@ internal fun MusicLibraryToolbar(
         categoryState.animateScrollToItem(categories.indexOf(selected).coerceAtLeast(0))
     }
     com.example.ui.components.LibraryToolbarRow(
+        drawsBar = drawsBar,
         categories = { categoryModifier ->
         LazyRow(categoryModifier.testTag("music_library_categories"), state = categoryState,
             horizontalArrangement = Arrangement.spacedBy(2.dp)) {

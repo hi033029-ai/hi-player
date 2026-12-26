@@ -157,18 +157,31 @@ fun HomeScreen(
     onSearchRequested: (() -> Unit)? = null,
     onPlaybackQueueSelected: (List<VideoItem>) -> Unit = {},
     onPlayAsAudio: (VideoItem) -> Unit = {},
-    /** The app's title, given here only when it should slide away together with the search box and tabs. */
-    titleBar: @Composable () -> Unit = {},
+    /** On a phone held sideways: the app's title and, when asked for, its buttons, in one row with the given controls. */
+    titleBar: @Composable (showButtons: Boolean, controls: @Composable () -> Unit) -> Unit = { _, controls -> controls() },
 ) {
     val activeMode by libraryViewModel.navMode.collectAsStateWithLifecycle()
     val selectedFolder by libraryViewModel.selectedFolder.collectAsStateWithLifecycle()
     val treePath by libraryViewModel.treeCurrentPath.collectAsStateWithLifecycle()
-    // Sideways, the folders stay in view beside the open one, and so do the search box and tabs.
-    val insideFolder = treePath != null || (selectedFolder != null && !com.example.ui.components.isSidewaysPhone())
+    // Sideways, the folders stay in view beside the open one, and so does the search box.
+    val sideways = com.example.ui.components.isSidewaysPhone()
+    val insideFolder = treePath != null || (selectedFolder != null && !sideways)
     val modes = LibraryNavMode.videoTabs
     val pager = androidx.compose.foundation.pager.rememberPagerState(
         initialPage = modes.indexOf(activeMode).coerceAtLeast(0), pageCount = { modes.size })
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Sideways there are no tabs, only the folders. Upright, the tab that was open comes back.
+    var uprightTab by rememberSaveable { mutableStateOf(-1) }
+    LaunchedEffect(sideways) {
+        if (sideways) {
+            if (uprightTab < 0) uprightTab = pager.currentPage
+            pager.scrollToPage(modes.indexOf(LibraryNavMode.FOLDERS))
+        } else if (uprightTab >= 0) {
+            // A folder opened in the meantime is what is being looked at, so it stays open.
+            if (libraryViewModel.selectedFolder.value == null) pager.scrollToPage(uprightTab)
+            uprightTab = -1
+        }
+    }
     var selectionActive by remember { mutableStateOf(false) }
     // Warm the lightweight filtered snapshots, not players/WebViews/storage scans.
     remember(libraryViewModel) { modes.forEach { libraryViewModel.videosForMode(it) }; true }
@@ -193,16 +206,16 @@ fun HomeScreen(
     val visibleFolders = if (canShow) availableFolders else emptyList()
     val favoriteCount = remember(visibleVideos) { visibleVideos.count { it.isFavorite } }
     var selectionToolbar by remember { mutableStateOf<VideoSelectionToolbarState?>(null) }
-    val bars = remember { com.example.ui.components.HidingBarsState() }
-    // Another tab or a selection is something to see, so its bar comes back.
-    LaunchedEffect(pager.currentPage) { bars.show() }
-    LaunchedEffect(selectionToolbar != null) { if (selectionToolbar != null) bars.show() }
-    com.example.ui.components.HidingBars(state = bars, modifier = modifier.fillMaxSize(), bars = {
-        titleBar()
+    val searchOpen = rememberSaveable { mutableStateOf(false) }
+    // Opening a folder or ticking videos ends the typing.
+    LaunchedEffect(selectedFolder, selectionToolbar != null) {
+        if (selectedFolder != null || selectionToolbar != null) searchOpen.value = false
+    }
+    val controls: @Composable () -> Unit = {
         if (!insideFolder) {
             val activeSelection = selectionToolbar
             if (activeSelection != null) {
-                Box(Modifier.fillMaxWidth().background(LocalHiPalette.current.surface)) {
+                Box(Modifier.fillMaxWidth().then(if (sideways) Modifier else Modifier.background(LocalHiPalette.current.surface))) {
                     VideoSelectionToolbar(activeSelection)
                 }
             } else {
@@ -221,18 +234,22 @@ fun HomeScreen(
                         pager.animateScrollToPage(modes.indexOf(mode).coerceAtLeast(0),
                             animationSpec = androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                     } } },
+                    searchOpen = searchOpen, sideways = sideways,
                 )
             }
         }
-    }) {
-    Box(Modifier.fillMaxSize()) {
+    }
+    Column(modifier = modifier.fillMaxSize()) {
+    // The search box takes the room of the title bar's buttons while it is being typed in.
+    if (sideways) titleBar(selectionToolbar == null && !searchOpen.value, controls) else controls()
+    Box(Modifier.weight(1f).fillMaxWidth()) {
         androidx.compose.foundation.pager.HorizontalPager(
             state = pager,
             key = { modes[it].name },
             beyondViewportPageCount = 2,
             flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager,
                 snapAnimationSpec = androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
-            userScrollEnabled = !selectionActive && !insideFolder,
+            userScrollEnabled = !selectionActive && !insideFolder && !sideways,
             modifier = Modifier.fillMaxSize().testTag("video_library_pager"),
         ) { page ->
             VideoLibraryPage(
@@ -246,7 +263,7 @@ fun HomeScreen(
             )
         }
         // First use: a hand shows that swiping moves between Folders, Videos and Favorites.
-        if (mediaAccess.granted && !insideFolder && !selectionActive) {
+        if (mediaAccess.granted && !insideFolder && !selectionActive && !sideways) {
             com.example.ui.components.LibrarySwipeCoach(swipeTip,
                 "Swipe left or right to move between Folders, Videos and Favorites")
         }

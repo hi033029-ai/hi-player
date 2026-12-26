@@ -550,15 +550,17 @@ class MainActivity : FragmentActivity() {
                                 // The open music player has the whole window, so its colours meet no others.
                                 val musicPlayerFillsWindow = currentTab == NavTab.MUSIC && isAudioFullScreenOpen && currentAudioTrack != null
                                 // A phone held sideways has no height to spare: the tabs move to the side, and the
-                                // title slides away with the rest as each tab scrolls.
+                                // title shares its row with each tab's own controls.
                                 val sideways = com.example.ui.components.isSidewaysPhone()
                                 val showSideBar = sideways && !browserPip && currentTab != NavTab.BROWSER && !musicPlayerFillsWindow
                                 val chooseTab: (NavTab) -> Unit = { tab ->
                                     if (tab != NavTab.MUSIC) musicViewModel.closeFullScreenPlayer()
                                     navigateTab(tab)
                                 }
-                                val titleBar: @Composable () -> Unit = {
+                                val titleBar: @Composable (Boolean, (@Composable () -> Unit)?) -> Unit = { showButtons, controls ->
                                     HiPlayerHeader(
+                                        middle = controls,
+                                        showActions = showButtons,
                                         refreshing = libraryRefreshing,
                                         onAccountClick = { navigateTab(NavTab.SETTINGS) },
                                         showSearch = false,
@@ -570,9 +572,9 @@ class MainActivity : FragmentActivity() {
                                         onStreamClick = { showStreamUrlDialog = true },
                                     )
                                 }
-                                val slidingTitleBar: @Composable () -> Unit = {
+                                val sidewaysTitleBar: @Composable (Boolean, (@Composable () -> Unit)?) -> Unit = { showButtons, controls ->
                                     // The clock's strip is already kept clear above the tabs' content.
-                                    if (sideways) Box(Modifier.consumeWindowInsets(WindowInsets.statusBars)) { titleBar() }
+                                    Box(Modifier.consumeWindowInsets(WindowInsets.statusBars)) { titleBar(showButtons, controls) }
                                 }
                                 Row(Modifier.fillMaxSize()) {
                                 Scaffold(
@@ -581,7 +583,7 @@ class MainActivity : FragmentActivity() {
                                     ),
                                     containerColor = com.example.ui.theme.hiScreenContainerColor(),
                                     topBar = {
-                                        if (!sideways && currentTab != NavTab.BROWSER && !musicPlayerFillsWindow) titleBar()
+                                        if (!sideways && currentTab != NavTab.BROWSER && !musicPlayerFillsWindow) titleBar(true, null)
                                     },
                                     bottomBar = {
                                         if (!browserPip && currentTab != NavTab.BROWSER && !musicPlayerFillsWindow) Column(
@@ -668,7 +670,7 @@ class MainActivity : FragmentActivity() {
                                                         mediaDeleteViewModel.deleteVideos(selectedVideos) { libraryViewModel.removeVideoRecords(it) }
                                                     },
                                                     includeHeader = false,
-                                                    titleBar = slidingTitleBar,
+                                                    titleBar = sidewaysTitleBar,
                                                 )
                                             }
                                             NavTab.MUSIC -> {
@@ -692,7 +694,7 @@ class MainActivity : FragmentActivity() {
                                                     onDeleteAudioBatch = { tracks ->
                                                         mediaDeleteViewModel.deleteAudio(tracks) { musicViewModel.removeTracks(it) }
                                                     },
-                                                    titleBar = slidingTitleBar,
+                                                    titleBar = sidewaysTitleBar,
                                                 )
                                             }
                                             NavTab.BROWSER -> {
@@ -783,7 +785,7 @@ class MainActivity : FragmentActivity() {
                                                     )
                                                 }
                                             }
-                                            NavTab.SETTINGS -> com.example.ui.components.HidingBars(bars = slidingTitleBar) {
+                                            NavTab.SETTINGS -> com.example.ui.components.HidingBars(bars = { if (sideways) sidewaysTitleBar(true, null) }) {
                                                 SettingsScreen(
                                                     libraryViewModel = libraryViewModel,
                                                     discoverViewModel = mediaSourceViewModel,

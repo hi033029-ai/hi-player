@@ -68,14 +68,15 @@ internal val HI_TABS = listOf(
     TabSpec(NavTab.SETTINGS, "Settings", Icons.Default.Settings, "nav_item_settings"),
 )
 
-private val BAR_RISE = 18.dp // room above the bar for the circle
+// Shared with the bar down the side, so the two always look alike.
+internal val BAR_RISE = 18.dp // room above the bar for the circle
+internal val BAR_CORNER = 22.dp
+internal val CIRCLE_RADIUS = 22.dp
+internal val CIRCLE_DROP = 4.dp // the circle's middle, below the bar's top edge
+internal val DIP_RADIUS = 27.dp
+internal val DIP_CURVE = 10.dp
+internal val ICON_SIZE = 24.dp
 private val BAR_SIDE = 10.dp
-private val BAR_CORNER = 22.dp
-private val CIRCLE_RADIUS = 22.dp
-private val CIRCLE_DROP = 4.dp // the circle's middle, below the bar's top edge
-private val DIP_RADIUS = 27.dp
-private val DIP_CURVE = 10.dp
-private val ICON_SIZE = 24.dp
 private val ICON_MIDDLE = 23.dp
 
 /** Where the circle is, counted in tabs. Shared by the app's bar and the browser's, so it slides on from one to the other. */
@@ -92,6 +93,10 @@ internal object TabBarGeometry {
         val x = side + (width - 2f * side) / count * (position + 0.5f)
         return if (rtl) width - x else x
     }
+
+    /** Half the dip's width where it meets the bar's edge. */
+    fun halfDip(dip: Float, curve: Float, drop: Float): Float =
+        sqrt((dip + curve) * (dip + curve) - (curve - drop) * (curve - drop))
 
     /** Keeps the whole dip inside a bar of [width]; [reach] is half the dip's width. */
     fun keepInside(x: Float, reach: Float, width: Float): Float =
@@ -150,8 +155,7 @@ fun HiBottomNavigationBar(
                 val dip = DIP_RADIUS.toPx()
                 val curve = DIP_CURVE.toPx()
                 val drop = CIRCLE_DROP.toPx()
-                // Half the dip's width where it meets the bar's top edge.
-                val halfDip = sqrt((dip + curve) * (dip + curve) - (curve - drop) * (curve - drop))
+                val halfDip = TabBarGeometry.halfDip(dip, curve, drop)
                 val x = TabBarGeometry.keepInside(
                     TabBarGeometry.middle(position, HI_TABS.size, size.width, BAR_SIDE.toPx(), rtl),
                     halfDip + 4.dp.toPx(), size.width)
@@ -213,7 +217,7 @@ fun HiBottomNavigationBar(
 }
 
 /** A rounded bar with a round dip at [x] in its top edge, joined to the edge by two small curves. */
-private fun Path.dippedBar(size: Size, x: Float, halfDip: Float, dip: Float, curve: Float, drop: Float, corner: Float) {
+internal fun Path.dippedBar(size: Size, x: Float, halfDip: Float, dip: Float, curve: Float, drop: Float, corner: Float) {
     fun arc(middleX: Float, middleY: Float, radius: Float, start: Float, sweep: Float) =
         arcTo(Rect(Offset(middleX, middleY), radius), start, sweep, forceMoveTo = false)
     val tilt = Math.toDegrees(atan2(drop - curve, halfDip).toDouble()).toFloat()

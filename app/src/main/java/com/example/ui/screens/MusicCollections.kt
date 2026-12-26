@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -26,21 +25,19 @@ import com.example.ui.components.LibraryGrid
 import com.example.ui.components.LibraryGridCard
 import com.example.ui.components.LibraryListRow
 
-/** The same collections for the list beside the songs, on a phone held sideways. The first line shows them all. */
+/** The same collections for the list beside the songs, on a phone held sideways. */
 internal fun musicPaneRows(
     groups: Map<String, List<AudioItem>>,
     mode: String,
-    songCount: Int,
     selecting: Boolean,
     isSelected: (List<AudioItem>) -> Boolean,
 ): List<FolderPaneRow> {
     val icon = if (mode == "Folders") Icons.Default.Folder else collectionIcon(mode)
     // While songs are being ticked only folders can be ticked along with them.
-    return listOf(FolderPaneRow(null, "All ${mode.lowercase()}", songCount, trackCount(songCount), Icons.Default.LibraryMusic, enabled = !selecting)) +
-        groups.map { (name, tracks) ->
-            FolderPaneRow(name, name, tracks.size, trackCount(tracks.size), icon,
-                isTicked = isSelected(tracks), enabled = !selecting || mode == "Folders")
-        }
+    return groups.map { (name, tracks) ->
+        FolderPaneRow(name, name, trackCount(tracks.size), icon,
+            isTicked = isSelected(tracks), enabled = !selecting || mode == "Folders")
+    }
 }
 
 private fun collectionIcon(mode: String) = when (mode) {

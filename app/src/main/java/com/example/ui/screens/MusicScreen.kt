@@ -141,8 +141,8 @@ fun MusicScreen(
     libraryViewModel: LibraryViewModel? = null,
     onDeleteAudio: (AudioItem) -> Unit = {},
     onDeleteAudioBatch: (Collection<AudioItem>) -> Unit = {},
-    /** The app's title, given here only when it should slide away together with the tabs. */
-    titleBar: @Composable () -> Unit = {},
+    /** On a phone held sideways: the app's title and, when asked for, its buttons, in one row with the given controls. */
+    titleBar: @Composable (showButtons: Boolean, controls: @Composable () -> Unit) -> Unit = { _, controls -> controls() },
 ) {
     val context = LocalContext.current
     val palette = LocalHiPalette.current
@@ -243,10 +243,7 @@ fun MusicScreen(
         }
     }
 
-    val bars = remember { com.example.ui.components.HidingBarsState() }
-    // Another tab, a selection or the player closing is something to see, so the bars come back.
-    LaunchedEffect(pager.currentPage, expandedPlayer) { bars.show() }
-    LaunchedEffect(audioSelectionMode) { if (audioSelectionMode) bars.show() }
+    val sideways = com.example.ui.components.isSidewaysPhone()
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -264,16 +261,15 @@ fun MusicScreen(
                 },
                 sort = audioSort,
                 onSort = { setAudioSort(it) },
+                drawsBar = !sideways,
             )
 
         }
 
-        if (currentTrack == null || !expandedPlayer) com.example.ui.components.HidingBars(
-            state = bars, modifier = Modifier.weight(1f).fillMaxWidth(), bars = {
-        titleBar()
+        if (currentTrack == null || !expandedPlayer) {
         // Keep the toolbar outside the list so it remains available when a
         // library mode has no matching tracks (for example an empty playlist).
-        if (audioSelectionMode) {
+        val controls: @Composable () -> Unit = { if (audioSelectionMode) {
             com.example.ui.components.InlineSelectionToolbar(
                 count = selectedAudio.size, height = 48.dp,
                 onClose = { exitAudioSelection() },
@@ -283,16 +279,15 @@ fun MusicScreen(
                 onDelete = { pendingDeleteTracks = selectedAudio },
                 onMoveToPrivate = { pendingPrivateTracks = selectedAudio },
             )
-        } else audioToolbar()
+        } else audioToolbar() }
+        if (sideways) titleBar(!audioSelectionMode, controls) else controls()
         if (mediaAccess.granted) {
                 com.example.ui.components.LibraryAccessExplanation(audio = true)
             // Background refreshes must not add a banner above the current library.
         }
-            },
-        ) {
 
         // Track List
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pager, key = { modes[it] }, beyondViewportPageCount = 2,
                 flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager,
@@ -304,13 +299,18 @@ fun MusicScreen(
                 var selectedCollection by androidx.compose.runtime.saveable.rememberSaveable(pageMode) {
                     mutableStateOf<String?>(null)
                 }
-                androidx.activity.compose.BackHandler(enabled = pager.settledPage == page && selectedCollection != null) {
+                val basePresentation = presentations[pageMode]
+                // On a phone held sideways the folders, albums or artists stand beside the songs of the open one,
+                // which is the first until another is chosen.
+                val besideSongs = basePresentation?.groups?.takeIf { sideways && it.isNotEmpty() }
+                val firstBeside = besideSongs?.keys?.first()
+                androidx.activity.compose.BackHandler(enabled = pager.settledPage == page &&
+                    selectedCollection != null && selectedCollection != firstBeside) {
                     selectedCollection = null
                 }
-                val basePresentation = presentations[pageMode]
                 // Root snapshots already contain sorted group members; opening a
                 // collection is a map lookup, not another scan/filter/loading pass.
-                val collection = selectedCollection
+                val collection = selectedCollection ?: firstBeside
                 val presentation = if (collection == null) basePresentation else
                     basePresentation?.let { AudioLibraryPresentation(
                         tracks = it.groups[collection].orEmpty(), groups = emptyMap()) }
@@ -320,9 +320,6 @@ fun MusicScreen(
                 val collectionListState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val filteredList = presentation?.tracks.orEmpty()
                 val groupedAudio = presentation?.groups.orEmpty()
-                // On a phone held sideways the folders, albums or artists stand beside the songs of the open one.
-                val sideways = com.example.ui.components.isSidewaysPhone()
-                val besideSongs = basePresentation?.groups?.takeIf { sideways && it.isNotEmpty() }
                 LaunchedEffect(besideSongs, collection) {
                     // Its last song was deleted or moved, so the open one is gone from the list.
                     if (besideSongs != null && collection != null && collection !in besideSongs) selectedCollection = null
@@ -345,15 +342,17 @@ fun MusicScreen(
                     }
                 }
                 com.example.ui.components.FolderPanes(
-                    rows = besideSongs?.let { musicPaneRows(it, pageMode, basePresentation?.tracks.orEmpty().size, audioSelectionMode, isCollectionTicked) },
-                    openKey = selectedCollection,
+                    rows = besideSongs?.let { musicPaneRows(it, pageMode, audioSelectionMode, isCollectionTicked) },
+                    openKey = collection,
                     onOpen = { name ->
                         if (audioSelectionMode) {
-                            if (name != null && pageMode == "Folders") besideSongs?.get(name)?.let { toggleAudioFolder(it) }
-                        } else if (name != selectedCollection) {
-                            // Another one is read from its first song.
-                            trackListState.requestScrollToItem(0)
-                            trackGridState.requestScrollToItem(0)
+                            if (pageMode == "Folders") besideSongs?.get(name)?.let { toggleAudioFolder(it) }
+                        } else {
+                            if (name != collection) {
+                                // Another one is read from its first song.
+                                trackListState.requestScrollToItem(0)
+                                trackGridState.requestScrollToItem(0)
+                            }
                             selectedCollection = name
                         }
                     },

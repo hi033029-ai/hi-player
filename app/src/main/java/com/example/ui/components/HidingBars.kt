@@ -68,11 +68,6 @@ class HidingBarsState {
         if (movedByFinger) release = velocity
     }
 
-    /** Brings the bars back, for when something in them has changed. */
-    suspend fun show() {
-        if (hidden > 0f) moveTo(0f)
-    }
-
     private suspend fun moveTo(target: Float) {
         val started = ++moves
         // A finger that takes over leaves the rest of this move without effect.

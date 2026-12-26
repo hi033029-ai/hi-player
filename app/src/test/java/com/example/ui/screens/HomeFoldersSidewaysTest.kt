@@ -6,11 +6,15 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ProviderInfo
+import android.content.res.Configuration
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -24,8 +28,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.HiPlayerTheme
+import com.example.viewmodel.LibraryNavMode
 import com.example.viewmodel.LibraryViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -52,6 +58,8 @@ class HomeFoldersSidewaysTest {
     private val camera = "/storage/emulated/0/DCIM/Camera"
     private val trip = "/storage/emulated/0/Movies/Trip"
     private lateinit var library: LibraryViewModel
+    /** The window after the phone has been turned, or null for the one the test started with. */
+    private val turned = mutableStateOf<Configuration?>(null)
 
     class PhoneMedia(private val files: List<String>) : ContentProvider() {
         override fun onCreate() = true
@@ -87,7 +95,11 @@ class HomeFoldersSidewaysTest {
         // The hand that shows how to swipe is not part of this test.
         app.getSharedPreferences("first_use_tips", Context.MODE_PRIVATE).edit().putBoolean("library_swipe_tabs_v2", true).commit()
         library = LibraryViewModel(app)
-        compose.setContent { HiPlayerTheme { HomeScreen(library, {}, {}, {}) } }
+        compose.setContent {
+            CompositionLocalProvider(LocalConfiguration provides (turned.value ?: LocalConfiguration.current)) {
+                HiPlayerTheme { HomeScreen(library, {}, {}, {}) }
+            }
+        }
     }
 
     /** Where a video's row is on the page in view; the pages beside it hold rows of their own. */
@@ -101,12 +113,15 @@ class HomeFoldersSidewaysTest {
     }
     private fun folder(path: String) = compose.onNodeWithTag("folder_pane_dir:$path")
     private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+    private fun backIsUsedHere() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.hasEnabledCallbacks() }
 
-    @Test fun aFolderOpensBesideTheListAndBackShowsEverythingAgain() {
-        waitForVideos(1, 2, 3)
+    @Test fun theFirstFolderIsOpenAndAnotherOpensBesideTheListUntilBack() {
+        waitForVideos(1, 2)
+        val backAtTheStart = backIsUsedHere()
         val folders = compose.onNodeWithTag("folder_pane").fetchSemanticsNode().boundsInRoot
-        assertTrue("the videos are not right of the folders", (1..3).all { place(it)!!.left >= folders.right })
-        compose.onNodeWithTag("folder_pane_all").assertIsSelected()
+        assertTrue("the videos are not right of the folders", (1..2).all { place(it)!!.left >= folders.right })
+        folder(camera).assertIsSelected()
+        compose.onNodeWithTag("video_category_row").assertDoesNotExist()
 
         folder(trip).performClick().assertIsSelected()
         waitForVideos(3)
@@ -114,15 +129,42 @@ class HomeFoldersSidewaysTest {
         compose.onNodeWithTag("search_video_card").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back to Folders").assertDoesNotExist()
 
-        folder(camera).performClick().assertIsSelected()
-        waitForVideos(1, 2)
         back()
+        waitForVideos(1, 2)
+        folder(camera).assertIsSelected().performClick()
+        waitForVideos(1, 2)
+        assertEquals("Back would do nothing at the first folder", backAtTheStart, backIsUsedHere())
+    }
+
+    @Test fun theSearchBoxStaysWhereItIsWhileEitherSideIsSwiped() {
+        waitForVideos(1, 2)
+        fun search() = compose.onNodeWithTag("search_video_card").fetchSemanticsNode().boundsInRoot
+        val before = search()
+        val folders = compose.onNodeWithTag("folder_pane").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("folder_pane").performTouchInput { swipeUp() }
+        assertEquals(before, search())
+        compose.onNodeWithTag("video_library_pager").performTouchInput { swipeUp() }
+        assertEquals(before, search())
+        assertEquals(folders, compose.onNodeWithTag("folder_pane").fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test @Config(qualifiers = "w393dp-h800dp") fun theTabThatWasOpenComesBackWhenThePhoneIsUprightAgain() {
+        compose.onNodeWithTag("video_category_ALL_VIDEOS").performClick()
         waitForVideos(1, 2, 3)
-        compose.onNodeWithTag("folder_pane_all").assertIsSelected()
+        compose.runOnIdle {
+            turned.value = Configuration(compose.activity.resources.configuration).apply { screenWidthDp = 800; screenHeightDp = 393 }
+        }
+        waitForVideos(1, 2)
+        folder(camera).assertIsSelected()
+        compose.onNodeWithTag("video_category_ALL_VIDEOS").assertDoesNotExist()
+        compose.runOnIdle { turned.value = null }
+        waitForVideos(1, 2, 3)
+        compose.onNodeWithTag("video_category_ALL_VIDEOS").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(LibraryNavMode.ALL_VIDEOS, library.navMode.value) }
     }
 
     @Test fun aTickedFolderCanLoseOneOfItsVideos() {
-        waitForVideos(1, 2, 3)
+        waitForVideos(1, 2)
         folder(camera).performTouchInput { longClick() }
         compose.onNodeWithContentDescription("2 selected").assertIsDisplayed()
         folder(camera).assertIsSelected()
@@ -138,17 +180,23 @@ class HomeFoldersSidewaysTest {
         folder(trip).assertIsNotSelected()
     }
 
-    @Test fun aSearchLooksInEveryFolder() {
-        waitForVideos(1, 2, 3)
+    @Test fun aSearchLooksInEveryFolderUntilOneIsTapped() {
+        waitForVideos(1, 2)
         folder(trip).performClick()
         waitForVideos(3)
         compose.onNodeWithTag("search_video_card").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Beach")
         waitForVideos(1)
-        compose.onNodeWithTag("folder_pane").assertDoesNotExist()
+        listOf(camera, trip).forEach { folder(it).assertIsDisplayed().assertIsNotSelected() }
         compose.onNode(hasSetTextAction()).performTextClearance()
-        waitForVideos(1, 2, 3)
-        compose.onNodeWithTag("folder_pane").assertIsDisplayed()
+        waitForVideos(1, 2)
+        compose.onNode(hasSetTextAction()).performTextInput("Beach")
+        waitForVideos(1)
+        folder(trip).performClick()
+        waitForVideos(3)
+        folder(trip).assertIsSelected()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.runOnIdle { assertEquals("", library.searchQuery.value) }
     }
 
     @Test @Config(qualifiers = "w393dp-h800dp") fun uprightAFolderIsStillAPageOfItsOwn() {
