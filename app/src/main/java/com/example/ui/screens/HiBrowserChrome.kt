@@ -230,6 +230,8 @@ internal fun HiBrowserToolbar(
             imeSeen = true
         } else if (imeSeen) {
             // Back closed the keyboard: leave typing mode so Home, tabs and the menu come back.
+            // A keyboard handed over from the quick start page can blink; that one is back at once.
+            kotlinx.coroutines.delay(150)
             imeSeen = false
             stopTyping()
         }

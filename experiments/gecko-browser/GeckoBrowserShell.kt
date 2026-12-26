@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,6 +63,7 @@ import com.example.ui.screens.hiLeaveAddressBar
 import com.example.ui.theme.LocalHiPalette
 import org.mozilla.geckoview.GeckoView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -189,6 +191,8 @@ internal fun GeckoBrowserShell(
     val addressFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         if (typedSoFar != null && !snapshot.fullscreen) {
+            // The bar is built while it is measured, so it can't take the cursor before it has a size.
+            snapshotFlow { barHeightPx }.first { it > 0 }
             addressFocus.requestFocus()
             if (typedSoFar.isNotEmpty()) { address = typedSoFar; addressFills++ }
         }
