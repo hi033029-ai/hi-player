@@ -165,3 +165,51 @@ jobs:
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore
           retention-days: 7
+
+  # No list of names here, so a new test file can never be left out by mistake.
+  every-test:
+    name: Run every app test
+    needs: decoders
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+      - uses: actions/download-artifact@v4
+        with:
+          name: gecko-matching-media3-decoders
+          path: build/gecko-decoders
+      - name: Compile and run every app test
+        run: gradle --no-daemon :app:testDebugUnitTest --continue --max-workers=2 -PHI_PLAYER_GECKO_ENABLED=true
+      - name: Say what ran and why tests failed
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as E
+          total = failed = skipped = 0
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+              suite = E.parse(path).getroot()
+              bad = int(suite.get('failures')) + int(suite.get('errors'))
+              total += int(suite.get('tests')); failed += bad; skipped += int(suite.get('skipped'))
+              print('RAN', suite.get('name'), suite.get('tests'), 'failed', bad, 'skipped', suite.get('skipped'))
+              for case in suite.iter('testcase'):
+                  for failure in case.findall('failure') + case.findall('error'):
+                      print('WHY', case.get('classname').split('.')[-1], case.get('name'))
+                      print('\n'.join('    ' + line[:300] for line in (failure.text or '').splitlines()[:14]))
+          print('TOTAL', total, 'failed', failed, 'skipped', skipped)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: every-app-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
